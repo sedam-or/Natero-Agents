@@ -56,6 +56,24 @@ const api = {
     validateMcpCatalog: (payload) => ipcRenderer.invoke('m3:validateMcpCatalog', payload),
     validateMediaUpload: (payload) => ipcRenderer.invoke('m3:validateMediaUpload', payload),
   },
+  m4: {
+    evaluateReviewGate: (payload) => ipcRenderer.invoke('m4:evaluateReviewGate', payload),
+    evaluateContextBudget: (payload) => ipcRenderer.invoke('m4:evaluateContextBudget', payload),
+    buildFreshReviewerSpec: (payload) => ipcRenderer.invoke('m4:buildFreshReviewerSpec', payload),
+    detectCompactionRot: (payload) => ipcRenderer.invoke('m4:detectCompactionRot', payload),
+    detectCircularDelegation: (payload) => ipcRenderer.invoke('m4:detectCircularDelegation', payload),
+    appendDecision: (payload) => ipcRenderer.invoke('m4:appendDecision', payload),
+    verifyLedger: (ledger) => ipcRenderer.invoke('m4:verifyLedger', ledger),
+    queryLedger: (payload) => ipcRenderer.invoke('m4:queryLedger', payload),
+    formatCommitTrailer: (payload) => ipcRenderer.invoke('m4:formatCommitTrailer', payload),
+    validateCommitHeader: (payload) => ipcRenderer.invoke('m4:validateCommitHeader', payload),
+    sanitizeMermaid: (source) => ipcRenderer.invoke('m4:sanitizeMermaid', source),
+    trackTokenBurn: (payload) => ipcRenderer.invoke('m4:trackTokenBurn', payload),
+    evaluateRunaway: (payload) => ipcRenderer.invoke('m4:evaluateRunaway', payload),
+    checkEvidenceGaps: (payload) => ipcRenderer.invoke('m4:checkEvidenceGaps', payload),
+    searchProject: (payload) => ipcRenderer.invoke('m4:searchProject', payload),
+    diagnoseWindowsOnboarding: (payload) => ipcRenderer.invoke('m4:diagnoseWindowsOnboarding', payload),
+  },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);

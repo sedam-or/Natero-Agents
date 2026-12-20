@@ -172,11 +172,16 @@ function checkBrandTokens() {
   notes.push(`WCAG AA checked ${checked} pairs in brand/design-tokens.json`);
 }
 
-// (b) SVG XML well-formedness & zero external URLs
+// (b) SVG XML well-formedness & zero external URLs (skipped gracefully when brand/logo lives in private repo)
 function checkSvgs() {
-  const svgs = walkFiles(path.join(ROOT, 'brand/logo'), (name) => name.endsWith('.svg'));
+  const logoDir = path.join(ROOT, 'brand/logo');
+  if (!fs.existsSync(logoDir)) {
+    notes.push('brand/logo/ absent (hosted in private natero-internal repo); SVG check skipped');
+    return;
+  }
+  const svgs = walkFiles(logoDir, (name) => name.endsWith('.svg'));
   if (svgs.length === 0) {
-    fail('svg', 'No SVG files found in brand/logo/');
+    fail('svg', 'brand/logo/ exists but contains no SVG files');
     return;
   }
   for (const file of svgs) {

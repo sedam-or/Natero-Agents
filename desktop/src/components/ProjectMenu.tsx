@@ -24,6 +24,7 @@ import {
   shortenPath,
 } from '../types';
 import { NateroMascot } from './NateroMascot';
+import { WindowsOnboardingBanner } from './WindowsOnboardingBanner';
 
 interface Props {
   rooms: Room[];
@@ -32,6 +33,7 @@ interface Props {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onOpenNewProject: () => Promise<void>;
+  onOpenSetup?: (journeyId?: string) => void;
   onSelectProject: (roomId: string, openWizard?: boolean) => void;
   onDeleteProject: (roomId: string) => void;
 }
@@ -43,6 +45,7 @@ export const ProjectMenu: React.FC<Props> = ({
   theme,
   onToggleTheme,
   onOpenNewProject,
+  onOpenSetup,
   onSelectProject,
   onDeleteProject,
 }) => {
@@ -50,6 +53,7 @@ export const ProjectMenu: React.FC<Props> = ({
   const [query, setQuery] = useState('');
   const [showAllClis, setShowAllClis] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -138,7 +142,7 @@ export const ProjectMenu: React.FC<Props> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="project-menu-actions">
           <button
             type="button"
             className="btn btn-sm"
@@ -148,9 +152,9 @@ export const ProjectMenu: React.FC<Props> = ({
             {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
             {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
-          <button type="button" className="btn btn-primary" onClick={onOpenNewProject}>
-            <FolderPlus size={15} /> Open Project Folder
-            <span className="kbd" style={{ background: 'rgba(0,0,0,0.22)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}>
+          <button type="button" className="btn btn-primary project-menu-cta" onClick={onOpenNewProject}>
+            <FolderPlus size={15} /> <span>Open Project Folder</span>
+            <span className="kbd project-menu-kbd" style={{ background: 'rgba(0,0,0,0.22)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}>
               Ctrl+O
             </span>
           </button>
@@ -158,8 +162,16 @@ export const ProjectMenu: React.FC<Props> = ({
       </header>
 
       <main className="project-menu-body">
-        {/* Interactive 2D/3D Natero Bot Mascot Hero */}
+        {/* Clean v2.0 Natero Bot Mascot Hero (single mascot) */}
         <NateroMascot variant="hero" liveCount={totalLiveClis} />
+
+        {!onboardingDismissed && installedProviders.length === 0 && (
+          <WindowsOnboardingBanner
+            detectedCliCount={installedProviders.length}
+            onOpenSetup={(journeyId) => onOpenSetup?.(journeyId)}
+            onDismiss={() => setOnboardingDismissed(true)}
+          />
+        )}
 
         {/* Detected Local CLIs Strip */}
         <section className="detected-cli-strip">
