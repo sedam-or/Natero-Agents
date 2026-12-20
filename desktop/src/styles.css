@@ -3757,7 +3757,21 @@ body,
 }
 .win-cmd-chip code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-secondary); }
 
-.m5-office-card, .m5-qa-card { width: min(860px, 94vw); max-height: 88vh; display: flex; flex-direction: column; gap: 12px; padding: 18px; overflow-y: auto; }
+.m5-modal-card {
+  margin: auto;
+  width: min(880px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.36);
+}
+.m5-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .m5-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .m5-theme-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .m5-office-stage { border: 1px solid var(--border); border-radius: 12px; padding: 10px; overflow: hidden; }

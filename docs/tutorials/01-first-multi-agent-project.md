@@ -1,8 +1,10 @@
-# Tutorial: Your First Multi-Agent Project
+# 🎓 Tutorial: Your First Multi-Agent Project
 
 Learn how to launch a multi-agent workspace, delegate tasks automatically from a Coordinator agent, and resume conversations without losing context.
 
-**Navigation:** [Docs Home](../index.md) · [← Getting Started](../getting-started.md) · **Next:** [Multi-Agent Workflows →](../guides/multi-agent-workflows.md)
+**Navigation:** [🏠 Docs Home](../index.md) · [← ⚡ Getting Started](../getting-started.md) · **Next:** [🧩 Multi-Agent Workflows →](../guides/multi-agent-workflows.md)
+
+![Natero Live Multi-Agent Terminal](../assets/natero-workspace-light.png)
 
 ## What You Will Build
 

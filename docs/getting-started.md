@@ -1,8 +1,10 @@
-# Getting Started
+# ⚡ Getting Started
 
 Install **Natero** in under two minutes on **Linux (`.AppImage`)** or **Windows 11/10 (`.exe`)**, verify download integrity, and open your first project folder.
 
-**Navigation:** [Docs Home](./index.md) · **Next:** [Your First Multi-Agent Project →](./tutorials/01-first-multi-agent-project.md)
+**Navigation:** [🏠 Docs Home](./index.md) · **Next:** [🎓 Your First Multi-Agent Project →](./tutorials/01-first-multi-agent-project.md)
+
+![Natero Light Mode Project Launcher](./assets/natero-projects-light.png)
 
 ## 1. System Requirements
 
