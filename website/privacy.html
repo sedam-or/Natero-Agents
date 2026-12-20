@@ -6,7 +6,7 @@
     <title>Privacy Policy — Natero</title>
     <meta
       name="description"
-      content="Natero Privacy Policy covering Natero Desktop, optional Self-Hosted VPS/Tailscale mode, and the Natero Android Companion app. Zero data collected, zero data shared."
+      content="Natero Privacy Policy covering Natero Desktop, optional Self-Hosted VPS/Tailscale mode, and the Natero Android Companion. Zero data collected, zero data shared."
     />
     <link rel="canonical" href="https://natero.web.id/privacy.html" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -19,12 +19,13 @@
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand-link" href="./index.html" aria-label="Natero home">
-          <img class="brand-mark" src="./favicon.svg" alt="" width="32" height="32" />
-          <span>Natero</span>
+          <img class="brand-lockup lockup-light" src="./assets/natero-lockup-light.svg" alt="Natero" width="128" height="30" />
+          <img class="brand-lockup lockup-dark" src="./assets/natero-lockup-dark.svg" alt="Natero" width="128" height="30" />
         </a>
         <nav class="site-nav" aria-label="Primary">
-          <a href="./index.html#features">Features</a>
+          <a href="./index.html#workspaces">Workspaces</a>
           <a href="./index.html#pricing">Pricing</a>
+          <a href="./migrate-conductor.html">Migrate</a>
           <a href="https://docs.natero.web.id/">Docs</a>
           <a href="./security.html">Trust</a>
           <a href="./privacy.html" aria-current="page">Privacy</a>
@@ -42,14 +43,14 @@
     </header>
 
     <main id="main">
-      <!-- Zero mascot on legal/privacy pages by brand policy -->
+      <!-- Zero mascot on legal/privacy pages by Brand Guidelines v2.0 -->
       <section class="section">
         <div class="container">
           <div class="section-head">
             <span class="eyebrow">Effective Date: 2026-12-20</span>
             <h1>Privacy Policy</h1>
             <p>
-              Natero collects <strong>zero personal data</strong> and shares <strong>zero data with third parties</strong>.
+              Natero collects <strong>zero personal data</strong> by default and shares <strong>zero data with third parties</strong>.
               This policy covers <strong>Natero Desktop</strong>, optional <strong>Self-Hosted VPS Mode</strong>, the <strong>Natero Android Companion</strong>, and <strong>natero.web.id</strong>.
             </p>
           </div>
@@ -67,15 +68,15 @@
               <tbody>
                 <tr>
                   <td><strong>Natero Desktop</strong> (Linux / macOS / Windows)</td>
-                  <td>None</td>
+                  <td>None (opt-in anonymized WASP counter OFF by default)</td>
                   <td>None</td>
                   <td>100% local on your machine (<span class="mono">state.json</span>, local git repos, local session logs).</td>
                 </tr>
                 <tr>
-                  <td><strong>Self-Hosted VPS Mode</strong> (Strictly Optional)</td>
+                  <td><strong>Self-Hosted VPS / K3s Mode</strong> (Strictly Optional)</td>
                   <td>None</td>
                   <td>None</td>
-                  <td>On your own VPS container volumes behind private Tailscale (<span class="mono">*.ts.net</span>).</td>
+                  <td>On your own VPS/cluster volumes behind private Tailscale (<span class="mono">*.ts.net</span>).</td>
                 </tr>
                 <tr>
                   <td><strong>Natero Android Companion</strong> (<span class="mono">.apk</span> / Google Play)</td>
@@ -111,26 +112,26 @@
             <article class="glass-card">
               <h3>2. Third-Party AI CLIs &amp; Subscriptions</h3>
               <p>
-                Natero does not proxy, inspect, log, or resell your AI prompts. When you invoke a CLI you installed (such as Claude Code, Codex, Gemini CLI, OpenCode, Aider, or Antigravity), that CLI communicates directly with the provider you authenticated under your own agreement and privacy policy.
+                Natero does not proxy, inspect, log, or resell your AI prompts. When you invoke a CLI you installed (Claude Code, Codex, Gemini CLI, OpenCode, Aider, or Antigravity), that CLI communicates directly with the provider you authenticated under your own agreement and privacy policy.
               </p>
             </article>
 
             <article class="glass-card">
               <h3>3. Data Retention &amp; Deletion Control</h3>
               <p>
-                Because Natero operates no central user database or cloud account, you retain complete control over deletion at all times:
+                Because Natero operates no central user database or cloud account, you retain complete deletion control (GDPR &amp; Indonesia UU PDP No. 27/2022 aligned):
               </p>
               <ul class="contrast-list">
                 <li><span><strong>Desktop:</strong> Delete your local Natero data folder (<span class="mono">$XDG_DATA_HOME/natero</span> or OS <span class="mono">userData</span>) and <span class="mono">.natero/</span> inside any project.</span></li>
                 <li><span><strong>Android:</strong> Clear app storage or uninstall the app to wipe Keystore tokens immediately.</span></li>
-                <li><span><strong>Optional VPS:</strong> Remove your self-hosted Docker volumes on your own server.</span></li>
+                <li><span><strong>Optional VPS / K3s:</strong> Remove your self-hosted Docker or Kubernetes volumes on your own server.</span></li>
               </ul>
             </article>
 
             <article class="glass-card">
-              <h3>4. No Ads, No Analytics, No Children’s Data</h3>
+              <h3>4. No Ads, No Trackers, No Children’s Data</h3>
               <p>
-                Natero Desktop, the Android Companion, and <span class="mono">natero.web.id</span> include no advertising SDKs, no crash-reporting trackers, and no behavioral analytics. Natero is a developer utility not directed at children under 13.
+                Natero Desktop, the Android Companion, and <span class="mono">natero.web.id</span> include no advertising SDKs, no crash-reporting trackers, and no behavioral analytics. Opt-in anonymized product counters (see <span class="mono">telemetry-wasp-spec.md</span>) default OFF and exclude PII, prompts, and repo paths.
               </p>
             </article>
           </div>

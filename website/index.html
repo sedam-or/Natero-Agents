@@ -6,7 +6,7 @@
     <title>Natero — Less Building, More Shipping.</title>
     <meta
       name="description"
-      content="Natero is an open-source (Apache-2.0), local-first desktop studio that turns Claude, Codex, Gemini, OpenCode, and Antigravity CLIs into a coordinated shipping team."
+      content="Natero is an Apache-2.0, local-first multi-agent studio to orchestrate rival AI CLIs across isolated Dev, Growth, QA, and Ops wings—no yes-men, no cloud lock-in."
     />
     <link rel="canonical" href="https://natero.web.id/" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Natero — Less Building, More Shipping." />
     <meta
       property="og:description"
-      content="Multi-CLI orchestration, auto-resume, Alacritty pop-out, daily caps, and Turbo Mode guarded by pre-task git checkpoints. Apache-2.0."
+      content="Multi-Workspace CEO Copilot, Anti-Yes-Man rival-model review, <=3-step setup, zero-read secret broker, and optional K3s + Argo CD / Tailscale self-hosting. Apache-2.0."
     />
     <meta property="og:url" content="https://natero.web.id/" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -27,17 +27,17 @@
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand-link" href="./index.html" aria-label="Natero home">
-          <img class="brand-mark" src="./favicon.svg" alt="" width="32" height="32" />
-          <span>Natero</span>
+          <img class="brand-lockup lockup-light" src="./assets/natero-lockup-light.svg" alt="Natero" width="128" height="30" />
+          <img class="brand-lockup lockup-dark" src="./assets/natero-lockup-dark.svg" alt="Natero" width="128" height="30" />
         </a>
 
         <nav class="site-nav" aria-label="Primary">
-          <a href="#features">Features</a>
+          <a href="#workspaces">Workspaces</a>
+          <a href="#setup">3-Step Setup</a>
           <a href="#security">Security</a>
           <a href="#pricing">Pricing</a>
-          <a href="#faq">FAQ</a>
+          <a href="./migrate-conductor.html">Migrate</a>
           <a href="https://docs.natero.web.id/">Docs</a>
-          <a href="./security.html">Trust</a>
         </nav>
 
         <div class="header-actions">
@@ -58,12 +58,13 @@
         </div>
       </div>
       <div id="mobile-drawer" class="mobile-drawer" hidden>
-        <a href="#features">Features</a>
+        <a href="#workspaces">Workspaces</a>
+        <a href="#setup">3-Step Setup</a>
         <a href="#security">Security</a>
         <a href="#pricing">Pricing</a>
-        <a href="#faq">FAQ</a>
-        <a href="https://docs.natero.web.id/">Docs</a>
+        <a href="./migrate-conductor.html">Migrate from Conductor</a>
         <a href="./security.html">Trust Center</a>
+        <a href="https://docs.natero.web.id/">Docs</a>
         <a class="btn btn-primary" href="https://github.com/sedam-or/Natero-Agents/releases" data-os-download="mobile">Download Natero (Free)</a>
       </div>
     </header>
@@ -74,75 +75,73 @@
         <div class="container hero-grid">
           <div>
             <span class="eyebrow">
-              <span class="eyebrow-dot" aria-hidden="true"></span>
+              <span class="eyebrow-diamond" aria-hidden="true"></span>
               Apache-2.0 · Local-First · Linux / macOS / Windows
             </span>
-            <h1>Less Building, More Shipping.</h1>
+            <h1>Less Building, More <span class="hero-accent">Shipping.</span></h1>
             <p class="hero-sub">
-              Run Claude, Codex, Gemini, OpenCode, and Antigravity side-by-side inside one calm desktop studio—with native MCP delegation, auto-resume, Alacritty pop-out, and pre-task git rollback built in.
+              Command rival AI CLIs across isolated Dev, Growth, QA, and Ops workspaces through one CEO Copilot. Zero yes-men, zero plaintext tokens, zero cloud lock-in.
             </p>
             <div class="cta-row">
               <a class="btn btn-primary" href="https://github.com/sedam-or/Natero-Agents/releases" data-os-download="primary">
                 Download Natero (Free)
               </a>
+              <a class="btn btn-spark" href="#pricing">See Open-Core Pricing</a>
               <a class="btn btn-secondary" href="https://github.com/sedam-or/Natero-Agents">
                 View on GitHub
-              </a>
-              <a class="btn btn-secondary" href="./security.html">
-                Trust &amp; SHA-256
               </a>
             </div>
             <p class="hero-micro">
               <span id="os-download-note">Linux / macOS / Windows · Apache-2.0</span>
               <span>· Zero account required</span>
-              <span>· Turbo Mode guarded by git snapshots</span>
+              <span>· Signed SHA-256 releases</span>
             </p>
           </div>
 
           <div>
-            <div class="studio-preview" aria-label="Natero Studio live terminal preview">
+            <div class="studio-preview" aria-label="Natero Studio Multi-Workspace CEO preview">
               <div class="window-bar">
                 <div class="window-dots" aria-hidden="true">
                   <span class="dot dot-red"></span>
                   <span class="dot dot-amber"></span>
                   <span class="dot dot-green"></span>
                 </div>
-                <span class="window-title">Natero Studio — Light Glass (WCAG AA)</span>
-                <span class="badge-pill badge-success">3 CLIs live</span>
+                <span class="window-title">Natero v0.3 — CEO Copilot Digest</span>
+                <span class="badge-pill badge-success">6 wings isolated</span>
               </div>
               <div class="studio-body">
-                <div class="term-line"><span class="t-cyan">lead@natero</span> <span class="t-dim">~/repo (main)</span></div>
-                <div class="term-line"><span class="t-green">✓ snapshot</span> <span class="t-ink">git ref refs/natero/pre/task-42 created</span></div>
-                <div class="term-line"><span class="t-violet">→ mcp.delegate</span> <span class="t-ink">backend-api: add zod guard &amp; tests</span></div>
-                <div class="term-line"><span class="t-amber">! cap-meter</span> <span class="t-ink">delegations today: 18 / 500 (3.6%)</span></div>
-                <div class="term-line"><span class="t-blue">↗ alacritty</span> <span class="t-ink">session resumed cleanly (id=8f4c...19)</span></div>
-                <div class="term-line"><span class="t-green">✓ shipped</span> <span class="t-ink">41/41 checks green · diff ready for review</span></div>
+                <div class="term-line"><span class="t-coral">ceo@natero</span> <span class="t-dim">project/acme (multi-workspace)</span></div>
+                <div class="term-line"><span class="t-green">✓ handoff</span> <span class="t-ink">dev → qa-audit (idempotent, envelope verified)</span></div>
+                <div class="term-line"><span class="t-blue">⇄ debate</span> <span class="t-ink">claude vs codex · 2 edge cases surfaced</span></div>
+                <div class="term-line"><span class="t-violet">◇ broker</span> <span class="t-ink">zero-read ref ${SECRET_REF:JIRA_PAT} injected</span></div>
+                <div class="term-line"><span class="t-amber">! guard</span> <span class="t-ink">turbo snapshot created · cap 18 / 500</span></div>
+                <div class="term-line"><span class="t-cyan">✓ digest</span> <span class="t-ink">3 PRs ready · 0 public ports · ready to ship</span></div>
               </div>
             </div>
 
-            <!-- Interactive Natero Bot (hero only, with Quiet Focus Mode hide toggle) -->
+            <!-- Interactive Natero Bot v2.0 (hero only, with Quiet Focus Mode hide toggle) -->
             <div id="mascot-card" class="mascot-card">
-              <svg id="natero-bot-svg" class="mascot-svg mood-greeting" viewBox="0 0 120 120" role="img" aria-label="Natero Bot companion">
-                <circle cx="60" cy="64" r="48" fill="rgba(79,70,229,0.12)"></circle>
-                <line x1="60" y1="22" x2="60" y2="11" stroke="#475569" stroke-width="3" stroke-linecap="round"></line>
-                <circle cx="60" cy="9" r="5" fill="#fbbf24"></circle>
-                <rect x="20" y="69" width="11" height="22" rx="5.5" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"></rect>
-                <rect x="89" y="69" width="11" height="22" rx="5.5" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"></rect>
-                <rect x="36" y="66" width="48" height="34" rx="16" fill="#172138"></rect>
-                <circle cx="60" cy="83" r="8" fill="#0f172a"></circle>
-                <circle cx="60" cy="83" r="4.5" fill="#38bdf8"></circle>
-                <rect x="28" y="21" width="64" height="44" rx="20" fill="#d5dfec" stroke="#64748b" stroke-width="1.6"></rect>
-                <rect x="22" y="36" width="7" height="15" rx="3.5" fill="#4f46e5"></rect>
-                <rect x="91" y="36" width="7" height="15" rx="3.5" fill="#4f46e5"></rect>
-                <path d="M36 24 L42 10 L50 22 Z" fill="#4f46e5"></path>
-                <path d="M84 24 L78 10 L70 22 Z" fill="#4f46e5"></path>
-                <rect x="35" y="28" width="50" height="29" rx="12" fill="#0a0f1c"></rect>
-                <path id="bot-eye-left" d="M43 44 Q48 37 53 44" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" fill="none"></path>
-                <path id="bot-eye-right" d="M67 44 Q72 37 77 44" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" fill="none"></path>
+              <svg id="natero-bot-svg" class="mascot-svg mood-greeting" viewBox="0 0 120 120" role="img" aria-label="Natero Bot v2.0 companion">
+                <circle cx="60" cy="64" r="48" fill="rgba(29,78,216,0.10)"></circle>
+                <line x1="60" y1="22" x2="60" y2="14" stroke="#0e1729" stroke-width="3" stroke-linecap="round"></line>
+                <path d="M60 2 L68 10 L60 18 L52 10 Z" fill="#ff4d2a"></path>
+                <rect x="20" y="69" width="11" height="22" rx="5.5" fill="#f1f5fa" stroke="#64748b" stroke-width="1.3"></rect>
+                <rect x="89" y="69" width="11" height="22" rx="5.5" fill="#f1f5fa" stroke="#64748b" stroke-width="1.3"></rect>
+                <rect x="36" y="66" width="48" height="34" rx="16" fill="#0e1729"></rect>
+                <path d="M60 73 L70 83 L60 93 L50 83 Z" fill="#2563eb"></path>
+                <path d="M60 77.5 L65.5 83 L60 88.5 L54.5 83 Z" fill="#ff4d2a"></path>
+                <rect x="28" y="21" width="64" height="44" rx="18" fill="#f1f5fa" stroke="#64748b" stroke-width="1.5"></rect>
+                <rect x="22" y="36" width="7" height="15" rx="3.5" fill="#2563eb"></rect>
+                <rect x="91" y="36" width="7" height="15" rx="3.5" fill="#2563eb"></rect>
+                <path d="M35 23 L42 7 L51 22 Z" fill="#2563eb"></path>
+                <path d="M85 23 L78 7 L69 22 Z" fill="#2563eb"></path>
+                <rect x="35" y="28" width="50" height="29" rx="11" fill="#060a12"></rect>
+                <path id="bot-eye-left" d="M43 44 Q48 37 53 44" stroke="#22d3ee" stroke-width="3.2" stroke-linecap="round" fill="none"></path>
+                <path id="bot-eye-right" d="M67 44 Q72 37 77 44" stroke="#22d3ee" stroke-width="3.2" stroke-linecap="round" fill="none"></path>
                 <path id="bot-mouth" d="M54 50 Q60 54.5 66 50" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" fill="none"></path>
               </svg>
               <div class="mascot-meta">
-                <p id="natero-bot-quote" class="mascot-quote">Ready to ship. Pick a project or launch a team.</p>
+                <p id="natero-bot-quote" class="mascot-quote">Ready to ship. Pick a project or launch a crew.</p>
                 <div class="mood-bar" role="group" aria-label="Natero Bot moods">
                   <button class="mood-chip" type="button" data-mood="greeting" aria-pressed="true">Greet</button>
                   <button class="mood-chip" type="button" data-mood="thinking" aria-pressed="false">Think</button>
@@ -159,8 +158,8 @@
         </div>
       </section>
 
-      <!-- CLI COMPATIBILITY STRIP -->
-      <section class="section-compact" aria-label="Supported CLIs">
+      <!-- CLI COMPATIBILITY & CONDUCTOR MIGRATION -->
+      <section class="section-compact" aria-label="Supported CLIs and migration">
         <div class="container">
           <div class="cli-strip">
             <span class="cli-label">Works with the CLIs you already pay for:</span>
@@ -177,34 +176,79 @@
             <span class="chip">Alacritty</span>
             <span class="chip">bash</span>
           </div>
+          <div class="migration-banner">
+            <span><strong>Migrating from Conductor?</strong> Following Conductor’s late-2026 transition, keep local git-worktree multi-CLI shipping on Linux, macOS, and Windows under Apache-2.0.</span>
+            <a class="btn btn-secondary btn-sm" href="./migrate-conductor.html">Read Migration Guide</a>
+          </div>
         </div>
       </section>
 
-      <!-- BEFORE / AFTER -->
-      <section class="section">
+      <!-- MULTI-WORKSPACE SINGLE CEO COPILOT -->
+      <section id="workspaces" class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Stop babysitting agent tabs and brittle glue scripts.</h2>
-            <p>Most multi-agent setups break the moment you restart your terminal or delegate a real feature. Natero keeps state, history, memory, and safety local on disk.</p>
+            <span class="eyebrow"><span class="eyebrow-diamond" aria-hidden="true"></span>Multi-Workspace Architecture</span>
+            <h2>One CEO Copilot. Six isolated wings.</h2>
+            <p>Stop dumping code, ads, QA tickets, and secrets into one noisy chat. Natero isolates each wing behind capability ACLs and rolls concise Executive Digests up to a single CEO Copilot.</p>
           </div>
-          <div class="contrast-grid">
+          <div class="wings-grid">
+            <article class="glass-card wing-card">
+              <span class="wing-tag wing-exec">Executive · CEO Suite</span>
+              <h3>Single Digest &amp; Approvals</h3>
+              <p>Chat with one coordinator receiving structured digests, dissent notes, and gated cross-wing handoff requests.</p>
+            </article>
+            <article class="glass-card wing-card">
+              <span class="wing-tag wing-dev">Engineering · Dev Wing</span>
+              <h3>Parallel CLIs &amp; Worktrees</h3>
+              <p>Run Claude, Codex, Gemini, and Aider with native MCP, git worktree isolation, auto-resume, and Alacritty pop-out.</p>
+            </article>
+            <article class="glass-card wing-card">
+              <span class="wing-tag wing-qa">QA · Audit Lab</span>
+              <h3>Jira, Playwright &amp; Loopholes</h3>
+              <p>Connect Jira, Linear, GitHub, TestRail, Xray, or Sentry with prompt-injection envelopes and rival-model critique.</p>
+            </article>
+            <article class="glass-card wing-card">
+              <span class="wing-tag wing-growth">Business · Growth Wing</span>
+              <h3>Positioning, Ads &amp; Specs</h3>
+              <p>Separate messaging, Figma/Penpot design tokens, and launch research from repo write permissions.</p>
+            </article>
+            <article class="glass-card wing-card">
+              <span class="wing-tag wing-ops">Ops · Infra &amp; GitOps</span>
+              <h3>K3s, Argo CD &amp; OTel</h3>
+              <p>Optional pull-based GitOps via K3s + Argo CD + Kyverno + OpenTelemetry redaction, private behind Tailscale.</p>
+            </article>
+            <article class="glass-card wing-card">
+              <span class="wing-tag wing-legal">Legal · Governance</span>
+              <h3>Apache-2.0 &amp; Audit Trail</h3>
+              <p>Track license gates, Decision Ledgers, rejected alternatives, and non-relicensing boundaries across every sprint.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- <=3-STEP SETUP SHOWCASE -->
+      <section id="setup" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow"><span class="eyebrow-diamond" aria-hidden="true"></span>Zero-Confusion UX Rule</span>
+            <h2>Every workflow. Max 3 steps.</h2>
+            <p>From first onboarding to K3s/Argo CD, OpenBao, Figma MCP, Penpot, Jira, and Tailscale Android pairing—every setup wizard stops at step 3 with explicit CTAs and 1-click error recovery.</p>
+          </div>
+          <div class="steps-grid">
             <article class="glass-card">
-              <span class="badge-pill badge-danger">Before · Tab Chaos</span>
-              <ul class="contrast-list">
-                <li><span>Lost session IDs and prompts after every crash or reboot.</span></li>
-                <li><span>Polite single-model loops that agree with flawed assumptions.</span></li>
-                <li><span>Unchecked Turbo flags editing repos with zero rollback point.</span></li>
-                <li><span>Dark-only CLI output that becomes unreadable on daylight screens.</span></li>
-              </ul>
+              <span class="step-num">01</span>
+              <h3>Pick a Preset</h3>
+              <p>Choose a Board of Directors pack, General-Purpose template, or any MCP connector preset with safe read-only defaults pre-selected.</p>
             </article>
             <article class="glass-card">
-              <span class="badge-pill badge-success">After · Natero Studio</span>
-              <ul class="contrast-list">
-                <li><span>Per-agent auto-resume with persistent history, memory, and MCP links.</span></li>
-                <li><span>Cross-model Challenger review and immutable Decision Ledger (v1.0).</span></li>
-                <li><span>Default Turbo speed wrapped in pre-task git checkpoints and caps.</span></li>
-                <li><span>Bright Light Glass default with WCAG 2.1 AA remapped ANSI colors.</span></li>
-              </ul>
+              <span class="step-num">02</span>
+              <h3>Connect Auth Safely</h3>
+              <p>Bind OAuth2 or a zero-read <span class="mono">${SECRET_REF:...}</span> broker handle (OpenBao, Infisical, Vault, 1Password). Never paste raw tokens into repo files.</p>
+            </article>
+            <article class="glass-card">
+              <span class="step-num step-num-spark">03</span>
+              <h3>Verify &amp; Launch</h3>
+              <p>Inline preflight checks validate TLS, scopes, and health. If anything fails, a fail-closed 1-click Recovery Card explains the exact fix.</p>
             </article>
           </div>
         </div>
@@ -214,18 +258,18 @@
       <section id="features" class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Built to ship software, not manage harnesses.</h2>
-            <p>Sharp scope cuts keep the binary small, fast, and auditable. Zero mascot distractions inside active terminals or security dialogs.</p>
+            <h2>Engineered for shipping speed—not harness fatigue.</h2>
+            <p>Keep local autonomy fast, visual craft bold, and dangerous mistakes cheap to reverse.</p>
           </div>
           <div class="bento-grid">
             <article class="glass-card">
               <div class="feature-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 17l6-6-6-6M12 19h8"></path>
+                  <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path>
                 </svg>
               </div>
-              <h3>Auto-Resume &amp; Native MCP</h3>
-              <p>Each agent owns its prompt, memory, MCP tools, and terminal session—even when popped out into external Alacritty windows.</p>
+              <h3>Anti-Yes-Man Multi-Model Review</h3>
+              <p>Pair rival providers so proposals face real inversion and pre-mortem scrutiny, keeping rejected alternatives inside a Decision Ledger.</p>
             </article>
             <article class="glass-card">
               <div class="feature-icon" aria-hidden="true">
@@ -234,18 +278,8 @@
                   <path d="M13 8l-3 5h4l-2 4"></path>
                 </svg>
               </div>
-              <h3>Turbo Speed, Guarded</h3>
-              <p>Skip repetitive confirmation prompts without gambling your repo. Every dispatch captures a git checkpoint, enforces env denylists, and caps daily delegations.</p>
-            </article>
-            <article class="glass-card">
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"></circle>
-                  <path d="M12 7v5l3 2"></path>
-                </svg>
-              </div>
-              <h3>Atomic State &amp; Rollback</h3>
-              <p>State saves use temp write, <span class="mono">fsync</span>, atomic rename, and rolling backups—never silent JSON wipes if power drops mid-write.</p>
+              <h3>Guarded Turbo Mode</h3>
+              <p>Skip repetitive confirmation prompts inside automatic pre-task git checkpoints, env denylists, and daily delegation caps.</p>
             </article>
             <article class="glass-card">
               <div class="feature-icon" aria-hidden="true">
@@ -254,17 +288,27 @@
                   <path d="M3 10h18M9 20V10"></path>
                 </svg>
               </div>
-              <h3>Daylight Glass &amp; Obsidian</h3>
-              <p>Designed light-first so text stays sharp in bright rooms, with perceptual ANSI color adaptation meeting WCAG 2.1 AA (≥4.5:1).</p>
+              <h3>Design &amp; QA MCP Ports</h3>
+              <p>Sync Figma MCP, Penpot (DTCG), Storybook, Jira, Linear, TestRail, Xray, Playwright, and Sentry through read-only-default ports.</p>
             </article>
             <article class="glass-card">
               <div class="feature-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path>
+                  <path d="M4 17l6-6-6-6M12 19h8"></path>
                 </svg>
               </div>
-              <h3>Anti-Yes-Man Review <span class="badge-pill badge-accent">v1.0</span></h3>
-              <p>Require a distinct model family to critique high-risk plans and preserve rejected alternatives inside a readable Decision Ledger.</p>
+              <h3>Auto-Resume &amp; Alacritty</h3>
+              <p>Crash-proof session persistence, atomic <span class="mono">fsync</span> saves, and native Alacritty pop-out with zero orphaned PTYs.</p>
+            </article>
+            <article class="glass-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M12 7v5l3 2"></path>
+                </svg>
+              </div>
+              <h3>Daylight Ceramic &amp; Obsidian</h3>
+              <p>103/103 text/background token pairs verified at WCAG 2.1 AA (≥4.5:1), including all 16 Light Glass ANSI terminal colors.</p>
             </article>
             <article class="glass-card">
               <div class="feature-icon" aria-hidden="true">
@@ -273,121 +317,141 @@
                   <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                 </svg>
               </div>
-              <h3>24/7 Tailscale Remote <span class="badge-pill badge-accent">v1.0</span></h3>
-              <p>Self-host Natero on your own rootless Docker VPS behind private Tailscale (<span class="mono">*.ts.net</span>)—never exposed to the public internet.</p>
+              <h3>Optional Private Tailscale VPS</h3>
+              <p>Desktop runs 100% standalone. Add Docker Compose or K3s + Argo CD on your own server behind private <span class="mono">*.ts.net</span> whenever you want 24/7 ops.</p>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- INTERACTIVE THEME / ANSI PREVIEW -->
+      <!-- INTERACTIVE INSPECTION TABS -->
       <section class="section">
         <div class="container">
           <div class="section-head">
-            <h2>See your shipping desk in daylight—or verify the contrast math.</h2>
-            <p>Switch tabs below to inspect Natero’s release cadence and WCAG 2.1 AA terminal palette.</p>
+            <h2>Inspect the palette, scope, and checksums directly.</h2>
           </div>
-          <div class="tabs-bar" role="tablist" aria-label="Studio inspection tabs">
-            <button class="tab-btn" type="button" role="tab" id="tab-mvp" aria-selected="true" aria-controls="panel-mvp" data-tab-target="panel-mvp">MVP Cut Line</button>
-            <button class="tab-btn" type="button" role="tab" id="tab-ansi" aria-selected="false" aria-controls="panel-ansi" data-tab-target="panel-ansi">Light ANSI AA Tokens</button>
+          <div class="tabs-bar" role="tablist" aria-label="Natero technical inspection tabs">
+            <button class="tab-btn" type="button" role="tab" id="tab-ansi" aria-selected="true" aria-controls="panel-ansi" data-tab-target="panel-ansi">Light ANSI AA Tokens</button>
+            <button class="tab-btn" type="button" role="tab" id="tab-roadmap" aria-selected="false" aria-controls="panel-roadmap" data-tab-target="panel-roadmap">Release Cut Line</button>
             <button class="tab-btn" type="button" role="tab" id="tab-verify" aria-selected="false" aria-controls="panel-verify" data-tab-target="panel-verify">Verify Downloads</button>
           </div>
 
-          <div id="panel-mvp" class="glass-card tab-panel" role="tabpanel" aria-labelledby="tab-mvp">
-            <p><strong>v0.1 Day-1 MVP:</strong> Multi-CLI desktop studio, Apache-2.0, Turbo + git snapshot rollback, ephemeral per-agent tokens, daily delegation cap, Alacritty pop-out, auto-resume, Memory Vault, Kanban, Light/Dark WCAG AA UI.</p>
-            <p><strong>v1.0 Next:</strong> Multi-workspace CEO Copilot, Anti-Yes-Man Challenger, signed 3-OS installers, 2D Isometric office + optional 3D flagship theme, self-hosted Docker/Tailscale remote.</p>
-            <p><strong>v2.0 Later:</strong> 3 switchable 3D themes, Jira QA / Loophole Auditor, optional E2E-encrypted Team Cloud.</p>
+          <div id="panel-ansi" class="glass-card tab-panel" role="tabpanel" aria-labelledby="tab-ansi">
+            <p>Verified contrast ratios against Natero v2.0 frosted light terminal (<span class="mono">#f5f8fc</span>). Every slot clears WCAG 2.1 AA (≥4.5:1):</p>
+            <div class="ansi-grid">
+              <div class="swatch"><span class="t-ink">black #0a0f1e</span> · 17.92:1</div>
+              <div class="swatch"><span class="t-coral">brightRed #c23514</span> · 5.17:1</div>
+              <div class="swatch"><span class="t-green">brightGreen #065f46</span> · 7.21:1</div>
+              <div class="swatch"><span class="t-amber">yellow #92400e</span> · 6.66:1</div>
+              <div class="swatch"><span class="t-blue">blue #1d4ed8</span> · 6.29:1</div>
+              <div class="swatch"><span class="t-violet">magenta #6d28d9</span> · 6.67:1</div>
+              <div class="swatch"><span class="t-cyan">brightCyan #0369a1</span> · 5.57:1</div>
+              <div class="swatch"><span class="t-green">green #047857</span> · 5.15:1</div>
+            </div>
           </div>
 
-          <div id="panel-ansi" class="glass-card tab-panel" role="tabpanel" aria-labelledby="tab-ansi" hidden>
-            <p>Verified contrast ratios against Natero’s frosted light terminal (<span class="mono">#f6f9fd</span>). Every slot clears WCAG 2.1 AA (≥4.5:1):</p>
-            <div class="ansi-grid">
-              <div class="swatch"><span class="t-ink">black #0f172a</span> · 16.91:1</div>
-              <div class="swatch"><span class="t-red">red #b91c1c</span> · 6.13:1</div>
-              <div class="swatch"><span class="t-green">green #047857</span> · 5.19:1</div>
-              <div class="swatch"><span class="t-amber">yellow #92400e</span> · 6.71:1</div>
-              <div class="swatch"><span class="t-blue">blue #1d4ed8</span> · 6.35:1</div>
-              <div class="swatch"><span class="t-violet">magenta #6d28d9</span> · 6.73:1</div>
-              <div class="swatch"><span class="t-cyan">brightCyan #0369a1</span> · 5.62:1</div>
-              <div class="swatch"><span class="t-green">brightGreen #065f46</span> · 7.28:1</div>
-            </div>
+          <div id="panel-roadmap" class="glass-card tab-panel" role="tabpanel" aria-labelledby="tab-roadmap" hidden>
+            <p><strong>v0.1–v0.2 Shipped Foundation:</strong> Local-first multi-CLI studio, Apache-2.0, Turbo + git rollback, auto-resume, Alacritty, sandboxed inline browser, zero-read secret broker base.</p>
+            <p><strong>v0.3 (M3 Active):</strong> Brand v2.0 rollout, Multi-Workspace + CEO Copilot, Board templates, K3s + Argo CD GitOps starters, Design/QA/Comms MCP ports, ≤3-step setup wizards.</p>
+            <p><strong>Post-M7 Commercial (Optional):</strong> Managed encrypted Team sync and self-hosted Enterprise governance add-ons—never paywalling Apache-2.0 Core.</p>
           </div>
 
           <div id="panel-verify" class="glass-card tab-panel" role="tabpanel" aria-labelledby="tab-verify" hidden>
-            <p>Verify every binary before running it:</p>
+            <p>Verify release artifacts before running:</p>
             <pre class="code-block">sha256sum -c SHA256SUMS --ignore-missing
-# Signed provenance verification arrives with v1.0 SLSA L3 release pipeline</pre>
+# Release pipeline also emits SPDX/CycloneDX SBOMs, keyless Cosign signatures, and SLSA L3 attestations</pre>
           </div>
         </div>
       </section>
 
-      <!-- SECURITY BAND (NO MASCOT) -->
+      <!-- ZERO-MASCOT SECURITY & TRUST SECTION -->
       <section id="security" class="section">
         <div class="container">
           <div class="trust-band">
-            <span class="badge-pill badge-warning">No Mascot Here · Security Invariants</span>
-            <h2>Turbo Mode should never mean reckless mode.</h2>
-            <p>Speed only compounds when failures stay cheap and reversible. Every Natero release protects your repo, credentials, and process boundaries.</p>
+            <span class="badge-pill badge-accent">No Mascot Here · Enterprise Security Baseline</span>
+            <h2>Built to pass security review, not dodge it.</h2>
+            <p>Aligned with <strong>NIST SSDF</strong>, <strong>OWASP ASVS / SAMM</strong>, and <strong>SLSA L3</strong>—so autonomous Turbo velocity stays strictly bounded inside verifiable controls.</p>
             <div class="trust-grid">
               <div class="trust-item">
-                <strong>Pre-task git checkpoints</strong>
-                <span>Lightweight refs capture repo state before agent work so 1-click rollback stays fast and predictable.</span>
+                <strong>Zero-Read Secret Broker</strong>
+                <span>Secrets stay in OpenBao, Infisical, Vault, or 1Password behind <span class="mono">${SECRET_REF:...}</span> handles—never written into repo <span class="mono">.agents/</span> files.</span>
               </div>
               <div class="trust-item">
-                <strong>Ephemeral per-agent tokens</strong>
-                <span>No shared static bearer token written into your project folder. Timing-safe scoped auth isolates every PTY.</span>
+                <strong>K3s + Argo CD Pull-Based GitOps</strong>
+                <span>Optional enterprise lane enforces Kyverno pod hardening (non-root, read-only rootfs, drop ALL), default-deny NetworkPolicy, and pinned digests.</span>
               </div>
               <div class="trust-item">
-                <strong>Hardened Electron &amp; env denylist</strong>
-                <span>Renderer sandboxed with strict CSP. Blocks <span class="mono">LD_*</span>, <span class="mono">NODE_OPTIONS</span>, <span class="mono">ELECTRON_*</span>, and <span class="mono">PATH</span> hijacks.</span>
+                <strong>SLSA L3, Cosign &amp; SBOMs</strong>
+                <span>SHA-pinned GitHub Actions, Apache-2.0 license gate, Gitleaks, CodeQL, Trivy, CycloneDX/SPDX SBOMs, and signed <span class="mono">SHA256SUMS</span>.</span>
               </div>
               <div class="trust-item">
-                <strong>Apache-2.0 + Trademark split</strong>
-                <span>Open source code with patent grant (<span class="mono">LICENSE</span> + <span class="mono">NOTICE</span>) plus clear <span class="mono">TRADEMARK.md</span> brand separation.</span>
+                <strong>Prompt-Injection Quarantine</strong>
+                <span>External Jira, Figma, Notion, and Slack payloads enter delimited untrusted envelopes with risk scoring (<span class="mono">&gt;=50</span> quarantined).</span>
               </div>
             </div>
-            <a class="btn btn-secondary" href="./security.html">Inspect Trust &amp; Security Policy</a>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="./security.html">Inspect Trust Center</a>
+              <a class="btn btn-secondary" href="./privacy.html">Zero-Data Privacy Policy</a>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- PRICING -->
+      <!-- 3-TIER OPEN-CORE PRICING MATRIX -->
       <section id="pricing" class="section">
         <div class="container">
           <div class="section-head">
+            <span class="eyebrow"><span class="eyebrow-diamond" aria-hidden="true"></span>Buyer-Based Open Core</span>
             <h2>Free forever on your machine.</h2>
-            <p>Apache-2.0 Core never paywalls local PTYs, MCP delegation, auto-resume, rollback, or private Tailscale self-hosting.</p>
+            <p>Source committed under Apache-2.0 stays Apache-2.0—no relicensing bait-and-switch. Paid tiers (planned post-M7) cover only optional team sync and enterprise governance.</p>
           </div>
-          <div class="pricing-grid">
+          <div class="pricing-grid-3">
             <article class="glass-card price-card price-card-primary">
               <span class="badge-pill badge-success">Available · Apache-2.0</span>
               <h3>Natero Core</h3>
-              <div class="price-value">$0</div>
-              <p class="price-note">Forever on your machine or self-hosted VPS</p>
+              <div class="price-value">$0 <span class="price-unit">/ forever</span></div>
+              <p class="price-note">Solo devs, indie founders &amp; OSS maintainers</p>
               <ul class="check-list">
-                <li><span>✓ Unlimited local agents &amp; BYO CLI subscriptions</span></li>
-                <li><span>✓ Native MCP delegation, Memory Vault &amp; Kanban</span></li>
-                <li><span>✓ Auto-resume &amp; Alacritty pop-out</span></li>
-                <li><span>✓ Turbo Mode + pre-task git rollback &amp; daily caps</span></li>
-                <li><span>✓ Self-hosted Docker + Tailscale remote (v1.0)</span></li>
+                <li><span>✓ Unlimited Projects, Workspaces &amp; local agents</span></li>
+                <li><span>✓ BYO CLIs &amp; API keys (zero token markup)</span></li>
+                <li><span>✓ CEO Copilot, Anti-Yes-Man &amp; Decision Ledger</span></li>
+                <li><span>✓ Turbo + git rollback, Alacritty &amp; ≤3-step wizards</span></li>
+                <li><span>✓ Optional self-host Docker/Tailscale &amp; local MCPs</span></li>
               </ul>
-              <a class="btn btn-primary" href="https://github.com/sedam-or/Natero-Agents/releases" data-os-download="pricing">Download Natero Free</a>
+              <a class="btn btn-primary" href="https://github.com/sedam-or/Natero-Agents/releases" data-os-download="pricing">Download Core Free</a>
             </article>
 
             <article class="glass-card price-card">
-              <span class="badge-pill badge-accent">Roadmap · Post-PMF</span>
-              <h3>Team Cloud</h3>
-              <div class="price-value">TBD</div>
-              <p class="price-note">Optional managed sync — zero regressions to Core</p>
+              <span class="badge-pill badge-accent">Planned Post-M7 · Est.</span>
+              <h3>Natero Team</h3>
+              <div class="price-value">~$19 <span class="price-unit">/ user / mo est.</span></div>
+              <p class="price-note">3–25 person AI-native product teams</p>
               <ul class="check-list">
-                <li><span>• End-to-end encrypted multi-workspace sync</span></li>
-                <li><span>• Shared organization template registry</span></li>
-                <li><span>• Audit &amp; QA trend dashboards</span></li>
-                <li><span>• Enterprise SSO / Tailscale ACLs &amp; SIEM logs</span></li>
+                <li><span>• E2E-encrypted multi-device workspace sync</span></li>
+                <li><span>• Shared Team Template &amp; Policy Registry</span></li>
+                <li><span>• Centralized QA &amp; test-run trend dashboards</span></li>
+                <li><span>• Priority Discord &amp; email engineering support</span></li>
               </ul>
-              <a class="btn btn-secondary" href="https://github.com/sedam-or/Natero-Agents/discussions">Follow Roadmap on GitHub</a>
+              <a class="btn btn-secondary" href="https://github.com/sedam-or/Natero-Agents/discussions">Join Design Partners</a>
+            </article>
+
+            <article class="glass-card price-card">
+              <span class="badge-pill badge-coral">Planned Post-M7 · Est.</span>
+              <h3>Natero Enterprise</h3>
+              <div class="price-value">~$49 <span class="price-unit">/ user / mo est.</span></div>
+              <p class="price-note">Self-hosted VPC / K3s governance &amp; SLAs</p>
+              <ul class="check-list">
+                <li><span>• K3s + Argo CD enterprise governance kit</span></li>
+                <li><span>• SAML/OIDC SSO (Keycloak/Okta) &amp; wing RBAC</span></li>
+                <li><span>• Non-bypassable diversity &amp; SIEM OTel exports</span></li>
+                <li><span>• ESO + OpenBao/Vault policy packs &amp; 99.9% SLA</span></li>
+              </ul>
+              <a class="btn btn-secondary" href="https://docs.natero.web.id/how-to/design-partner-intake/">Enterprise Discovery</a>
             </article>
           </div>
+          <p class="hero-micro">
+            <span>Note: Team (~$19/user/mo) and Enterprise (~$49/user/mo) prices are indicative pre-launch estimates pending design-partner validation.</span>
+          </p>
         </div>
       </section>
 
@@ -399,28 +463,28 @@
           </div>
           <div class="faq-list">
             <details class="faq-item">
-              <summary>Why Apache-2.0 instead of MIT?</summary>
-              <p class="faq-body">You still get full freedom to use, fork, and ship commercially—plus an explicit patent grant and clean brand separation (<span class="mono">TRADEMARK.md</span>) so forks cannot impersonate official signed Natero binaries.</p>
+              <summary>Why Apache-2.0 with a separate TRADEMARK.md?</summary>
+              <p class="faq-body">Apache-2.0 grants full commercial freedom plus an explicit patent grant. Keeping the Natero name, Kinetic Vector N logo, and mascot under <span class="mono">TRADEMARK.md</span> prevents forks from impersonating official signed releases.</p>
             </details>
             <details class="faq-item">
-              <summary>Wait—isn’t Turbo Mode risky?</summary>
-              <p class="faq-body">By default, Natero skips noisy CLI confirmation prompts so agents actually ship, paired with compensating guardrails: pre-task git checkpoints, workspace-only mounts, an environment denylist, daily delegation caps, and ephemeral per-agent tokens.</p>
+              <summary>Will Natero ever relicense past Apache-2.0 commits?</summary>
+              <p class="faq-body">No. Source committed under Apache-2.0 remains Apache-2.0 forever. Paid Team/Enterprise features live exclusively in separated commercial add-on packages.</p>
             </details>
             <details class="faq-item">
-              <summary>Do I have to pay for another AI subscription?</summary>
-              <p class="faq-body">No. Bring the CLIs and API keys you already own (Antigravity, Claude Code, Codex, Gemini, OpenCode, Aider, etc.). Natero never proxies or resells your prompts.</p>
+              <summary>Do I need a VPS or Kubernetes cluster to use Natero?</summary>
+              <p class="faq-body">No. Natero Desktop is 100% standalone and local-first on Linux, macOS, and Windows. Docker Compose VPS and K3s + Argo CD GitOps are strictly optional for 24/7 private Tailscale workflows.</p>
             </details>
             <details class="faq-item">
-              <summary>Is my code sent to Natero servers?</summary>
-              <p class="faq-body">Never. Core runs 100% locally on your machine—or on your own VPS behind private Tailscale.</p>
+              <summary>Wait—isn’t default Turbo Mode risky?</summary>
+              <p class="faq-body">Turbo skips repetitive CLI confirmation prompts only inside compensating controls: automatic pre-task git checkpoints, env denylists, ephemeral per-agent tokens, daily delegation caps, and prompt-injection quarantine.</p>
             </details>
             <details class="faq-item">
-              <summary>Can I use my own terminal like Alacritty?</summary>
-              <p class="faq-body">Yes. Pop any agent out into Alacritty anytime while keeping session history, memory, and MCP links intact.</p>
+              <summary>What about telemetry?</summary>
+              <p class="faq-body">Disabled by default. Natero Core sends zero mandatory phone-home traffic. An optional opt-in anonymized WASP/TTFH counter collects zero PII and zero repo paths.</p>
             </details>
             <details class="faq-item">
-              <summary>Where is the 3D office and Jira QA?</summary>
-              <p class="faq-body">We ship fast by cutting scope, never quality. Day-1 v0.1 focuses on reliable multi-CLI shipping, auto-resume, caps, and rollback. Multi-workspace CEO Copilot, 2D/3D office, and Tailscale VPS land in v1.0; Jira QA follows in v2.0.</p>
+              <summary>Can I migrate from Conductor without lock-in?</summary>
+              <p class="faq-body">Yes—check the factual <a href="./migrate-conductor.html">Conductor Migration Guide</a> to bring your existing local git repositories, Claude Code/Codex CLIs, and worktrees straight into Natero.</p>
             </details>
           </div>
         </div>
@@ -431,7 +495,7 @@
         <div class="container">
           <div class="cta-band">
             <h2>Stop wiring agents. Start shipping with them.</h2>
-            <p>Install in under 60 seconds. Bring your own CLI keys. Keep every file local.</p>
+            <p>Install in under 60 seconds. Bring your own CLIs. Keep every file and secret under your control.</p>
             <div class="cta-row">
               <a class="btn btn-primary" href="https://github.com/sedam-or/Natero-Agents/releases" data-os-download="footer-cta">Download Natero Free</a>
               <a class="btn btn-secondary" href="https://docs.natero.web.id/">Read Quickstart Docs</a>
@@ -445,9 +509,9 @@
       <div class="container">
         <div class="footer-grid">
           <div class="footer-col">
-            <a class="brand-link" href="./index.html">
-              <img class="brand-mark" src="./favicon.svg" alt="" width="28" height="28" />
-              <span>Natero</span>
+            <a class="brand-link" href="./index.html" aria-label="Natero home">
+              <img class="brand-lockup lockup-light" src="./assets/natero-lockup-light.svg" alt="Natero" width="120" height="28" />
+              <img class="brand-lockup lockup-dark" src="./assets/natero-lockup-dark.svg" alt="Natero" width="120" height="28" />
             </a>
             <p>Less Building, More Shipping.</p>
           </div>
@@ -455,16 +519,17 @@
             <h4>Product</h4>
             <ul>
               <li><a href="https://github.com/sedam-or/Natero-Agents/releases">Releases</a></li>
-              <li><a href="#features">Features</a></li>
+              <li><a href="#workspaces">Multi-Workspace CEO</a></li>
               <li><a href="#pricing">Pricing</a></li>
-              <li><a href="https://github.com/sedam-or/Natero-Agents">GitHub</a></li>
+              <li><a href="./migrate-conductor.html">Conductor Migration</a></li>
             </ul>
           </div>
           <div class="footer-col">
             <h4>Learn</h4>
             <ul>
               <li><a href="https://docs.natero.web.id/">Documentation</a></li>
-              <li><a href="https://docs.natero.web.id/tutorials/01-first-multi-agent-project">Quickstart Tutorial</a></li>
+              <li><a href="https://docs.natero.web.id/reference/three-step-user-journeys/">3-Step Journeys</a></li>
+              <li><a href="https://docs.natero.web.id/rfcs/RFC-0001-open-core-boundary/">Open-Core RFC</a></li>
               <li><a href="https://github.com/sedam-or/Natero-Agents/blob/main/CHANGELOG.md">Changelog</a></li>
             </ul>
           </div>
@@ -481,7 +546,7 @@
         </div>
         <div class="footer-bottom">
           <span>© 2026 Natero Contributors · Code: Apache-2.0 · Brand: TRADEMARK.md</span>
-          <span>Zero mandatory telemetry · Zero cookies · Built for daylight clarity</span>
+          <span>Zero mandatory telemetry · Zero cookies · Daylight Ceramic &amp; Carbon Obsidian</span>
         </div>
       </div>
     </footer>

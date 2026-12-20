@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 544 128" width="544" height="128" role="img" aria-labelledby="natero-lockup-dark-title">
+  <title id="natero-lockup-dark-title">Natero</title>
+  <defs>
+    <linearGradient id="ntd-tile-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17243d"/>
+      <stop offset="55%" stop-color="#0e1729"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <linearGradient id="ntd-rim" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#cbd5e1" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ff7a59" stop-opacity="0.62"/>
+    </linearGradient>
+    <linearGradient id="ntd-left" x1="22" y1="24" x2="40" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dce8f8"/>
+    </linearGradient>
+    <linearGradient id="ntd-right" x1="88" y1="38.5" x2="106" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="ntd-slash" x1="34" y1="24" x2="91" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="50%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="ntd-spark" x1="83.5" y1="14" x2="110.5" y2="41" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff9e80"/>
+      <stop offset="48%" stop-color="#ff5e3a"/>
+      <stop offset="100%" stop-color="#e03816"/>
+    </linearGradient>
+    <radialGradient id="ntd-ac" cx="26%" cy="22%" r="60%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ntd-ao" cx="84%" cy="20%" r="42%">
+      <stop offset="0%" stop-color="#ff5e3a" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ff5e3a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <g transform="translate(8, 8) scale(0.875)">
+    <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#ntd-tile-bg)"/>
+    <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#ntd-ac)"/>
+    <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#ntd-ao)"/>
+    <rect x="3" y="3" width="122" height="122" rx="27" fill="none" stroke="url(#ntd-rim)" stroke-width="2.2"/>
+    <path d="M22 24 H29 L40 46 V104 H29 L22 97 Z" fill="url(#ntd-left)"/>
+    <path d="M34 24 H51 L91 104 H74 Z" fill="url(#ntd-slash)"/>
+    <path d="M88 56.5 L106 38.5 V104 H96 L88 88 Z" fill="url(#ntd-right)"/>
+    <path d="M97 14 L110.5 27.5 L97 41 L83.5 27.5 Z" fill="url(#ntd-spark)"/>
+  </g>
+
+  <g fill="#f4f7fc" transform="translate(148, 22) scale(1.04)">
+    <path d="M0 10 H12.5 L37 51 V10 H48 V70 H35.5 L11 29 V70 H0 Z"/>
+    <path fill-rule="evenodd" d="M81 10 H95 L115 70 H102.5 L97 53 H79 L73.5 70 H61 Z M88 22.5 L82.2 42.5 H93.8 Z"/>
+    <path d="M126 10 H174 V21 H155.8 V70 H144.2 V21 H126 Z"/>
+    <path d="M185 10 H227 V21 H196.5 V34.5 H221 V45.5 H196.5 V59 H227 V70 H185 Z"/>
+    <path fill-rule="evenodd" d="M241 10 H270 C283 10 291 18 291 29 C291 38.2 285.4 45.2 276.5 47.2 L292 70 H278.5 L264.2 48.2 H252.5 V70 H241 Z M252.5 20.5 V38 H268.2 C275 38 279.2 34.4 279.2 29.2 C279.2 24 275 20.5 268.2 20.5 Z"/>
+    <path fill-rule="evenodd" d="M334 9.5 C352.5 9.5 363 22 363 40 C363 58 352.5 70.5 334 70.5 C315.5 70.5 305 58 305 40 C305 22 315.5 9.5 334 9.5 Z M334 20.5 C322.8 20.5 317 28.8 317 40 C317 51.2 322.8 59.5 334 59.5 C345.2 59.5 351 51.2 351 40 C351 28.8 345.2 20.5 334 20.5 Z"/>
+  </g>
+</svg>

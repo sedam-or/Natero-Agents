@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Deployable cluster manifests permitted by the least-privilege `natero` AppProject
+# (`natero-system`, `natero-sandboxes`, and whitelisted `kyverno.io/ClusterPolicy`).
+# Deliberately excludes:
+# - k3s/install-config.yaml (node daemon config)
+# - argocd/* (`argocd` namespace bootstrap manifests)
+# - observability/* (`monitoring` namespace Helm values & NetworkPolicy)
+# - policies/kyverno-test.yaml & policies/fixtures/* (CI-only Kyverno CLI tests)
+resources:
+  - policies/kyverno-supply-chain.yaml
+  - policies/networkpolicy-default-deny.yaml
+  - secrets/externalsecret-natero.yaml
+  - secrets/secretstore-infisical.yaml
+  - network/tailscale-ingress-natero.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: natero
+  app.kubernetes.io/managed-by: argocd

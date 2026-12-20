@@ -11,6 +11,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- **Multi-Workspace Domain & Single CEO Copilot (`#14`, `#15`, `#16`, `#17`):**
+  - `desktop/electron/m3/workspace-schema.cjs`: `Project -> isolated Workspace[]` (`schemaVersion: 2`) with lossless idempotent `Room[]` migration and SHA-256 rollback snapshot.
+  - `desktop/electron/m3/workspace-acl.cjs`: default-deny cross-workspace capability ACLs and idempotent `HandoffContract` envelopes with prompt-injection quarantine (`>= 50`).
+  - `desktop/electron/m3/ceo-copilot.cjs`: single CEO coordinator designation, cross-wing `ExecutiveDigest` aggregator, and ACL-gated routing.
+  - `desktop/electron/m3/templates.cjs`: domain-agnostic `board-of-directors`, `general-startup`, and `engineering-pod` starter packs.
+- **Fleet, Automation, Knowledge & Input/Media Modules (`#51`, `#52`, `#53`, `#54`):**
+  - `fleet-ops.cjs` (DAG team runner w/ cycle detection, role morphing, clean-session forking, fresh-context handoff summaries, `shell: false` git worktree commands, smart model-tier routing).
+  - `automation.cjs` (cron-free interval/window scheduler, event-trigger rules, bounded correction-memory ledger, feedback intake w/ injection quarantine).
+  - `knowledge.cjs` (cycle-checked prompt chaining, safe template rendering, Obsidian vault guard w/ `followSymlinks: false` & `.obsidian/**` deny, codebase brain index & dependency graph, MCP catalog validator).
+  - `input-media.cjs` (non-interrupting ask queue, FIFO message queue, `en`/`id` i18n, magic-byte media validator, voice STT/TTS adapter contract, secret-free Figma metadata helper).
+  - Wired 15 `handleIpc('m3:...')` handlers in `main.cjs` and `window.nateroAPI.m3.*` in `preload.cjs`.
+- **MCP Integration Ports (`#85`, `#86`, `#89`):**
+  - `desktop/electron/mcp-ports/` (`connector-registry.cjs`, `design-system-port.cjs`, `qa-tracker-port.cjs`, `docs-comms-port.cjs`) implementing read-only-default Figma/Penpot/Mermaid/Storybook/Chromatic/Blender, Jira/Linear/GitHub/Xray/TestRail/Qase/Playwright/Cypress/Sentry/PostHog, and Notion/Confluence/Obsidian/Slack/Discord/Telegram/Email contracts with draft-only outbound gating and `${SECRET_REF:...}` validation.
+- **Brand v2.0 Desktop & Website Rollout (`#79`, `#80`, `#81`):**
+  - Rolled out Electric Cobalt × Signal Coral-Vermilion × Kinetic Cyan palette, Daylight Ceramic Glass / Carbon Obsidian dual polarity, Brand v2.0 logo suite, and Blender 5.2.2 Natero Bot v2.0 assets across `desktop/` and `website/`.
+  - Updated `natero.web.id` with Multi-Workspace CEO showcase, zero-mascot `/security` trust page, factual Conductor migration guide, and 3-tier open-core pricing matrix.
+  - Added `docs/rfcs/RFC-0001-open-core-boundary.md`, `docs/reference/telemetry-wasp-spec.md` (default-OFF anonymized WASP schema), and `docs/how-to/design-partner-intake.md`.
+- **Multi-Workspace UI & Max-3-Step Setup Wizards (`#18`, `#88`):**
+  - Added `MultiWorkspaceRail.tsx`, `HandoffDrawer.tsx` (disables `Approve` when `quarantined`), `ThreeStepSetupShell.tsx` (EN/ID, `<= 3` steps, 1-click fail-closed recovery cards), and `M3SetupWizards.tsx` (all 13 journeys).
+- **Enterprise GitOps, Observability & CI Gates (`#82`, `#83`, `#84`, `#87`):**
+  - Added Argo CD root App-of-Apps, Kustomization, Kyverno CLI test suite + fixtures, Infisical ESO `SecretStore`, Tailscale K8s Operator Ingress (`funnel: "false"`), and Grafana starter dashboard JSON under `infra/gitops/`.
+  - Added `scripts/m3-static-checks.mjs` wired into `.github/workflows/pr-gate.yml`.
+
+### Changed
+
+- Bumped `desktop/package.json`, `desktop/electron/natero-mcp.cjs`, and `.release-please-manifest.json` to **`0.3.0`**.
+- Added `tests/m3-mcp-ports.test.cjs` alongside `tests/m3-domain.test.cjs` in `desktop/package.json` `test` and `test:coverage` scripts.
+
+### Fixed
+
+- Removed unused `Matrix` import and `tile` local variable in `desktop/build/render_natero.py` (CodeQL `#45`, `#46`).
+- Scoped `.gitignore` exception strictly to `infra/gitops/secrets/{externalsecret-natero,secretstore-infisical}.yaml` while keeping `secrets/` ignored everywhere else.
+
 ## [0.2.1] - 2026-12-20
 
 ### Added

@@ -1,0 +1,495 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "Natero external QA, design, documentation, and communications MCP connector template. Zero plaintext secrets allowed; all credentials resolve at runtime through desktop/electron/security/secret-broker.cjs.",
+  "supply_chain_policy": {
+    "allow_unpinned_latest": false,
+    "require_exact_semver_or_digest": true,
+    "require_lockfile_integrity_check": true,
+    "block_stdio_shell_wrappers": true,
+    "verify_package_provenance_before_enable": true
+  },
+  "gateway_defaults": {
+    "workspace_mcp_config_mode": "non-secret-launcher-only",
+    "never_write_secrets_to_workspace_mcp_config": true,
+    "default_access_mode": "read-only",
+    "require_turbo_approval_for_write": true,
+    "daily_write_cap_per_connector": 100,
+    "secret_broker": {
+      "module": "desktop/electron/security/secret-broker.cjs",
+      "supported_providers": [
+        "infisical",
+        "doppler",
+        "1password",
+        "aws-secrets-manager",
+        "hashicorp-vault",
+        "bitwarden-secrets",
+        "openbao",
+        "akeyless"
+      ],
+      "fail_closed_on_broker_error": true,
+      "redact_output_formats": [
+        "raw",
+        "url-encoded",
+        "base64"
+      ]
+    },
+    "prompt_injection_envelope": {
+      "enabled": true,
+      "module": "desktop/electron/security/prompt-injection.cjs",
+      "wrapper_function": "wrapUntrustedEnvelope",
+      "delimiter_tag": "UNTRUSTED_DATA",
+      "strip_nested_delimiters": true,
+      "warn_threshold_score": 30,
+      "quarantine_from_auto_exec_score": 50
+    },
+    "resilience": {
+      "timeout_ms": 20000,
+      "max_retries": 3,
+      "backoff_strategy": "exponential-jitter",
+      "respect_retry_after_header": true,
+      "idempotency_module": "desktop/electron/security/idempotency.cjs",
+      "idempotency_ttl_seconds": 3600
+    }
+  },
+  "connectors": {
+    "figma": {
+      "enabled": false,
+      "category": "design",
+      "transport": "streamable-http",
+      "url": "https://mcp.figma.com/mcp",
+      "auth": {
+        "type": "oauth2-pkce",
+        "broker_ref": "${SECRET_REF:infisical:/natero/design/figma_oauth_token}",
+        "scopes": [
+          "files:read",
+          "file_variables:read",
+          "file_dev_resources:read"
+        ],
+        "write_scopes_require_turbo": [
+          "file_comments:write"
+        ]
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "features": [
+          "design-context",
+          "code-connect",
+          "variables-to-design-tokens",
+          "use_figma-gated"
+        ],
+        "token_sync_target": "brand/design-tokens.json"
+      },
+      "untrusted_fields": [
+        "node.name",
+        "text.characters",
+        "comment.message",
+        "component.description"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 30
+      },
+      "health_check": {
+        "method": "mcp:ping",
+        "read_only": true
+      },
+      "notes": "Official remote Figma MCP endpoint. Uses OAuth 2.0 browser flow; never store raw Figma PATs in workspace .agents/mcp_config.json."
+    },
+    "penpot": {
+      "enabled": false,
+      "category": "design",
+      "transport": "streamable-http-and-plugin-ws",
+      "url": "${SECRET_REF:openbao:natero/design/penpot_mcp_url}",
+      "rest_base_url": "${SECRET_REF:openbao:natero/design/penpot_api_url}",
+      "source_repo": "https://github.com/penpot/penpot",
+      "container_image": "ghcr.io/<ORG>/penpot-mcp@sha256:<PIN_SHA256_DIGEST>",
+      "auth": {
+        "type": "bearer-token-ref",
+        "header": "Authorization",
+        "token_ref": "${SECRET_REF:openbao:natero/design/penpot_access_token}",
+        "plugin_bridge_bind": "127.0.0.1"
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "features": [
+          "w3c-dtcg-token-sync",
+          "component-tree-read",
+          "plugin-api-write-gated"
+        ],
+        "token_sync_target": "brand/design-tokens.json"
+      },
+      "untrusted_fields": [
+        "shape.name",
+        "text.content",
+        "comment.content",
+        "token.$description"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 60
+      },
+      "health_check": {
+        "method": "http:GET",
+        "path": "/api/rpc/command/get-profile",
+        "read_only": true
+      },
+      "notes": "Self-hosted open-source Penpot MCP bridge (/mcp in penpot/penpot) paired with native W3C Design Tokens JSON export."
+    },
+    "jira": {
+      "enabled": false,
+      "category": "qa-issue-tracking",
+      "profiles": {
+        "cloud": {
+          "transport": "streamable-http",
+          "url": "https://mcp.atlassian.com/v1/mcp",
+          "auth": {
+            "type": "oauth2-pkce",
+            "token_ref": "${SECRET_REF:1password:op://Natero/jira-cloud/oauth_token}",
+            "scopes": [
+              "read:jira-work",
+              "read:jira-user",
+              "read:confluence-content.summary"
+            ],
+            "write_scopes_require_turbo": [
+              "write:jira-work"
+            ]
+          }
+        },
+        "data_center": {
+          "transport": "stdio-container",
+          "package_ref": "mcp-atlassian==<PIN_EXACT_VERSION>",
+          "container_image": "ghcr.io/<ORG>/mcp-atlassian@sha256:<PIN_SHA256_DIGEST>",
+          "auth": {
+            "type": "pat-env-ref",
+            "env": {
+              "JIRA_URL": "${SECRET_REF:hashicorp-vault:secret/data/natero/jira#base_url}",
+              "JIRA_PERSONAL_TOKEN": "${SECRET_REF:hashicorp-vault:secret/data/natero/jira#pat}",
+              "READ_ONLY_MODE": "true"
+            }
+          }
+        }
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "turbo_write_actions": [
+          "draft_comment",
+          "transition_issue_with_approval",
+          "attach_test_report"
+        ],
+        "require_human_approval_for": [
+          "close_issue",
+          "delete_issue",
+          "change_priority_p0"
+        ]
+      },
+      "untrusted_fields": [
+        "fields.summary",
+        "fields.description",
+        "fields.comment.comments[].body",
+        "fields.attachment[].filename"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 60,
+        "respect_retry_after": true
+      },
+      "health_check": {
+        "method": "http:GET",
+        "path": "/rest/api/3/myself",
+        "read_only": true
+      }
+    },
+    "linear": {
+      "enabled": false,
+      "category": "qa-issue-tracking",
+      "transport": "streamable-http",
+      "url": "https://mcp.linear.app/mcp",
+      "auth": {
+        "type": "oauth2-pkce",
+        "token_ref": "${SECRET_REF:doppler:NATERO_PROD/LINEAR_OAUTH_TOKEN}",
+        "scopes": [
+          "read"
+        ],
+        "write_scopes_require_turbo": [
+          "issues:create",
+          "comments:create"
+        ]
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "turbo_write_actions": [
+          "create_draft_issue",
+          "append_qa_comment"
+        ]
+      },
+      "untrusted_fields": [
+        "issue.title",
+        "issue.description",
+        "comment.body",
+        "document.content"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 60
+      },
+      "health_check": {
+        "method": "mcp:ping",
+        "read_only": true
+      }
+    },
+    "github": {
+      "enabled": false,
+      "category": "qa-issue-tracking",
+      "transport": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "local_fallback": {
+        "transport": "stdio-container",
+        "container_image": "ghcr.io/github/github-mcp-server@sha256:<PIN_SHA256_DIGEST>"
+      },
+      "auth": {
+        "type": "github-app-installation-token",
+        "token_ref": "${SECRET_REF:aws-secrets-manager:natero/github/app-token}",
+        "scopes": [
+          "issues:read",
+          "pull_requests:read",
+          "checks:read",
+          "contents:read"
+        ],
+        "write_scopes_require_turbo": [
+          "issues:write",
+          "pull_requests:write"
+        ]
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "require_human_approval_for": [
+          "merge_pull_request",
+          "push_protected_branch",
+          "create_release"
+        ]
+      },
+      "untrusted_fields": [
+        "issue.title",
+        "issue.body",
+        "pull_request.body",
+        "review_comment.body",
+        "workflow_run.logs_tail"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 80,
+        "respect_retry_after": true
+      },
+      "health_check": {
+        "method": "http:GET",
+        "path": "/rate_limit",
+        "read_only": true
+      }
+    },
+    "playwright": {
+      "enabled": false,
+      "category": "qa-runner",
+      "transport": "stdio",
+      "command": "node",
+      "args": [
+        "<RESOLVED_LOCAL_BIN>/@playwright/mcp",
+        "--isolated",
+        "--caps=core,verify"
+      ],
+      "package_pin": "@playwright/mcp@<PIN_EXACT_SEMVER>",
+      "auth": {
+        "type": "none-local-sandbox",
+        "allow_real_chrome_profile": false
+      },
+      "security": {
+        "isolated_browser_context": true,
+        "allowed_origin_globs": [
+          "http://127.0.0.1:*",
+          "http://localhost:*",
+          "https://*.staging.example.invalid"
+        ],
+        "block_file_scheme": true,
+        "block_internal_metadata_ips": true
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "artifacts_output_dir": ".natero/qa-artifacts/playwright",
+        "uses_accessibility_snapshots": true
+      },
+      "untrusted_fields": [
+        "page.accessibility_snapshot",
+        "page.console_messages",
+        "page.network_error_bodies"
+      ],
+      "rate_limit": {
+        "max_concurrent_contexts": 2,
+        "navigation_timeout_ms": 30000
+      },
+      "health_check": {
+        "method": "mcp:tools/list",
+        "read_only": true
+      }
+    },
+    "sentry": {
+      "enabled": false,
+      "category": "qa-telemetry",
+      "transport": "streamable-http",
+      "url": "https://mcp.sentry.dev/mcp",
+      "local_fallback": {
+        "transport": "stdio",
+        "package_pin": "@sentry/mcp-server@<PIN_EXACT_SEMVER>"
+      },
+      "auth": {
+        "type": "oauth2-pkce-or-scoped-token",
+        "token_ref": "${SECRET_REF:infisical:/natero/qa/sentry_read_token}",
+        "scopes": [
+          "event:read",
+          "project:read",
+          "org:read"
+        ],
+        "write_scopes_require_turbo": [
+          "event:write"
+        ]
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "scrub_pii_before_llm": true,
+        "max_stacktrace_bytes": 16384
+      },
+      "untrusted_fields": [
+        "event.message",
+        "event.exception.value",
+        "event.request.headers",
+        "event.breadcrumbs[].message"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 40
+      },
+      "health_check": {
+        "method": "mcp:ping",
+        "read_only": true
+      }
+    },
+    "slack": {
+      "enabled": false,
+      "category": "comms",
+      "transport": "stdio-container",
+      "container_image": "ghcr.io/<ORG>/slack-mcp-server@sha256:<PIN_SHA256_DIGEST>",
+      "auth": {
+        "type": "bot-token-env-ref",
+        "env": {
+          "SLACK_BOT_TOKEN": "${SECRET_REF:bitwarden-secrets:natero/comms/slack_bot_token}",
+          "SLACK_TEAM_ID": "${SECRET_REF:bitwarden-secrets:natero/comms/slack_team_id}"
+        },
+        "scopes": [
+          "channels:history",
+          "channels:read"
+        ],
+        "write_scopes_require_turbo": [
+          "chat:write"
+        ]
+      },
+      "security": {
+        "allowed_channel_ids": [
+          "C0000000000"
+        ],
+        "deny_dm_auto_send": true,
+        "require_human_approval_for_external_post": true
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "turbo_write_actions": [
+          "post_thread_reply_allowlisted_channel"
+        ]
+      },
+      "untrusted_fields": [
+        "message.text",
+        "attachment.text",
+        "file.title"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 20,
+        "respect_retry_after": true
+      },
+      "health_check": {
+        "method": "http:POST",
+        "path": "/api/auth.test",
+        "read_only": true
+      }
+    },
+    "notion": {
+      "enabled": false,
+      "category": "docs-knowledge",
+      "transport": "streamable-http",
+      "url": "https://mcp.notion.com/mcp",
+      "local_fallback": {
+        "transport": "stdio",
+        "package_pin": "@notionhq/notion-mcp-server@<PIN_EXACT_SEMVER>"
+      },
+      "auth": {
+        "type": "oauth2-pkce-or-integration-token",
+        "token_ref": "${SECRET_REF:akeyless:/natero/docs/notion_token}",
+        "scopes": [
+          "read_content"
+        ],
+        "write_scopes_require_turbo": [
+          "insert_content",
+          "update_content"
+        ]
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "allowed_database_ids": [],
+        "max_page_bytes": 65536
+      },
+      "untrusted_fields": [
+        "page.title",
+        "block.rich_text",
+        "comment.rich_text"
+      ],
+      "rate_limit": {
+        "requests_per_minute": 30
+      },
+      "health_check": {
+        "method": "http:GET",
+        "path": "/v1/users/me",
+        "read_only": true
+      }
+    },
+    "obsidian": {
+      "enabled": false,
+      "category": "docs-knowledge",
+      "transport": "local-fs-adapter",
+      "auth": {
+        "type": "none-local-canonical-path",
+        "vault_root_env": "NATERO_OBSIDIAN_VAULT_PATH",
+        "require_realpath_within_allowlist": true
+      },
+      "security": {
+        "deny_globs": [
+          ".obsidian/**",
+          ".trash/**",
+          "**/*.js",
+          "**/.env*"
+        ],
+        "follow_symlinks": false,
+        "max_file_bytes": 2097152
+      },
+      "capabilities": {
+        "read_only_default": true,
+        "allowed_write_subfolders": [
+          "Natero-Exports/"
+        ]
+      },
+      "untrusted_fields": [
+        "note.frontmatter",
+        "note.body"
+      ],
+      "rate_limit": {
+        "max_reads_per_minute": 120
+      },
+      "health_check": {
+        "method": "fs:stat-directory",
+        "read_only": true
+      },
+      "notes": "Zero cloud credentials required. Enforces canonical realpath checks and blocks .obsidian plugin directories."
+    }
+  }
+}

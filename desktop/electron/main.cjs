@@ -34,6 +34,7 @@ const { scanUntrustedText } = require('./security/prompt-injection.cjs');
 const { evaluateCommandPolicy, getPolicySummary } = require('./security/permission-policy.cjs');
 const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
 const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
+const m3 = require('./m3/index.cjs');
 
 const powerSaveCtrl = createPowerSaveController(powerSaveBlocker);
 
@@ -3632,6 +3633,31 @@ handleIpc('m2:validateSql', (_e, payload) => {
 handleIpc('m2:buildSshCommand', (_e, payload) => buildSshCommand(payload || {}));
 
 handleIpc('m2:validateDbTarget', (_e, payload) => validatePrivateDbTarget(payload || {}));
+
+// M3 Multi-Workspace, CEO Copilot, Templates, Fleet Ops, Automation, Knowledge & Input/Media IPC
+handleIpc('m3:listTemplates', () => m3.listTemplatePacks());
+handleIpc('m3:instantiateTemplate', (_e, payload) => m3.instantiateTemplatePack(payload || {}));
+handleIpc('m3:migrateLegacyState', (_e, payload) => {
+  const opts = payload && typeof payload === 'object' ? payload : {};
+  const legacy = opts.state || loadState();
+  return m3.migrateLegacyStateToProjects(legacy, { groupIntoWings: !!opts.groupIntoWings });
+});
+handleIpc('m3:evaluateAcl', (_e, payload) => m3.evaluateAcl(payload || {}));
+handleIpc('m3:createHandoff', (_e, payload) => m3.createHandoffContract(payload || {}));
+handleIpc('m3:transitionHandoff', (_e, payload) => m3.transitionHandoff(payload || {}));
+handleIpc('m3:executiveDigest', (_e, payload) => m3.buildExecutiveDigest(payload || {}));
+handleIpc('m3:buildTeamPlan', (_e, payload) => m3.buildAgentTeamRunPlan(payload || {}));
+handleIpc('m3:buildWorktreeCmd', (_e, payload) => m3.buildSafeGitWorktreeCommand(payload || {}));
+handleIpc('m3:selectModelTier', (_e, payload) => m3.selectModelTier(payload || {}));
+handleIpc('m3:ingestFeedback', (_e, payload) => m3.ingestFeedbackItem(payload || {}));
+handleIpc('m3:validatePromptChain', (_e, payload) => m3.validatePromptChain(payload || {}));
+handleIpc('m3:validateObsidianPath', (_e, payload) => m3.validateObsidianVaultPath(payload || {}));
+handleIpc('m3:validateMcpCatalog', (_e, payload) => m3.validateSharedMcpCatalog(payload || {}));
+handleIpc('m3:validateMediaUpload', (_e, payload) => {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const buf = typeof p.base64 === 'string' ? Buffer.from(p.base64, 'base64') : p.buffer;
+  return m3.validateMediaUpload({ fileName: p.fileName, mimeType: p.mimeType, buffer: buf, maxBytes: p.maxBytes });
+});
 
 function cleanupAllSessions() {
   powerSaveCtrl.releaseAll();

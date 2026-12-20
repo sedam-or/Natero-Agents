@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 424 80" width="424" height="80" role="img" aria-labelledby="natero-wordmark-title">
+  <title id="natero-wordmark-title">Natero</title>
+  <!-- Pure geometric vector wordmark — zero font dependencies -->
+  <g fill="#0a0f1e" transform="translate(20, 0)">
+    <path d="M0 10 H12.5 L37 51 V10 H48 V70 H35.5 L11 29 V70 H0 Z"/>
+    <path fill-rule="evenodd" d="M81 10 H95 L115 70 H102.5 L97 53 H79 L73.5 70 H61 Z M88 22.5 L82.2 42.5 H93.8 Z"/>
+    <path d="M126 10 H174 V21 H155.8 V70 H144.2 V21 H126 Z"/>
+    <path d="M185 10 H227 V21 H196.5 V34.5 H221 V45.5 H196.5 V59 H227 V70 H185 Z"/>
+    <path fill-rule="evenodd" d="M241 10 H270 C283 10 291 18 291 29 C291 38.2 285.4 45.2 276.5 47.2 L292 70 H278.5 L264.2 48.2 H252.5 V70 H241 Z M252.5 20.5 V38 H268.2 C275 38 279.2 34.4 279.2 29.2 C279.2 24 275 20.5 268.2 20.5 Z"/>
+    <path fill-rule="evenodd" d="M334 9.5 C352.5 9.5 363 22 363 40 C363 58 352.5 70.5 334 70.5 C315.5 70.5 305 58 305 40 C305 22 315.5 9.5 334 9.5 Z M334 20.5 C322.8 20.5 317 28.8 317 40 C317 51.2 322.8 59.5 334 59.5 C345.2 59.5 351 51.2 351 40 C351 28.8 345.2 20.5 334 20.5 Z"/>
+    <path fill="#ff4d2a" d="M376 52 L384 60 L376 68 L368 60 Z"/>
+  </g>
+</svg>
