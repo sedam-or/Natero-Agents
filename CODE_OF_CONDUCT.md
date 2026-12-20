@@ -124,5 +124,5 @@ For answers to common questions about this code of conduct, see the FAQ at
 
 [homepage]: https://www.contributor-covenant.org
 [v21]: https://www.contributor-covenant.org/version/2/1/code_of_conduct.html
-[mozilla]: https://github.com/mozilla/mozilla-community-guidelines/blob/master/community_guidelines.md
+[mozilla]: https://www.contributor-covenant.org/version/2/1/code_of_conduct/
 [faq]: https://www.contributor-covenant.org/faq

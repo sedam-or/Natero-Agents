@@ -10,7 +10,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# ADR-0001: Natero Brand, Apache-2.0 Licensing & Core Local-First Architecture
+## ADR-0001: Natero Brand, Apache-2.0 Licensing & Core Local-First Architecture
 
 ## Context
 

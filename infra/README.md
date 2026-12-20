@@ -51,6 +51,7 @@ sudo DEPLOY_USER=natero SSH_PORT=26100 bash infra/harden-vps.sh
 ```
 
 What it enforces idempotently:
+
 - Refuses to disable `PasswordAuthentication` if no Ed25519/ECDSA key exists in `authorized_keys`.
 - Validates `/etc/ssh/sshd_config.d/99-natero-hardening.conf` via `sshd -t` before reloading.
 - UFW: `default deny incoming`, `allow in on tailscale0`, rate-limited `26100/tcp` during bootstrap.
@@ -69,7 +70,7 @@ sudo install -m 0400 /dev/null /etc/natero/secrets/ts_authkey
 # Populate /etc/natero/secrets/ts_authkey via editor/stdin (never shell args).
 ```
 
-3. Pin every image in `infra/docker-compose.prod.yml` to an immutable `@sha256:` digest (Renovate automates updates after initial pin).
+1. Pin every image in `infra/docker-compose.prod.yml` to an immutable `@sha256:` digest (Renovate automates updates after initial pin).
 
 ## 4. Launch the Private Stack
 

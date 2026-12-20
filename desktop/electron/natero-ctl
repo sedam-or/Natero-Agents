@@ -210,6 +210,7 @@ def main():
     p_ms.add_argument("--body", required=True)
 
     args = p.parse_args()
+    res = {}
     room_id = urllib.parse.quote(os.environ.get("NATERO_ROOM_ID", ""), safe="")
     caller = os.environ.get("NATERO_AGENT_NAME", "agent")
     caller_id = os.environ.get("NATERO_AGENT_ID", "")

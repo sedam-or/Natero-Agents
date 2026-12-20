@@ -49,5 +49,6 @@ In this tutorial, you will open a local Git repository in Natero, launch two AI 
 You launched a persistent two-agent workspace, executed a live MCP delegation, and verified session continuity without writing any glue scripts.
 
 Next steps:
+
 - Read [Why Turbo Mode Ships with Containment](../explanation/turbo-containment.md) to understand how checkpoints protect your repo.
 - Explore [Environment Variables & MCP Tools](../reference/env-and-mcp.md) when you customize agents.

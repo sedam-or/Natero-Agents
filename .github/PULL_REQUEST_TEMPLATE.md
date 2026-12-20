@@ -4,6 +4,7 @@
 Closes #
 
 ## Change Type
+
 - [ ] `feat` — new capability
 - [ ] `fix` — bug fix (include regression test)
 - [ ] `security` — security/hardening fix
@@ -12,6 +13,7 @@ Closes #
 - [ ] `infra` — container, VPS, or CI/CD change
 
 ## Pre-Merge Checklist
+
 - [ ] Follows Conventional Commits (`type(scope): summary`)
 - [ ] Scope stays minimal; no unrelated reformatting or dead code
 - [ ] Tests/validation pass locally (`tsc --noEmit`, `node -c`, `py_compile`, `rebrand-audit.mjs`, `verify-install-scripts.mjs`)

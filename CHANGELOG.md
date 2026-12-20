@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Cross-platform PTY backend (`node-pty` ConPTY + forkpty) and Electron 45 security upgrade.
+- Cross-platform PTY backend (`node-pty` ConPTY + forkpty) and Electron 42/45 security upgrade (tracked in Dependabot PR `#46`).
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
+
+## [0.1.2] - 2026-12-20
+
+### Fixed
+
+- Added `homepage` and `repository` metadata to `desktop/package.json` required by `electron-builder` 26 for Linux/Windows/macOS release packaging.
+- Resolved Semgrep false-positive on intentional PTY launcher `os.execvpe` (`desktop/electron/pty-host.py`) with documented `# nosemgrep` rationale.
+- Fixed CodeQL `py/uninitialized-local-variable` in `desktop/electron/natero-ctl`.
+- Added `HEALTHCHECK` to `infra/Dockerfile.sandbox` (`DS-0026`).
+- Scoped `release-please.yml` `permissions` strictly to the job level (`permissions: {}` at top level for OpenSSF Scorecard `TokenPermissionsID`).
+- Fixed all `markdownlint-cli2` and `lychee` link-check findings (`CODE_OF_CONDUCT.md`, GitHub Discussions enabled, `docs/`, `infra/README.md`, `.github/PULL_REQUEST_TEMPLATE.md`).
 
 ## [0.1.1] - 2026-12-20
 

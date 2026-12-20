@@ -157,7 +157,7 @@ flowchart TD
 | --- | --- | --- |
 | **OWASP MASVS v2 — STORAGE** | Hardware-backed Android Keystore (`AES-256-GCM`); `android:allowBackup="false"`; exclude secrets from Auto Backup / D2D transfer | `#40` |
 | **OWASP MASVS v2 — CRYPTO** | TLS 1.3 only, `usesCleartextTraffic=false`, zero hardcoded keys/IVs, `SecureRandom` nonces | `#40` |
-| **OWASP MASVS v2 — AUTH** | `BiometricPrompt` (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL`) `CryptoObject`-bound step-up for all writes | `#40` |
+| **OWASP MASVS v2 — AUTH** | `BiometricPrompt` (`BIOMETRIC_STRONG \| DEVICE_CREDENTIAL`) `CryptoObject`-bound step-up for all writes | `#40` |
 | **OWASP MASVS v2 — NETWORK** | `network_security_config.xml` system CAs only, strict `*.ts.net` host allowlist, zero mixed content | `#40` |
 | **OWASP MASVS v2 — PLATFORM** | `webContentsDebuggingEnabled=false` in release, JS bridge strictly allowlisted, zero `addJavascriptInterface` untrusted exposure, `FLAG_SECURE` option on `S08`/`S13` | `#39`, `#40` |
 | **OWASP MASVS v2 — CODE/RESILIENCE** | R8/ProGuard minify+shrink, zero remote JS download, deterministic reproducible build, SBOM (`CycloneDX`), `SHA256SUMS`, Cosign signature, SLSA L3 provenance | `#42` |
