@@ -1,0 +1,268 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Zero-Python cross-platform natero-ctl CLI client.
+ * Connects over Windows Named Pipes (\\.\pipe\natero-*), Unix Domain Sockets, or loopback HTTP,
+ * with bounded Content-Length framing and ERROR_PIPE_BUSY (EBUSY/EAGAIN) exponential backoff.
+ */
+
+const crypto = require('crypto');
+const http = require('http');
+const net = require('net');
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+const MAX_PIPE_RETRIES = 6;
+const BASE_RETRY_MS = 40;
+const REQUEST_TIMEOUT_MS = 30000;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryablePipeError(err) {
+  if (!err) return false;
+  const code = String(err.code || '');
+  const msg = String(err.message || '');
+  return (
+    code === 'EBUSY' ||
+    code === 'EAGAIN' ||
+    code === 'ENOENT' && msg.includes('pipe') ||
+    msg.includes('ERROR_PIPE_BUSY') ||
+    msg.includes('231')
+  );
+}
+
+function parseHttpResponse(rawBuf) {
+  const buf = Buffer.isBuffer(rawBuf) ? rawBuf : Buffer.from(rawBuf || '');
+  const sepIdx = buf.indexOf('\r\n\r\n');
+  if (sepIdx === -1) {
+    return { statusCode: 500, body: buf.toString('utf8'), complete: false };
+  }
+  const headText = buf.subarray(0, sepIdx).toString('utf8');
+  const lines = headText.split('\r\n');
+  const statusMatch = /^HTTP\/\d+\.\d+\s+(\d{3})/.exec(lines[0] || '');
+  const statusCode = statusMatch ? Number(statusMatch[1]) : 500;
+  let contentLength = null;
+  for (let i = 1; i < lines.length; i += 1) {
+    const m = /^content-length:\s*(\d+)/i.exec(lines[i]);
+    if (m) contentLength = Number(m[1]);
+  }
+  const bodyBuf = buf.subarray(sepIdx + 4);
+  const complete = contentLength === null ? false : bodyBuf.length >= contentLength;
+  const trimmedBody = contentLength !== null ? bodyBuf.subarray(0, contentLength) : bodyBuf;
+  return { statusCode, body: trimmedBody.toString('utf8'), complete };
+}
+
+function pipeRequestOnce(pipePath, method, reqPath, headers, bodyBuf, timeoutMs = REQUEST_TIMEOUT_MS) {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection(pipePath);
+    const chunks = [];
+    let settled = false;
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { socket.destroy(); } catch (err) {
+        if (err) console.warn(`[natero-ctl] socket destroy: ${err.message}`);
+      }
+      fn(val);
+    };
+
+    const timer = setTimeout(() => finish(reject, new Error(`Pipe request timed out after ${timeoutMs}ms`)), timeoutMs);
+    socket.on('error', (err) => finish(reject, err));
+    socket.on('connect', () => {
+      const headerLines = [
+        `${method} ${reqPath} HTTP/1.1`,
+        'Host: localhost',
+        `Content-Length: ${bodyBuf.length}`,
+        'Connection: close',
+      ];
+      for (const [k, v] of Object.entries(headers)) {
+        headerLines.push(`${k}: ${v}`);
+      }
+      socket.write(Buffer.from(`${headerLines.join('\r\n')}\r\n\r\n`, 'utf8'));
+      if (bodyBuf.length > 0) socket.write(bodyBuf);
+    });
+    socket.on('data', (chunk) => {
+      chunks.push(chunk);
+      const parsed = parseHttpResponse(Buffer.concat(chunks));
+      if (parsed.complete) {
+        finish(resolve, parsed);
+      }
+    });
+    socket.on('end', () => {
+      finish(resolve, parseHttpResponse(Buffer.concat(chunks)));
+    });
+  });
+}
+
+async function socketApiCall(socketPath, method, reqPath, headers, bodyBuf, { retries = MAX_PIPE_RETRIES } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const parsed = await pipeRequestOnce(socketPath, method, reqPath, headers, bodyBuf);
+      if (parsed.statusCode >= 400) {
+        throw Object.assign(new Error(`HTTP ${parsed.statusCode}: ${parsed.body}`), { statusCode: parsed.statusCode });
+      }
+      return parsed.body.trim() ? JSON.parse(parsed.body) : {};
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries && isRetryablePipeError(err)) {
+        await sleep(BASE_RETRY_MS * Math.pow(2, attempt));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+function loopbackHttpCall(baseUrl, method, reqPath, headers, bodyBuf, timeoutMs = REQUEST_TIMEOUT_MS) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(reqPath, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
+    if (!['http:', 'https:'].includes(target.protocol) || !LOOPBACK_HOSTS.has(target.hostname.toLowerCase())) {
+      reject(new Error('Refusing to send Natero agent token to non-loopback endpoint.'));
+      return;
+    }
+    const req = http.request(
+      target,
+      { method, headers: { ...headers, 'Content-Length': bodyBuf.length }, timeout: timeoutMs },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          if ((res.statusCode || 500) >= 400) {
+            reject(new Error(`HTTP ${res.statusCode}: ${text}`));
+            return;
+          }
+          try {
+            resolve(text.trim() ? JSON.parse(text) : {});
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error(`Request timed out after ${timeoutMs}ms`)));
+    req.on('error', reject);
+    if (bodyBuf.length > 0) req.write(bodyBuf);
+    req.end();
+  });
+}
+
+async function apiCall(method, reqPath, payload = null, env = process.env) {
+  const sockPath = String(env.NATERO_CTL_SOCKET || '').trim();
+  const baseUrl = String(env.NATERO_CTL_URL || '').trim();
+  const token = String(env.NATERO_AGENT_TOKEN || '').trim();
+  if ((!sockPath && !baseUrl) || !token) {
+    throw new Error('NATERO_CTL_SOCKET/NATERO_CTL_URL or NATERO_AGENT_TOKEN not set (run inside Natero terminal).');
+  }
+  const bodyBuf = payload !== null ? Buffer.from(JSON.stringify(payload), 'utf8') : Buffer.alloc(0);
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  };
+  if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
+    headers['Idempotency-Key'] = crypto.randomUUID();
+  }
+  if (sockPath) {
+    return socketApiCall(sockPath, method, reqPath, headers, bodyBuf);
+  }
+  return loopbackHttpCall(baseUrl, method, reqPath, headers, bodyBuf);
+}
+
+function parseFlag(args, flag, fallback = '') {
+  const idx = args.indexOf(flag);
+  if (idx === -1 || idx + 1 >= args.length) return fallback;
+  return args[idx + 1];
+}
+
+async function runCli(argv = process.argv.slice(2), env = process.env) {
+  const [group, action, ...rest] = argv;
+  if (!group || !action) {
+    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail> <action> [args]');
+  }
+  if (group === 'agents') {
+    if (action === 'list') return apiCall('GET', '/agents', null, env);
+    if (action === 'launch') {
+      const target = rest[0];
+      if (!target) throw new Error('Usage: natero-ctl agents launch <agent> [--prompt ...] [--restart] [--fresh]');
+      return apiCall('POST', `/agents/${encodeURIComponent(target)}/launch`, {
+        prompt: parseFlag(rest, '--prompt', ''),
+        restart: rest.includes('--restart'),
+        fresh: rest.includes('--fresh'),
+      }, env);
+    }
+    if (action === 'delegate') {
+      const [target, prompt] = rest;
+      if (!target || !prompt) throw new Error('Usage: natero-ctl agents delegate <agent> <prompt>');
+      return apiCall('POST', `/agents/${encodeURIComponent(target)}/delegate`, { prompt }, env);
+    }
+    if (action === 'send') {
+      const [target, message] = rest;
+      if (!target || !message) throw new Error('Usage: natero-ctl agents send <agent> <message>');
+      return apiCall('POST', `/agents/${encodeURIComponent(target)}/send`, { message }, env);
+    }
+    if (action === 'output') {
+      const target = rest[0];
+      const lines = Number(parseFlag(rest, '--lines', '80')) || 80;
+      if (!target) throw new Error('Usage: natero-ctl agents output <agent> [--lines N]');
+      return apiCall('GET', `/agents/${encodeURIComponent(target)}/output?lines=${lines}`, null, env);
+    }
+    if (action === 'stop') {
+      const target = rest[0];
+      if (!target) throw new Error('Usage: natero-ctl agents stop <agent>');
+      return apiCall('POST', `/agents/${encodeURIComponent(target)}/stop`, {}, env);
+    }
+  }
+  if (group === 'memory') {
+    if (action === 'list') return apiCall('GET', '/memory', null, env);
+    if (action === 'save') {
+      return apiCall('POST', '/memory', {
+        key: parseFlag(rest, '--key', rest[0] || ''),
+        content: parseFlag(rest, '--content', rest[1] || ''),
+      }, env);
+    }
+  }
+  if (group === 'tasks') {
+    if (action === 'list') return apiCall('GET', '/tasks', null, env);
+    if (action === 'add') {
+      return apiCall('POST', '/tasks', {
+        title: parseFlag(rest, '--title', rest[0] || ''),
+        description: parseFlag(rest, '--description', ''),
+      }, env);
+    }
+  }
+  if (group === 'mail') {
+    if (action === 'list') return apiCall('GET', '/mail', null, env);
+    if (action === 'send') {
+      return apiCall('POST', '/mail', {
+        to: parseFlag(rest, '--to', rest[0] || ''),
+        subject: parseFlag(rest, '--subject', ''),
+        body: parseFlag(rest, '--body', rest[1] || ''),
+      }, env);
+    }
+  }
+  throw new Error(`Unsupported command: ${group} ${action}`);
+}
+
+if (require.main === module) {
+  runCli()
+    .then((result) => {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    })
+    .catch((err) => {
+      process.stderr.write(`Error: ${err && err.message ? err.message : String(err)}\n`);
+      process.exit(1);
+    });
+}
+
+module.exports = {
+  parseHttpResponse,
+  isRetryablePipeError,
+  socketApiCall,
+  apiCall,
+  runCli,
+};

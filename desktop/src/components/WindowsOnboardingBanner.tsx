@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Terminal, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, Check, Copy, Terminal, X } from 'lucide-react';
 
 interface Props {
   detectedCliCount: number;
@@ -8,72 +8,83 @@ interface Props {
   onDismiss: () => void;
 }
 
+const DEFAULT_QUICKSTARTS = [
+  { id: 'claude', label: 'Claude', command: 'npm install -g @anthropic-ai/claude-code' },
+  { id: 'codex', label: 'Codex', command: 'npm install -g @openai/codex' },
+  { id: 'pwsh', label: 'PowerShell 7', command: 'winget install --id Microsoft.PowerShell --source winget' },
+  { id: 'wsl', label: 'WSL2 Ubuntu', command: 'wsl --install -d Ubuntu' },
+];
+
 export const WindowsOnboardingBanner: React.FC<Props> = ({
   detectedCliCount,
   runtimeWarning,
   onOpenSetup,
   onDismiss,
 }) => {
-  const [stepChecked, setStepChecked] = useState<[boolean, boolean, boolean]>([false, false, false]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [wslDistros, setWslDistros] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState(false);
 
-  const toggle = (idx: 0 | 1 | 2) => {
-    setStepChecked((prev) => {
-      const next: [boolean, boolean, boolean] = [...prev];
-      next[idx] = !next[idx];
-      return next;
+  useEffect(() => {
+    window.nateroAPI?.detectWsl?.().then((res) => {
+      if (res && Array.isArray(res.distros)) setWslDistros(res.distros);
+    }).catch((err) => {
+      console.warn('[natero] detectWsl unavailable:', err);
     });
-  };
+  }, []);
 
   if (detectedCliCount > 0 && !runtimeWarning) return null;
 
+  const copyCmd = (id: string, cmd: string) => {
+    navigator.clipboard?.writeText(cmd).catch((err) => {
+      console.warn('[natero] clipboard write failed:', err);
+    });
+    setCopiedId(id);
+    window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
+  };
+
   return (
-    <section className="win-onboard-banner" role="region" aria-label="CLI Onboarding Guidance">
-      <div className="win-onboard-head">
+    <section className="win-onboard-compact" role="region" aria-label="Quick CLI Onboarding">
+      <div className="win-onboard-row">
         <div className="win-onboard-title">
-          <Terminal size={15} color="var(--accent)" aria-hidden={true} />
+          <Terminal size={14} color="var(--accent)" aria-hidden={true} />
           <strong>
-            {runtimeWarning ? 'Runtime check needed before launching agents' : 'No local AI CLIs detected yet (0 ready)'}
+            {runtimeWarning || 'No local AI CLIs in PATH (0 ready)'}
           </strong>
+          {wslDistros.length > 0 && (
+            <span className="mini-chip live">WSL2: {wslDistros.join(', ')}</span>
+          )}
         </div>
-        <button
-          type="button"
-          className="m3-icon-btn"
-          style={{ minWidth: 32, minHeight: 32 }}
-          onClick={onDismiss}
-          aria-label="Dismiss onboarding banner"
-        >
-          <X size={14} />
-        </button>
+        <div className="win-onboard-actions">
+          <button type="button" className="btn btn-sm" onClick={() => setExpanded((v) => !v)}>
+            {expanded ? 'Hide Commands' : 'Install Commands'}
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenSetup('first-run')}>
+            3-Step Setup <ArrowRight size={12} aria-hidden={true} />
+          </button>
+          <button type="button" className="icon-btn" style={{ width: 26, height: 26 }} onClick={onDismiss} aria-label="Dismiss onboarding banner">
+            <X size={13} />
+          </button>
+        </div>
       </div>
 
-      <p className="win-onboard-desc">
-        {runtimeWarning ||
-          'Natero runs local CLIs directly on your machine with zero cloud lock-in. Complete these 3 quick steps to start shipping.'}
-      </p>
-
-      <div className="win-onboard-steps">
-        <button type="button" className={`win-onboard-step ${stepChecked[0] ? 'done' : ''}`} onClick={() => toggle(0)}>
-          <CheckCircle2 size={13} aria-hidden={true} />
-          <span>1. Install a CLI (Claude, Codex, Gemini, OpenCode, or agy)</span>
-        </button>
-        <button type="button" className={`win-onboard-step ${stepChecked[1] ? 'done' : ''}`} onClick={() => toggle(1)}>
-          <CheckCircle2 size={13} aria-hidden={true} />
-          <span>2. Sign in once in your terminal and verify PATH</span>
-        </button>
-        <button type="button" className={`win-onboard-step ${stepChecked[2] ? 'done' : ''}`} onClick={() => toggle(2)}>
-          <CheckCircle2 size={13} aria-hidden={true} />
-          <span>3. Launch a project folder or start in interactive shell mode</span>
-        </button>
-      </div>
-
-      <div className="win-onboard-actions">
-        <button type="button" className="m3-btn-primary" style={{ minHeight: 36 }} onClick={() => onOpenSetup('first-run')}>
-          Open 3-Step Setup <ArrowRight size={13} aria-hidden={true} />
-        </button>
-        <button type="button" className="m3-btn-secondary" style={{ minHeight: 36 }} onClick={() => onOpenSetup('cli-failover')}>
-          CLI Profile Guide
-        </button>
-      </div>
+      {expanded && (
+        <div className="win-onboard-cmds">
+          {DEFAULT_QUICKSTARTS.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              className="win-cmd-chip"
+              onClick={() => copyCmd(q.id, q.command)}
+              title={`Copy: ${q.command}`}
+            >
+              <strong>{q.label}</strong>
+              <code>{q.command}</code>
+              {copiedId === q.id ? <Check size={12} color="var(--success)" /> : <Copy size={12} />}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 };

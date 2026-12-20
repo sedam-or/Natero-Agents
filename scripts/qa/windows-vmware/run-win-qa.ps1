@@ -15,6 +15,7 @@ param(
   [string]$WorkDir = "C:\NateroQA",
   [string]$Version = "0.3.0",
   [int]$AliveSeconds = 15,
+  [int]$PortableStartupTimeoutSec = 45,
   [switch]$SkipUninstall,
   [switch]$SkipPortable
 )
@@ -136,25 +137,35 @@ function Get-NateroUninstallEntry {
 }
 
 function Invoke-ProcessStabilityCheck {
-  param([string]$Label, [string]$ExePath, [int]$WaitSec, [string]$ShotName)
-  $res = [ordered]@{ ok = $false; exe = $ExePath; aliveSeconds = 0; pids = @(); memoryMB = 0; screenshot = $null; orphanCount = 0; crashEvents = 0 }
+  param([string]$Label, [string]$ExePath, [int]$WaitSec, [string]$ShotName, [int]$StartupTimeoutSec = 20)
+  $res = [ordered]@{ ok = $false; exe = $ExePath; startupSeconds = 0; aliveSeconds = 0; pids = @(); memoryMB = 0; screenshot = $null; orphanCount = 0; crashEvents = 0; authenticode = $null }
   if (-not (Test-Path $ExePath)) {
     $res.error = "Executable not found"
     return $res
   }
+  try {
+    $sig = Get-AuthenticodeSignature -FilePath $ExePath -ErrorAction SilentlyContinue
+    if ($sig) {
+      $res.authenticode = [string]$sig.Status
+    }
+  } catch {
+    $Report.warnings += "$Label Authenticode query failed: $($_.Exception.Message)"
+  }
   $checkStart = Get-Date
   $proc = Start-Process -FilePath $ExePath -PassThru
-  # NSIS portable self-extractors unpack into %TEMP% before spawning the child Natero.exe,
-  # so poll up to 20s for Natero to appear before starting the stability countdown.
-  $spawnDeadline = (Get-Date).AddSeconds(20)
+  # Measure startup / NSIS portable self-extraction time separately from alive countdown.
+  $spawnDeadline = (Get-Date).AddSeconds($StartupTimeoutSec)
   $running = @()
   while ((Get-Date) -lt $spawnDeadline) {
     $running = @(Get-Process -Name "Natero" -ErrorAction SilentlyContinue)
     if ($running.Count -gt 0) { break }
     Start-Sleep -Seconds 1
   }
-  if ($running.Count -eq 0) {
-    $res.error = "Natero process did not appear within 20s startup poll"
+  $res.startupSeconds = [math]::Round(((Get-Date) - $checkStart).TotalSeconds, 1)
+  if ($running.Count -gt 0) {
+    $Report.warnings = @($Report.warnings)
+  } else {
+    $res.error = "Natero process did not appear within ${StartupTimeoutSec}s startup poll"
   }
   $alive = 0
   $shotAt = [math]::Min(9, $WaitSec)
@@ -206,6 +217,12 @@ function Invoke-ProcessStabilityCheck {
 }
 
 try {
+  # 0. Guest RTC sanity check (warns if offline VM drifted e.g. 2070)
+  $nowYear = (Get-Date).Year
+  if ($nowYear -lt 2024 -or $nowYear -gt 2030) {
+    $Report.warnings += "Guest clock year ($nowYear) is outside expected range [2024..2030]; verify VMX RTC/NTP."
+  }
+
   # 1. Checksum verification
   $setupHash = Test-ChecksumEntry -ExePath $SetupExe -SumsPath $SumsFile
   $portableHash = Test-ChecksumEntry -ExePath $PortableExe -SumsPath $SumsFile
@@ -250,9 +267,9 @@ try {
     }
   }
 
-  # 5. Portable EXE stability check
+  # 5. Portable EXE stability check (allow configurable extraction window on slow VM disks)
   if (-not $SkipPortable -and $portableHash.ok) {
-    $Report.checks.portableStability = Invoke-ProcessStabilityCheck -Label "Portable" -ExePath $PortableExe -WaitSec $AliveSeconds -ShotName "portable-natero.png"
+    $Report.checks.portableStability = Invoke-ProcessStabilityCheck -Label "Portable" -ExePath $PortableExe -WaitSec $AliveSeconds -ShotName "portable-natero.png" -StartupTimeoutSec $PortableStartupTimeoutSec
   }
 
   $allOk = $true

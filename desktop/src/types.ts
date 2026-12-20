@@ -194,6 +194,17 @@ export interface NateroAPI {
   detectIdes?: () => Promise<IdeOption[]>;
   openIde?: (payload: { ideId: string; workspacePath: string }) => Promise<{ ok: boolean; error?: string; ide?: string }>;
   osProfile?: () => Promise<OsProfile>;
+  syncNativeTheme?: (mode: 'light' | 'dark' | 'system') => Promise<{ ok: boolean; mode: string; isDark: boolean }>;
+  detectWsl?: () => Promise<{ available: boolean; distros: string[]; error?: string }>;
+  openExternalTerminal?: (payload: { cwd?: string; title?: string }) => Promise<{ ok: boolean; kind?: string; bin?: string; error?: string }>;
+  m5?: {
+    officeCatalog: () => Promise<Record<string, unknown>>;
+    validateGlb: (bytes: Uint8Array) => Promise<{ ok: true; value: { version: number; bytes: number; meshes: number } } | { ok: false; error: { code: string; message: string } }>;
+    qaRunners: () => Promise<QaRunnerInfo[]>;
+    authorizeCdp: (payload: { optIn: boolean; accountId: string; bannerAcknowledged: boolean }) => Promise<{ ok: true; value: { targetScope: string; bannerText: string } } | { ok: false; error: { code: string; message: string } }>;
+    authorizePublish: (payload: { stagingPreviewed: boolean; humanApproved: boolean; previewUrl: string }) => Promise<{ ok: true; value: { approvedAt: string; previewUrl: string } } | { ok: false; error: { code: string; message: string } }>;
+    windowsQuickstarts: () => Promise<Array<{ id: string; label: string; command: string }>>;
+  };
   m2CliCatalog?: () => Promise<CliCatalogItem[]>;
   m2DiagnoseCli?: (providerId: string) => Promise<CliDiagnosis>;
   m2SecretBrokers?: () => Promise<SecretBrokerItem[]>;
@@ -201,6 +212,15 @@ export interface NateroAPI {
   m2EvaluateCommand?: (payload: { command: string; turboEnabled?: boolean }) => Promise<PolicyEvaluation>;
   m2ScanUntrusted?: (text: string) => Promise<InjectionScanResult>;
   m2ValidateSql?: (payload: { sql: string; allowWrite?: boolean }) => Promise<SqlValidationResult>;
+}
+
+export interface QaRunnerInfo {
+  id: string;
+  label: string;
+  available: boolean;
+  optInRequired: boolean;
+  banner: string | null;
+  description: string;
 }
 
 export interface OsProfile {
