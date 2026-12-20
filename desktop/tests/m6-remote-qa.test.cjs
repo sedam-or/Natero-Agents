@@ -256,7 +256,8 @@ test('M6 #58/#59/#60: Unified IssueTrackerPort, ChatOps HMAC/Inbox/cURL & Multi-
   assert.equal(inbox.address, 'acme-studio@inbox.natero.local');
   const rec = inbox.receive({ from: 'client@example.com', subject: 'Bug', htmlOrText: '<script>alert(1)</script><p>Button broken</p>' });
   assert.equal(rec.ok, true);
-  assert.doesNotMatch(rec.value.safeBody, /<script>/);
+  assert.equal(rec.value.safeBody.toLowerCase().includes('<script'), false);
+  assert.equal(rec.value.safeBody.includes('&lt;script&gt;'), true);
   assert.equal(inbox.draftReply({ to: 'client@example.com', subject: 'Re: Bug', body: 'Fixed' }).value.requiresHumanSend, true);
 
   const push = m6Fleet.buildCurlPushNotification({ endpoint: 'https://hooks.example.com/notify', title: 'Shipped', body: 'v0.6.0' });

@@ -119,8 +119,13 @@ function createProjectDevInbox(projectSlug) {
   return {
     address,
     receive({ from, subject, htmlOrText }) {
-      const stripped = String(htmlOrText || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-      const env = wrapUntrustedEnvelope(`email:${from || 'unknown'}`, `${subject || ''}\n${stripped}`);
+      const safePlain = String(htmlOrText || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const env = wrapUntrustedEnvelope(`email:${from || 'unknown'}`, `${subject || ''}\n${safePlain}`);
       const rec = { id: `mail-${messages.length + 1}`, from: String(from || 'unknown'), subject: String(subject || '(no subject)'), safeBody: env.wrapped, quarantined: !env.scan.safe, receivedAt: new Date().toISOString() };
       messages.push(rec);
       return ok(rec);
