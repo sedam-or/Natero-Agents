@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, Box, CheckCircle2, Layers, ShieldCheck, X } from 'lucide-react';
 import { Agent, AgentRunStatus } from '../types';
 
@@ -58,11 +58,20 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
       const slot = byWing[wing] || 0;
       byWing[wing] = slot + 1;
       const base = WING_POS[wing] || WING_POS.Dev;
-      const offsetX = ((slot % 3) - 1) * 34;
-      const offsetY = Math.floor(slot / 3) * 26;
+      const offsetX = ((slot % 3) - 1) * 50;
+      const offsetY = Math.floor(slot / 3) * 34;
       return { agent: a, wing, x: base.x + offsetX, y: base.y + offsetY, color: roleColor(a.role), status: statusByAgent[a.id] || 'idle' };
     });
   }, [agents, statusByAgent]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -86,9 +95,9 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="3D Virtual Office" onClick={onClose}>
-      <div className="modal-card m5-office-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+    <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="3D Virtual Office" onClick={onClose}>
+      <div className="m5-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="m5-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Box size={18} color="var(--accent)" aria-hidden={true} />
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Virtual Office</h2>

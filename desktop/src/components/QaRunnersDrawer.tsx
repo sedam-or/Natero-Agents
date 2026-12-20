@@ -24,7 +24,12 @@ export const QaRunnersDrawer: React.FC<Props> = ({ open, onClose, onNotify }) =>
     }).catch((err) => {
       console.warn('[natero] qaRunners unavailable:', err);
     });
-  }, [open]);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -60,9 +65,9 @@ export const QaRunnersDrawer: React.FC<Props> = ({ open, onClose, onNotify }) =>
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="QA Runners & Preview Gates" onClick={onClose}>
-      <div className="modal-card m5-qa-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+    <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="QA Runners & Preview Gates" onClick={onClose}>
+      <div className="m5-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="m5-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <MonitorPlay size={18} color="var(--accent)" aria-hidden={true} />
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>QA Runners &amp; Live Gates</h2>
