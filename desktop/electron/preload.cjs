@@ -32,6 +32,13 @@ const api = {
   },
   detectIdes: () => ipcRenderer.invoke('ide:detect'),
   openIde: (payload) => ipcRenderer.invoke('ide:open', payload),
+  m2CliCatalog: () => ipcRenderer.invoke('m2:cliCatalog'),
+  m2DiagnoseCli: (providerId) => ipcRenderer.invoke('m2:diagnoseCli', providerId),
+  m2SecretBrokers: () => ipcRenderer.invoke('m2:secretBrokers'),
+  m2PolicySummary: () => ipcRenderer.invoke('m2:policySummary'),
+  m2EvaluateCommand: (payload) => ipcRenderer.invoke('m2:evaluateCommand', payload),
+  m2ScanUntrusted: (text) => ipcRenderer.invoke('m2:scanUntrusted', text),
+  m2ValidateSql: (payload) => ipcRenderer.invoke('m2:validateSql', payload),
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);

@@ -27,6 +27,11 @@ const {
   buildPlatformPath,
 } = require('./platform/paths.cjs');
 const { safeWriteChildStdin } = require('./pty/adapter.cjs');
+const { CLI_CATALOG, diagnoseCliStart } = require('./cli/catalog.cjs');
+const { SECRET_BROKERS } = require('./security/secret-broker.cjs');
+const { scanUntrustedText } = require('./security/prompt-injection.cjs');
+const { evaluateCommandPolicy, getPolicySummary } = require('./security/permission-policy.cjs');
+const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
 
 function resolveDataDir() {
   return resolvePlatformDataDir({
@@ -3571,6 +3576,32 @@ handleIpc('ide:open', (_e, payload) => {
   } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
+});
+
+handleIpc('m2:cliCatalog', () => CLI_CATALOG);
+
+handleIpc('m2:diagnoseCli', (_e, providerId) => {
+  return diagnoseCliStart(String(providerId || ''), RICH_PATH);
+});
+
+handleIpc('m2:secretBrokers', () => SECRET_BROKERS);
+
+handleIpc('m2:policySummary', () => getPolicySummary());
+
+handleIpc('m2:evaluateCommand', (_e, payload) => {
+  const cmd = payload && typeof payload === 'object' ? payload.command : '';
+  const turboEnabled = payload && typeof payload === 'object' ? payload.turboEnabled !== false : true;
+  return evaluateCommandPolicy(cmd, { turboEnabled });
+});
+
+handleIpc('m2:scanUntrusted', (_e, text) => {
+  return scanUntrustedText(typeof text === 'string' ? text : '');
+});
+
+handleIpc('m2:validateSql', (_e, payload) => {
+  const sql = payload && typeof payload === 'object' ? payload.sql : '';
+  const allowWrite = !!(payload && typeof payload === 'object' && payload.allowWrite);
+  return validateReadOnlySql(sql, { allowWrite });
 });
 
 function cleanupAllSessions() {
