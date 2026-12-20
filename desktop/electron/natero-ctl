@@ -6,6 +6,7 @@ update, delegate, launch, message, read output from, and stop sibling agents in 
 """
 
 import argparse
+import contextlib
 import http.client
 import json
 import os
@@ -95,10 +96,8 @@ def api_call(method: str, path: str, payload=None, idempotency_key: str | None =
             sys.exit(1)
         finally:
             if conn is not None:
-                try:
+                with contextlib.suppress(OSError):
                     conn.close()
-                except OSError:
-                    pass
 
     url = base.rstrip("/") + path
     parsed = urllib.parse.urlparse(url)
