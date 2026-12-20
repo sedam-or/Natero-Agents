@@ -1,97 +1,139 @@
-# Natero
+<div align="center">
 
-**Less Building, More Shipping.**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-natero-dark.svg">
+  <img src="docs/assets/banner-natero-light.svg" alt="Natero — Local-First Multi-Agent Desktop Studio for Linux and Windows" width="100%">
+</picture>
 
-Natero is a local-first, Apache-2.0 multi-agent desktop studio that runs real
-interactive coding CLIs side by side—**Claude Code, Codex, Gemini, OpenCode,
-Antigravity (`agy`), Kiro, Aider, Copilot, Goose, Qwen, and shell**—inside one
-calm workspace with native MCP delegation, automatic session resume, pre-task
-git rollback checkpoints, and external Alacritty pop-out.
+[![CI](https://github.com/sedam-or/Natero-Agents/actions/workflows/pr-gate.yml/badge.svg)](https://github.com/sedam-or/Natero-Agents/actions/workflows/pr-gate.yml)
+[![Security Gate](https://github.com/sedam-or/Natero-Agents/actions/workflows/security-gate.yml/badge.svg)](https://github.com/sedam-or/Natero-Agents/actions/workflows/security-gate.yml)
+[![Latest Release](https://img.shields.io/github/v/release/sedam-or/Natero-Agents?color=1d4ed8&label=release)](https://github.com/sedam-or/Natero-Agents/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-1d4ed8.svg)](LICENSE)
+[![Linux AppImage](https://img.shields.io/badge/Linux-.AppImage-0369a1.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
+[![Windows exe](https://img.shields.io/badge/Windows-.exe-2563eb.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
+[![Electron](https://img.shields.io/badge/Electron-42-ff4d2a.svg)](https://www.electronjs.org/)
 
-- **Website:** <https://natero.web.id>
-- **Repository:** <https://github.com/sedam-or/Natero-Agents>
-- **License:** [Apache-2.0](LICENSE) (brand marks reserved under [TRADEMARK.md](TRADEMARK.md))
+**A local-first multi-agent desktop studio you actually own.**
+Run Claude Code, Codex, Gemini, OpenCode, Antigravity (`agy`), Kiro, Aider, Copilot, Goose, Qwen, and 16+ real interactive CLIs side by side inside one workspace — with native MCP delegation, automatic session resume, isolated multi-workspace teams, cross-provider review, and zero vendor lock-in.
+
+`PROJECT → WORKSPACES → CLI TEAM → MCP HANDOFF → ANTI-BIAS REVIEW → VERIFY → SHIP`
+
+</div>
+
+---
+
+## Download & Install
+
+Natero focuses on two native desktop formats, tuned for each operating system: **Linux (`.AppImage`)** and **Windows (`.exe`)**.
+
+| Platform | Package | Install Command / Usage |
+| --- | --- | --- |
+| **Linux (x64)** | [`Natero-x86_64.AppImage`](https://github.com/sedam-or/Natero-Agents/releases/latest) | `chmod +x Natero-*-x86_64.AppImage && ./Natero-*-x86_64.AppImage` |
+| **Windows 11 / 10 (x64)** | [`Natero.Setup.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Run installer (per-user install, no administrator rights required) |
+| **Windows Portable (x64)** | [`Natero.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Launch directly — zero installation required |
+
+### Verify Download Integrity
+
+Every release publishes `SHA256SUMS`, a keyless **Sigstore Cosign** bundle (`SHA256SUMS.sigstore.json`), SPDX & CycloneDX SBOMs, and **SLSA v1** build provenance:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify SHA256SUMS --repo sedam-or/Natero-Agents
+```
+
+On Windows PowerShell:
+
+```powershell
+Get-FileHash .\Natero.Setup.*.exe -Algorithm SHA256
+```
 
 ---
 
 ## Why Natero
 
-- **Bring your own CLIs & subscriptions:** No proxy, no prompt markup, no lock-in.
-  Natero spawns the real interactive binaries installed on your machine inside
-  genuine PTYs.
-- **Native multi-agent orchestration (MCP + CLI):** Agents collaborate through
-  Natero's built-in loopback MCP server (`natero-mcp.cjs`) and shell helper
-  (`natero-ctl`) for `agents_list`, `agents_delegate`, `agents_send`,
-  `agents_output`, `memory_*`, `tasks_*`, and `mail_*`.
-- **Automatic session resume & per-agent isolation:** Each agent keeps its own
-  persona, prompt file, memory notes, ephemeral control token, and persisted
-  CLI session ID—with safe fallback if a saved session expires.
-- **Alacritty pop-out:** Detach any agent into a native transparent Alacritty
-  window while keeping session continuity and MCP context; Natero tracks the
-  external PID to prevent dual-process session lock conflicts.
-- **Calm Light Glassmorphism & dark parity:** High-contrast WCAG 2.1 AA tokens,
-  light-adapted ANSI terminal colors, and an optional **Quiet Focus Mode** that
-  hides the mascot when you want zero distraction.
+Most AI coding tools trap your prompts, tokens, and session history inside a single proprietary wrapper. Natero runs the **real CLI binaries already installed on your machine**, keeping every workspace, conversation session, and secret under your control.
+
+- **Bring your own CLIs & subscriptions** — No proxy markup and no lock-in. Connect Claude Code, Codex, Gemini, OpenCode, Antigravity (`agy`), Kiro, Aider, GitHub Copilot CLI, Goose, Qwen, or plain shell inside genuine interactive PTYs.
+- **Multi-workspace orchestration under one coordinator** — Separate Engineering, QA, Design, Growth, Operations, Finance, and Legal into isolated workspaces under a single CEO/Lead Copilot with explicit capability ACLs and approved handoff envelopes.
+- **Automatic session resume** — Reopen any project and every agent restores its own persisted CLI session, persona, prompt file, and memory notes without context restarts.
+- **Cross-provider anti-bias review** — Enforce `authorProvider !== reviewerProvider` reviews, fresh-context reviewer spawning, Devil's Advocate dissent scoring, and a tamper-evident SHA-256 Decision Ledger.
+- **Native MCP & safe integrations** — Connect built-in loopback MCP tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `memory_*`, `tasks_*`, `mail_*`) plus opt-in read-only-default connectors for Jira, Linear, GitHub, Playwright, Sentry, Figma MCP, Penpot, Notion, Obsidian, Slack, and Discord.
+- **Zero-read secrets & prompt-injection defense** — Pull credentials at launch via Infisical, Doppler, 1Password, AWS Secrets Manager, HashiCorp Vault, Bitwarden, OpenBao, or Akeyless, and wrap untrusted external payloads in quarantine envelopes.
+- **3-step guided setup** — Every workflow and connector follows a three-step flow with preflight checks, clear CTAs, and one-click recovery cards.
 
 ---
 
-## Turbo Mode & Containment
+## What you get
 
-By default, Natero launches supported CLIs in **Turbo Mode** (skipping repetitive
-interactive approval prompts such as `--dangerously-skip-permissions` /
-`--yes-always`) so multi-agent workflows stay fast.
-
-Speed is paired with layered compensating guardrails:
-
-1. **Pre-task git checkpointing** before task dispatch (with a warning for large
-   non-git folders so rollback remains clear).
-2. **Workspace-scoped execution** — missing `workspace_path` fails closed instead
-   of silently falling back to `$HOME`.
-3. **Strict child-env denylist** blocking `LD_*`, `DYLD_*`, `NODE_OPTIONS`,
-   `PYTHON*`, `ELECTRON_*`, `NATERO_*`, `PATH`, and `HOME` hijacks from agent
-   `env_vars`.
-4. **Ephemeral per-agent loopback tokens** verified with constant-time comparison,
-   strict `Host` allowlisting, `1 MiB` request limits, and zero plaintext tokens
-   written into `<workspace>/.agents/mcp_config.json`.
-5. **Daily delegation cap** (default `500`/day, warning at 80%) to stop runaway
-   agent loops.
-6. **Hardened Electron renderer** (`sandbox: true`, `contextIsolation: true`,
-   `nodeIntegration: false`, strict CSP, and blocked arbitrary navigation).
-
-> Always run untrusted repositories in an isolated VM/container or review diffs
-> from your git checkpoint before pushing.
+| Area | Highlights |
+| --- | --- |
+| **Multi-Agent Orchestration** | 26+ CLI catalog, isolated `0700` multi-account profiles, quota failover, Agent Teams, Morphing, Forking, and safe git worktrees |
+| **Multi-Workspace Governance** | Project → isolated Workspace hierarchy, Board of Directors & General-Purpose templates, capability ACLs, and Executive Digest |
+| **Anti-Yes-Man & Anti-Rot** | Cross-provider review gates, token-budget warnings (`75%`/`90%`), compaction-rot detection, and SHA-256 chained Decision Ledger |
+| **Review & Observability** | Session-linked git commit trailers, turn undo checkpoints, strict Mermaid preview, token/cost burn tracking, and evidence-gap checks |
+| **Security & Containment** | Hardened sandboxed Electron renderer, loopback-only ephemeral tokens, protected env denylist, and selective Turbo Mode guardrails |
+| **Platform Experience** | Light Ceramic Glass & Carbon Obsidian themes (WCAG 2.1 AA), adapted ANSI terminal contrast, Quiet Focus Mode, and OS-native adaptation |
 
 ---
 
-## Self-Hosted VPS + Tailscale (24/7)
+## Platform Adaptation (Linux vs Windows)
 
-Natero includes an optional self-hosting blueprint in [`infra/`](infra/) for
-running 24/7 on your own Linux VPS behind a private **Tailscale** tailnet:
+Natero detects the host operating system at startup and adapts its shell integration, typography, shortcuts, and packaging behavior automatically.
 
-- Rootless Docker Compose stack (`infra/docker-compose.prod.yml`) with **zero
-  publicly exposed ports**
-- `tailscale serve` HTTPS routing (`infra/serve.json`) strictly inside your
-  tailnet (`100.64.0.0/10`)
-- Hardened seccomp profile (`infra/seccomp-sandbox.json`) and idempotent VPS
-  hardening script (`infra/harden-vps.sh`)
-
-See [`infra/README.md`](infra/README.md) and
-[`docs/how-to/vps-tailscale-self-host.md`](docs/how-to/vps-tailscale-self-host.md)
-for setup steps.
+| Capability | Linux (`.AppImage`) | Windows (`.exe`) |
+| --- | --- | --- |
+| **Package Formats** | Portable single-file `.AppImage` | Per-user NSIS Installer & Portable `.exe` |
+| **PTY Engine** | POSIX `forkpty` (`pty-host.py`) | ConPTY & WSL2 bridge |
+| **Default Shell** | Auto-detected (`bash` / `zsh` / `fish`) | Auto-detected (`pwsh` / `powershell`) |
+| **External Pop-Out** | Native **Alacritty** with live theme sync | **Windows Terminal** / ConPTY |
+| **UI Typography** | System Sans + JetBrains/Fira Mono | Segoe UI Variable + Cascadia Mono |
+| **Local Data Path** | `~/.local/share/natero` | `%APPDATA%\natero` |
+| **Uninstall** | Delete `.AppImage` & `.desktop` entry | Settings → Apps → Natero → Uninstall |
 
 ---
 
-## Quickstart (Local Development)
+## Security & Containment
 
-### Prerequisites
+Natero supports **Turbo Mode** (skipping repetitive interactive prompts inside supported CLIs) paired with defense-in-depth guardrails:
 
-- **Node.js 20+** and `npm`
-- **Python 3** (used by `desktop/electron/pty-host.py` and `natero-ctl` on POSIX)
-- At least one supported CLI installed on `PATH` (e.g. `claude`, `codex`, `agy`,
-  `opencode`, `gemini`, `aider`, or `bash`)
-- *(Optional)* **Alacritty** for native external terminal pop-out
+1. **Pre-task git checkpointing** before task dispatch so changes stay reviewable and reversible.
+2. **Fail-closed workspace scoping** — missing `workspace_path` is rejected instead of falling back to your home directory.
+3. **Protected environment denylist** blocking `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `PYTHON*`, `ELECTRON_*`, `NATERO_*`, `PATH`, and `HOME` overrides.
+4. **Ephemeral per-agent loopback tokens** verified with constant-time comparison, strict `Host` validation, and zero plaintext tokens written into `<workspace>/.agents/mcp_config.json`.
+5. **Hardened Electron window** (`sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, `webSecurity: true`, strict CSP, and blocked navigation).
+6. **Daily delegation cap** and selective confirmation rules for destructive commands.
 
-### Run from Source
+---
+
+## Optional Self-Hosted Remote Access
+
+Need always-on remote execution? [`infra/`](infra/) provides rootless Docker Compose, Tailscale-only HTTPS (`tailscale serve`), seccomp sandboxing, and Kubernetes/GitOps (K3s + Argo CD + Kyverno + External Secrets Operator + OpenTelemetry) templates with **zero publicly exposed ports**. See [`infra/README.md`](infra/README.md) and [`infra/gitops/README.md`](infra/gitops/README.md).
+
+---
+
+## How it fits together
+
+```text
+Desktop App (Linux .AppImage · Windows .exe)
+  ├── Renderer (React 19 + TypeScript + Vite + xterm.js)
+  │     ├── Multi-Workspace Rail · Handoff Approval Drawer
+  │     ├── Disagreement Diff · SHA-256 Decision Ledger
+  │     ├── 3-Step Setup Wizards · Inline Browser · Memory Vault
+  │     └── OS-Adaptive Theme (Light Ceramic Glass / Carbon Obsidian)
+  ▼
+Preload Bridge (window.nateroAPI — contextIsolated & sandboxed)
+  ▼
+Electron Main Process (desktop/electron/main.cjs)
+  ├── Atomic state.json store (fsync + rolling .bak backups)
+  ├── Loopback HTTP orchestration + built-in MCP server (natero-mcp.cjs)
+  ├── Zero-read Secret Broker · Prompt-Injection Quarantine · ACL Engine
+  ├── Anti-Bias Review Policy · Token Budget · Decision Ledger
+  └── OS-Adaptive PTY Supervisor (POSIX forkpty / Windows ConPTY)
+```
+
+---
+
+## Run from Source
 
 ```bash
 git clone https://github.com/sedam-or/Natero-Agents.git
@@ -101,57 +143,61 @@ npm run build:renderer
 npm start
 ```
 
-### Build Package (Linux AppImage)
+Build desktop installers locally:
 
 ```bash
 cd desktop
-npm run build:appimage
+npm run build:appimage   # Linux .AppImage
+npm run build:win        # Windows NSIS & Portable .exe
 ```
-
-Cross-platform Windows (`.exe`) and macOS (`.dmg`) release builds are produced
-via CI workflows in [`.github/workflows/`](.github/workflows/).
 
 ---
 
-## Architecture Overview
+## Frequently Asked Questions (FAQ)
 
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│ Electron Main Process (desktop/electron/main.cjs)               │
-│  ├─ Atomic state.json store (fsync + rolling .bak backups)      │
-│  ├─ Hardened IPC handlers + BrowserWindow (sandboxed renderer)  │
-│  ├─ Scoped loopback HTTP orchestration server (127.0.0.1:0)     │
-│  ├─ Native MCP injection + per-agent ephemeral session tokens   │
-│  └─ PTY Supervisor (pty-host.py) + Alacritty PID tracker        │
-├──────────────────────────────┬──────────────────────────────────┤
-│ Preload (preload.cjs)        │ Renderer (desktop/src/)          │
-│  └─ window.nateroAPI         │  ├─ React 19 + Vite + TypeScript │
-│                              │  ├─ xterm.js + light ANSI remap  │
-│                              │  ├─ Studio / Backlog / Mail      │
-│                              │  └─ Memory Vault / Natero Mascot │
-└──────────────────────────────┴──────────────────────────────────┘
-```
+### What is Natero?
 
-### Repository Layout
+Natero is an open-source, local-first multi-agent desktop studio licensed under Apache-2.0. It lets developers and teams run real interactive AI coding CLIs side by side inside genuine terminals with automatic session resume, native MCP delegation, and cross-provider code review.
 
-| Path | Purpose |
-| --- | --- |
-| `desktop/` | Electron desktop studio, React renderer, PTY host, MCP bridge & CLI helper |
-| `brand/` | Single-source WCAG 2.1 AA design tokens (`brand/design-tokens.json`) |
-| `docs/` | Diátaxis documentation (tutorials, how-to, reference, explanation, ADRs, security) |
-| `infra/` | Sanitized rootless Docker + Tailscale self-hosting configs and VPS hardening runbook |
-| `scripts/` | CI audit and supply-chain verification scripts |
-| `.github/` | GitHub workflows, ruleset, issue/PR templates, and `CODEOWNERS` |
+### Which operating systems does Natero support?
 
-> Website source (`natero.web.id`) and brand/strategy masters live in private repositories (`sedam-or/natero-web`, `sedam-or/natero-internal`) outside this Apache-2.0 core.
+Natero ships native, verified installers for **Linux x64 (`.AppImage`)** and **Windows 11/10 x64 (`.exe` NSIS installer and portable executable)**.
+
+### Which AI agent CLIs work with Natero?
+
+Natero supports 26+ agent CLIs including Claude Code, OpenAI Codex, Gemini CLI, OpenCode, Antigravity (`agy`), Kiro, Aider, GitHub Copilot CLI, Goose, Qwen, Cursor CLI, and standard shells (`bash`, `zsh`, `fish`, `powershell`, `pwsh`).
+
+### Does Natero require a Natero cloud account or subscription?
+
+No. Natero runs locally on your machine using your own installed CLIs and API subscriptions. Project state stays on your disk with zero mandatory telemetry.
+
+### How does Natero reduce AI bias and context rot?
+
+Natero enforces `authorProvider !== reviewerProvider` reviews with fresh-context reviewers, tracks per-role token budgets (`75%` warning, `90%` handoff), flags circular delegation and sycophancy patterns, and records decisions in a SHA-256 hash-chained Decision Ledger.
+
+### How does Natero handle secrets and untrusted tickets?
+
+Credentials are injected at launch through zero-read secret broker adapters (Infisical, Doppler, 1Password, AWS Secrets Manager, HashiCorp Vault, Bitwarden, OpenBao, or Akeyless) rather than plaintext config files. External tickets and comments from Jira, Linear, GitHub, Figma, or email are wrapped in untrusted-data envelopes and quarantined on high injection risk.
+
+### Can Natero be self-hosted behind a private VPN?
+
+Yes. Optional Docker Compose and K3s/Argo CD manifests in [`infra/`](infra/) expose Natero strictly inside a private Tailscale tailnet with zero public ports.
 
 ---
 
-## Documentation & Governance
+## Documentation
 
-- [CHANGELOG.md](CHANGELOG.md) — release history (Keep a Changelog)
-- [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow & PR standards
-- [SECURITY.md](SECURITY.md) — vulnerability disclosure policy & SLAs
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community expectations (Contributor Covenant v2.1)
-- [TRADEMARK.md](TRADEMARK.md) — brand asset usage rules
-- [NOTICE](NOTICE) & [LICENSE](LICENSE) — Apache License 2.0 terms and attribution
+- [Getting Started & Tutorials](docs/tutorials/)
+- [How-To Guides](docs/how-to/)
+- [Reference Documentation](docs/reference/)
+- [Security & Compliance Matrix](docs/security/compliance-matrix.md)
+- [Release History](CHANGELOG.md)
+
+## Contributing & Security
+
+- Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- To report a security vulnerability privately, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution and [TRADEMARK.md](TRADEMARK.md) for brand usage terms.
