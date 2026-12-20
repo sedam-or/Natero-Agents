@@ -156,7 +156,7 @@ export const M3_JOURNEYS: JourneySpec[] = [
     steps: makeJourneySteps(
       { en: 'Pick Target', id: 'Pilih Target' },
       { en: 'Optional tier. Natero Desktop never requires Kubernetes.', id: 'Tier opsional. Natero Desktop tidak pernah memerlukan Kubernetes.' },
-      ['Generate infra/gitops/ Bundle', 'Connect Existing K3s'],
+      ['Generate GitOps Bundle', 'Connect Existing K3s'],
       { en: 'Tailnet Auth', id: 'Auth Tailnet' },
       { en: 'Connect read-only Argo CD RBAC strictly over *.ts.net.', id: 'Hubungkan RBAC Argo CD baca-saja khusus melalui *.ts.net.' },
       ['OpenBao OIDC Token Ref', 'Argo CD Read-Only Token'],
@@ -256,7 +256,7 @@ export const M3_JOURNEYS: JourneySpec[] = [
     category: 'integrations',
     targetTime: '< 60 s',
     title: { en: 'Figma MCP Token Sync', id: 'Sinkron Token Figma MCP' },
-    summary: { en: 'Variables <-> brand/design-tokens.json + WCAG AA gate.', id: 'Variables <-> brand/design-tokens.json + cek WCAG AA.' },
+    summary: { en: 'Variables <-> design tokens + WCAG AA gate.', id: 'Variables <-> token desain + cek WCAG AA.' },
     errorKind: 'auth_401_403',
     steps: makeJourneySteps(
       { en: 'Link File', id: 'Tautkan File' },
