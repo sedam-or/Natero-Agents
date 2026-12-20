@@ -1,6 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, Box, CheckCircle2, Layers, ShieldCheck, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, AlertTriangle, Box, CheckCircle2, Coffee, Pause, Play, ShieldCheck, Users, X } from 'lucide-react';
 import { Agent, AgentRunStatus } from '../types';
+import {
+  FloorFilter,
+  OFFICE_PALETTES,
+  OfficeCharacter,
+  OfficeThemeId,
+  WAYPOINTS,
+  assignWaypoint,
+  createCharacters,
+  renderVirtualOffice,
+  stepCharacters,
+  triggerReportToBoss,
+} from '../office/virtualOfficeRenderer';
 
 interface Props {
   open: boolean;
@@ -10,57 +22,36 @@ interface Props {
   onNotify?: (msg: string) => void;
 }
 
-const THEMES = [
-  { id: 'coastal-glass', label: 'Coastal Glass', bg: '#eef6ff', floor: '#ffffff', wing: '#dbeafe', accent: '#1d4ed8', ink: '#0f172a' },
-  { id: 'industrial-loft', label: 'Industrial Loft', bg: '#f5f0e8', floor: '#faf7f2', wing: '#e7dfd3', accent: '#c23514', ink: '#1c1917' },
-  { id: 'midnight-studio', label: 'Midnight Studio', bg: '#070d1d', floor: '#111b33', wing: '#1e293b', accent: '#60a5fa', ink: '#f8fafc' },
-] as const;
-
-const WING_POS: Record<string, { x: number; y: number; label: string }> = {
-  CEO: { x: 260, y: 62, label: 'CEO Wing' },
-  Dev: { x: 105, y: 150, label: 'Dev Wing' },
-  'Ads/Marketing': { x: 415, y: 150, label: 'Ads / Growth' },
-  'QA/Audit': { x: 145, y: 245, label: 'QA / Audit' },
-  Meeting: { x: 375, y: 245, label: 'Meeting Hub' },
-};
-
-function roleToWing(role: string): string {
-  const r = role.toLowerCase();
-  if (r.includes('ceo') || r.includes('coord') || r.includes('lead') || r.includes('cfo')) return 'CEO';
-  if (r.includes('cmo') || r.includes('ads') || r.includes('market') || r.includes('growth')) return 'Ads/Marketing';
-  if (r.includes('qa') || r.includes('test') || r.includes('legal') || r.includes('loop') || r.includes('sec')) return 'QA/Audit';
-  return 'Dev';
-}
-
-function roleColor(role: string): string {
-  const r = role.toLowerCase();
-  if (r.includes('ceo') || r.includes('lead') || r.includes('coord')) return '#1d4ed8';
-  if (r.includes('qa') || r.includes('test')) return '#0f766e';
-  if (r.includes('cmo') || r.includes('ads') || r.includes('market')) return '#c23514';
-  if (r.includes('sec') || r.includes('loop')) return '#be123c';
-  if (r.includes('cfo')) return '#047857';
-  if (r.includes('legal')) return '#6d28d9';
-  return '#0e7490';
-}
+const THEME_LIST: OfficeThemeId[] = ['coastal-glass', 'industrial-loft', 'midnight-studio'];
 
 export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent, onClose, onNotify }) => {
-  const [themeId, setThemeId] = useState<(typeof THEMES)[number]['id']>('coastal-glass');
-  const [fallbackMode, setFallbackMode] = useState(true);
+  const [themeId, setThemeId] = useState<OfficeThemeId>('coastal-glass');
+  const [floorFilter, setFloorFilter] = useState<FloorFilter>('both');
+  const [paused, setPaused] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [glbStatus, setGlbStatus] = useState<string | null>(null);
 
-  const theme = useMemo(() => THEMES.find((t) => t.id === themeId) || THEMES[0], [themeId]);
-  const lod = agents.length <= 15 ? 'LOD High (60 fps)' : agents.length <= 35 ? 'LOD Med (45 fps · instanced)' : 'LOD Low (30 fps · instanced)';
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const charsRef = useRef<OfficeCharacter[]>([]);
+  const pausedRef = useRef(paused);
+  const themeRef = useRef(themeId);
+  const floorRef = useRef(floorFilter);
+  const selectedRef = useRef<string | null>(selectedId);
+  pausedRef.current = paused;
+  themeRef.current = themeId;
+  floorRef.current = floorFilter;
+  selectedRef.current = selectedId;
 
-  const placed = useMemo(() => {
-    const byWing: Record<string, number> = {};
-    return agents.map((a) => {
-      const wing = roleToWing(a.role);
-      const slot = byWing[wing] || 0;
-      byWing[wing] = slot + 1;
-      const base = WING_POS[wing] || WING_POS.Dev;
-      const offsetX = ((slot % 3) - 1) * 50;
-      const offsetY = Math.floor(slot / 3) * 34;
-      return { agent: a, wing, x: base.x + offsetX, y: base.y + offsetY, color: roleColor(a.role), status: statusByAgent[a.id] || 'idle' };
+  const palette = OFFICE_PALETTES[themeId];
+  const lodLabel = agents.length <= 15 ? '60 fps · 2-Floor 3D' : agents.length <= 35 ? '45 fps · Instanced' : '30 fps · Low LOD';
+
+  // Seed or sync character roster whenever agents/statuses change
+  useEffect(() => {
+    const existing = new Map(charsRef.current.map((c) => [c.id, c]));
+    const fresh = createCharacters(agents, statusByAgent);
+    charsRef.current = fresh.map((f) => {
+      const prev = existing.get(f.id);
+      return prev ? { ...prev, name: f.name, role: f.role, status: f.status } : f;
     });
   }, [agents, statusByAgent]);
 
@@ -73,7 +64,89 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0;
+    let lastTs = performance.now();
+    let elapsed = 0;
+
+    const renderFrame = (ts: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      if (!pausedRef.current && !prefersReduced) {
+        elapsed += dt;
+        stepCharacters(charsRef.current, dt);
+      }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      const cssW = Math.max(320, Math.round(rect.width || 920));
+      const cssH = Math.max(320, Math.round(rect.height || 460));
+      if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
+        canvas.width = cssW * dpr;
+        canvas.height = cssH * dpr;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderVirtualOffice(
+        ctx,
+        cssW,
+        cssH,
+        OFFICE_PALETTES[themeRef.current],
+        charsRef.current,
+        floorRef.current,
+        elapsed,
+        selectedRef.current
+      );
+      raf = requestAnimationFrame(renderFrame);
+    };
+
+    raf = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
+
+  const selectedChar = useMemo(
+    () => charsRef.current.find((c) => c.id === selectedId) || null,
+    [selectedId, paused, floorFilter, themeId]
+  );
+
   if (!open) return null;
+
+  const handleCanvasClick = (ev: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    let best: OfficeCharacter | null = null;
+    let bestDist = 30;
+    for (const c of charsRef.current) {
+      const d = Math.hypot(c.hitX - mx, c.hitY - my);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    setSelectedId(best ? best.id : null);
+  };
+
+  const sendSelectedTo = (target: 'desk' | 'meeting' | 'coffee' | 'boss') => {
+    const ch = charsRef.current.find((c) => c.id === selectedId);
+    if (!ch) return;
+    if (target === 'boss') {
+      triggerReportToBoss(ch);
+      onNotify?.(`${ch.name} heading upstairs to report to Boss...`);
+      return;
+    }
+    if (target === 'desk') assignWaypoint(ch, ch.homeWaypoint);
+    else if (target === 'meeting') assignWaypoint(ch, Math.random() < 0.5 ? WAYPOINTS.meeting1 : WAYPOINTS.meeting2);
+    else assignWaypoint(ch, WAYPOINTS.coffee);
+    onNotify?.(`${ch.name} walking to ${target}...`);
+  };
 
   const handleGlbFile = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0];
@@ -95,14 +168,14 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
   };
 
   return (
-    <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="3D Virtual Office" onClick={onClose}>
-      <div className="m5-modal-card" onClick={(e) => e.stopPropagation()}>
+    <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="2-Floor 3D Virtual Office" onClick={onClose}>
+      <div className="m5-modal-card" style={{ width: 'min(1040px, 96vw)' }} onClick={(e) => e.stopPropagation()}>
         <div className="m5-modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Box size={18} color="var(--accent)" aria-hidden={true} />
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Virtual Office</h2>
-            <span className="mini-chip">{lod}</span>
-            {fallbackMode && <span className="mini-chip">2D Isometric SVG Fallback</span>}
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>3D Virtual Office</h2>
+            <span className="mini-chip live">{lodLabel}</span>
+            <span className="mini-chip">Click any character to command</span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close Virtual Office">
             <X size={16} />
@@ -110,26 +183,37 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
         </div>
 
         <div className="m5-toolbar">
-          <div className="m5-theme-pills" role="tablist" aria-label="Office architectural theme">
-            {THEMES.map((t) => (
+          <div className="m5-theme-pills" role="tablist" aria-label="Office theme">
+            {THEME_LIST.map((id) => (
               <button
-                key={t.id}
+                key={id}
                 type="button"
                 role="tab"
-                aria-selected={themeId === t.id}
-                className={`btn btn-sm ${themeId === t.id ? 'btn-primary' : ''}`}
-                onClick={() => setThemeId(t.id)}
+                aria-selected={themeId === id}
+                className={`btn btn-sm ${themeId === id ? 'btn-primary' : ''}`}
+                onClick={() => setThemeId(id)}
               >
-                {t.label}
+                {OFFICE_PALETTES[id].label}
               </button>
             ))}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-sm" onClick={() => setFallbackMode((v) => !v)}>
-              <Layers size={13} aria-hidden={true} /> {fallbackMode ? 'WebGL2 Watchdog Active' : 'Switch to 2D SVG'}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {(['both', 'f1', 'f2'] as FloorFilter[]).map((fl) => (
+              <button
+                key={fl}
+                type="button"
+                className={`btn btn-sm ${floorFilter === fl ? 'btn-primary' : ''}`}
+                onClick={() => setFloorFilter(fl)}
+              >
+                {fl === 'both' ? 'Both Floors' : fl === 'f1' ? 'Floor 1' : 'Floor 2'}
+              </button>
+            ))}
+            <button type="button" className="btn btn-sm" onClick={() => setPaused((v) => !v)}>
+              {paused ? <Play size={12} /> : <Pause size={12} />} {paused ? 'Resume' : 'Pause'}
             </button>
             <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
-              <ShieldCheck size={13} aria-hidden={true} /> Validate Custom .glb
+              <ShieldCheck size={12} aria-hidden={true} /> .glb
               <input type="file" accept=".glb" style={{ display: 'none' }} onChange={handleGlbFile} />
             </label>
           </div>
@@ -142,44 +226,32 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
           </div>
         )}
 
-        <div className="m5-office-stage" style={{ background: theme.bg }}>
-          <svg viewBox="0 0 520 310" className="m5-office-svg" role="img" aria-label={`Isometric office view (${theme.label})`}>
-            <polygon points="260,18 498,155 260,292 22,155" fill={theme.floor} stroke={theme.accent} strokeWidth="1.5" opacity="0.96" />
-            {Object.entries(WING_POS).map(([key, pos]) => (
-              <g key={key}>
-                <polygon
-                  points={`${pos.x},${pos.y - 36} ${pos.x + 76},${pos.y + 8} ${pos.x},${pos.y + 52} ${pos.x - 76},${pos.y + 8}`}
-                  fill={theme.wing}
-                  stroke={theme.accent}
-                  strokeWidth="1"
-                  opacity="0.9"
-                />
-                <text x={pos.x} y={pos.y - 42} textAnchor="middle" fontSize="10" fontWeight="700" fill={theme.ink}>
-                  {pos.label}
-                </text>
-              </g>
-            ))}
-            {placed.map((p) => (
-              <g key={p.agent.id} className={p.status === 'running' ? 'm5-agent-live' : ''}>
-                <title>{`${p.agent.name} (${p.agent.role}) — ${p.status}`}</title>
-                <ellipse cx={p.x} cy={p.y + 12} rx="12" ry="6" fill="rgba(15,23,42,0.18)" />
-                <rect x={p.x - 8} y={p.y - 4} width="16" height="14" rx="4" fill={p.color} />
-                <circle cx={p.x} cy={p.y - 10} r="6" fill={p.color} stroke="#ffffff" strokeWidth="1.5" />
-                {p.status === 'running' && <circle cx={p.x + 9} cy={p.y - 12} r="3.5" fill="#10b981" />}
-                {p.status === 'failed' && <circle cx={p.x + 9} cy={p.y - 12} r="3.5" fill="#ef4444" />}
-                <text x={p.x} y={p.y + 24} textAnchor="middle" fontSize="8.5" fontWeight="600" fill={theme.ink}>
-                  {p.agent.name.slice(0, 10)}
-                </text>
-              </g>
-            ))}
-          </svg>
+        <div className="m5-office-stage" style={{ padding: 0 }}>
+          <canvas
+            ref={canvasRef}
+            onClick={handleCanvasClick}
+            style={{ width: '100%', height: 480, display: 'block', cursor: 'pointer' }}
+            aria-label={`Interactive 2-floor isometric virtual office (${palette.label})`}
+          />
         </div>
 
-        <div className="m5-office-foot">
+        <div className="m5-office-foot" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <Activity size={13} color="var(--accent)" aria-hidden={true} />
-            {placed.filter((p) => p.status === 'running').length} live / {placed.length} agents · Theme: <strong>{theme.label}</strong> · 2D Isometric SVG Fallback ready
+            {agents.filter((a) => statusByAgent[a.id] === 'running').length} live / {agents.length} agents · A* collision pathfinding, stairwell, parking lot, sliding doors &amp; live chat bubbles
           </span>
+          {selectedChar && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 12 }}>{selectedChar.name}</strong>
+              <span className="mini-chip">{selectedChar.trait} · {selectedChar.role}</span>
+              <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('desk')}>💻 Desk</button>
+              <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('meeting')}><Users size={12} /> Meeting</button>
+              <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('coffee')}><Coffee size={12} /> Coffee</button>
+              {!selectedChar.isBoss && (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => sendSelectedTo('boss')}>👔 Report to Boss</button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
