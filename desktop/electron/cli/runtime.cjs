@@ -1,7 +1,6 @@
 'use strict';
 
 const fs = require('fs');
-const path = require('path');
 const { ok, err } = require('../core/result.cjs');
 const { resolveAccountProfileEnv } = require('./catalog.cjs');
 
