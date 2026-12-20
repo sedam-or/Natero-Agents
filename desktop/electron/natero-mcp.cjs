@@ -595,7 +595,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '0.2.0',
+          version: '0.2.1',
         },
       });
       return;
