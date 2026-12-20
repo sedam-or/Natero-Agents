@@ -1,0 +1,45 @@
+# Hardened K3s server configuration -> install to /etc/rancher/k3s/config.yaml (chmod 0600)
+# Notes:
+# - Disables bundled Traefik & ServiceLB so zero public LoadBalancer/80/443 ports open by default.
+# - Tailscale Kubernetes Operator exposes *.ts.net HTTPS privately instead.
+# - Enables etcd/SQLite secrets encryption at rest and kube-apiserver audit logging.
+# - Pair with host firewall `infra/harden-vps.sh` (UFW deny WAN, Decision 3=C egress denylist).
+
+write-kubeconfig-mode: "0600"
+secrets-encryption: true
+protect-kernel-defaults: true
+
+# Disable built-in public ingress/LB controllers
+disable:
+  - traefik
+  - servicelb
+
+# Replace with your actual tailnet MagicDNS FQDN before installing
+tls-san:
+  - "natero-k3s.tailnet-example.ts.net"
+
+# Enable API server audit logging & restrict anonymous auth
+kube-apiserver-arg:
+  - "anonymous-auth=false"
+  - "profiling=false"
+  - "audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log"
+  - "audit-log-maxage=30"
+  - "audit-log-maxbackup=10"
+  - "audit-log-maxsize=50"
+  - "tls-min-version=VersionTLS12"
+
+kube-controller-manager-arg:
+  - "profiling=false"
+  - "terminated-pod-gc-threshold=50"
+
+kube-scheduler-arg:
+  - "profiling=false"
+
+kubelet-arg:
+  - "protect-kernel-defaults=true"
+  - "read-only-port=0"
+  - "streaming-connection-idle-timeout=5m"
+  - "make-iptables-util-chains=true"
+
+# Reference CIS profile alignment: review K3s docs for sysctl prerequisites before enabling
+# `profile: cis` on bare VPS hosts (requires vm.panic_on_oom=0, vm.overcommit_memory=1, etc.).

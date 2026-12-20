@@ -1,0 +1,58 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: natero
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: "Least-privilege Argo CD project for Natero self-hosted services and policies"
+
+  # Explicitly pin permitted Git repositories (no '*' wildcard)
+  sourceRepos:
+    - "https://github.com/sedam-or/Natero-Agents.git"
+
+  # Restrict deployments strictly to Natero namespaces inside the local cluster
+  destinations:
+    - namespace: "natero-system"
+      server: "https://kubernetes.default.svc"
+    - namespace: "natero-sandboxes"
+      server: "https://kubernetes.default.svc"
+
+  # Allow only ClusterPolicies/NetworkPolicies required by Natero if managed separately
+  clusterResourceWhitelist:
+    - group: "kyverno.io"
+      kind: "ClusterPolicy"
+
+  # Explicitly deny dangerous namespace resources from agent-proposed PRs
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: "ResourceQuota"
+    - group: ""
+      kind: "LimitRange"
+    - group: "rbac.authorization.k8s.io"
+      kind: "Role"
+    - group: "rbac.authorization.k8s.io"
+      kind: "RoleBinding"
+
+  # Prevent unapproved orphaned resource deletion surprises
+  orphanedResources:
+    warn: true
+
+  roles:
+    - name: natero-readonly
+      description: "Read-only inspection role for developers and Natero monitoring agents"
+      policies:
+        - "p, proj:natero:natero-readonly, applications, get, natero/*, allow"
+        - "p, proj:natero:natero-readonly, logs, get, natero/*, allow"
+      groups:
+        - "natero-devs"
+        - "natero-auditors"
+    - name: natero-deployer
+      description: "Human/SSO sync & rollback role (never granted to autonomous Turbo agents)"
+      policies:
+        - "p, proj:natero:natero-deployer, applications, get, natero/*, allow"
+        - "p, proj:natero:natero-deployer, applications, sync, natero/*, allow"
+        - "p, proj:natero:natero-deployer, applications, override, natero/*, allow"
+      groups:
+        - "natero-admins"
