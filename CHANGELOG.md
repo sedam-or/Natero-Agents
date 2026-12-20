@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.4.1] - 2026-12-20
+
+### Added
+
+- **Kinevo-Inspired SEO & GEO `README.md` (`#105`):** Rebuilt public README with adaptive light/dark vector banners (`docs/assets/banner-natero-{light,dark}.svg`), direct `.AppImage`/`.exe` downloads, platform comparison, architecture diagram, and GEO-ready FAQ with zero internal dev notes.
+- **OS-Adaptive 2-Target Desktop Profile (`#106`):** Added `desktop/electron/platform/os-profile.cjs`, `window.nateroAPI.osProfile()`, `data-os` CSS typography/scrollbar adaptation (`linux` vs `win32`), unit tests (`desktop/tests/os-profile.test.cjs`), and focused `.AppImage` + `.exe` (NSIS/Portable) `electron-builder` and CI release matrix configs.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added
