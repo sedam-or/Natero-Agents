@@ -2,7 +2,7 @@ import math
 import os
 import bpy
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 
 def srgb_to_linear(hex_color):
@@ -231,7 +231,7 @@ def render_logo(out_path):
         emission_strength=0.88,
     )
 
-    tile = create_squircle_tile("CarbonTile", size_xy=2.34, thickness=0.36, corner_svg=28.0, mat=mat_tile)
+    create_squircle_tile("CarbonTile", size_xy=2.34, thickness=0.36, corner_svg=28.0, mat=mat_tile)
     rim_plate = create_squircle_tile("RimBackplate", size_xy=2.38, thickness=0.04, corner_svg=28.5, mat=mat_frame)
     rim_plate.location = (0, 0.16, 0)
 
