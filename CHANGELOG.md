@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.1.4] - 2026-12-20
+
+### Fixed
+
+- Updated `cosign sign-blob` and verification notes in `release-pipeline.yml` to use `--bundle SHA256SUMS.sigstore.json` (Cosign v3 new bundle format).
+
 ## [0.1.3] - 2026-12-20
 
 ### Fixed
