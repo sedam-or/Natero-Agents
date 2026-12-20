@@ -55,7 +55,7 @@ In-scope issues include:
 - Workspace containment escapes (missing-path fallback to `$HOME`, git worktree
   exclude failures, pre-task checkpoint bypasses)
 - Supply-chain issues in `.github/workflows/`, install scripts, or shipped assets
-- Tailscale/Docker self-host exposure (`infra/`) allowing unauthenticated public access
+- Self-host or remote-access exposure allowing unauthenticated public access
 
 Out of scope:
 

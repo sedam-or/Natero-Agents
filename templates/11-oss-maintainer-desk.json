@@ -1,0 +1,29 @@
+{
+  "id": "11-oss-maintainer-desk",
+  "name": "OSS Maintainer Desk",
+  "category": "product",
+  "description": "Community issue triage, good-first-issue curation, PR review, and changelog drafting.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Product Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

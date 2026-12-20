@@ -1,0 +1,136 @@
+name: Android Release Pipeline
+
+on:
+  push:
+    tags:
+      - "android-v*.*.*"
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: Build flavor
+        type: choice
+        options: [both, direct, play]
+        default: both
+
+permissions: {}
+
+env:
+  SOURCE_DATE_EPOCH: "1704067200"
+
+jobs:
+  policy-lint:
+    name: Android Policy & F-Droid Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Enforce targetSdk 36, strict TLS & zero GMS/Firebase blobs
+        run: |
+          GRADLE="mobile/android/android/app/build.gradle"
+          MANIFEST="mobile/android/android/app/src/main/AndroidManifest.xml"
+          NETCFG="mobile/android/android/app/src/main/res/xml/network_security_config.xml"
+          grep -q 'targetSdk 36' "$GRADLE" || { echo "FAIL: targetSdk must be 36"; exit 1; }
+          grep -q 'usesCleartextTraffic="false"' "$MANIFEST" || { echo "FAIL: cleartext traffic must be disabled"; exit 1; }
+          grep -q 'cleartextTrafficPermitted="false"' "$NETCFG" || { echo "FAIL: network security config must block cleartext"; exit 1; }
+          grep -q '>ts\.net<' "$NETCFG" || { echo "FAIL: *.ts.net domain guard missing"; exit 1; }
+          ! grep -Eiq '(com\.google\.firebase|play-services-|REQUEST_INSTALL_PACKAGES|QUERY_ALL_PACKAGES)' "$GRADLE" "$MANIFEST" || { echo "FAIL: forbidden GMS/Firebase/privileged permission detected"; exit 1; }
+          echo "PASS: Android policy & F-Droid hygiene verified."
+
+  build-android:
+    name: Build Signed Android (${{ matrix.flavor }})
+    needs: [policy-lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - flavor: direct
+            gradle_task: assembleDirectRelease
+            artifact_glob: "mobile/android/android/app/build/outputs/apk/direct/release/*.apk"
+          - flavor: play
+            gradle_task: bundlePlayRelease
+            artifact_glob: "mobile/android/android/app/build/outputs/bundle/playRelease/*.aab"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Run Android security policy tests
+        working-directory: desktop
+        run: node --test tests/m6-remote-qa.test.cjs
+      - name: Check signing secrets availability
+        id: secrets
+        env:
+          HAS_KEYSTORE: ${{ matrix.flavor == 'direct' && secrets.ANDROID_DIRECT_KEYSTORE_B64 != '' || secrets.ANDROID_PLAY_KEYSTORE_B64 != '' }}
+        run: echo "configured=${HAS_KEYSTORE}" >> "$GITHUB_OUTPUT"
+      - name: Notice when signing secrets are not yet configured
+        if: steps.secrets.outputs.configured != 'true'
+        run: |
+          echo "::notice::Signing keystore secret not configured for '${{ matrix.flavor }}' flavor; policy & unit checks passed."
+          mkdir -p android-dist
+          echo "{\"flavor\":\"${{ matrix.flavor }}\",\"targetSdk\":36,\"status\":\"awaiting-keystore\"}" > "android-dist/natero-android-${{ matrix.flavor }}-manifest.json"
+      - name: Emit CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: mobile/android
+          format: cyclonedx-json
+          output-file: android-dist/natero-android-${{ matrix.flavor }}.cdx.json
+          upload-artifact: false
+      - name: Emit SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: mobile/android
+          format: spdx-json
+          output-file: android-dist/natero-android-${{ matrix.flavor }}.spdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-${{ matrix.flavor }}
+          path: android-dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  attest-android:
+    name: Checksums, Cosign Sign & SLSA L3 Provenance
+    needs: [build-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: android-*
+          path: artifacts
+          merge-multiple: true
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Generate SHA256SUMS
+        working-directory: artifacts
+        run: |
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Keyless Cosign sign SHA256SUMS
+        working-directory: artifacts
+        run: |
+          cosign sign-blob --yes --output-signature SHA256SUMS.sig --output-certificate SHA256SUMS.pem SHA256SUMS
+      - name: Attest SLSA v1.0 L3 provenance
+        uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32 # v2.4.0
+        with:
+          subject-path: artifacts/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-release-provenance
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14

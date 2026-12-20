@@ -40,7 +40,15 @@ function buildMultiAccountSpawnEnv(providerId, profileId, dataDir, { fsImpl = fs
  * Build a parameterized, zero-lag SSH command (shell: false).
  * Uses ControlMaster multiplexing + compression + keepalives + strict BatchMode.
  */
-function buildSshCommand({ host, user = '', port = 22, remoteCwd = '', remoteArgs = [], identityFile = '' } = {}) {
+function buildSshCommand({
+  host,
+  user = '',
+  port = 22,
+  remoteCwd = '',
+  remoteArgs = [],
+  identityFile = '',
+  platform = process.platform,
+} = {}) {
   const h = String(host || '').trim();
   if (!h || !SSH_HOST_RE.test(h)) {
     return err('INVALID_SSH_HOST', 'SSH host must be a valid hostname or IPv4 address.');
@@ -53,17 +61,19 @@ function buildSshCommand({ host, user = '', port = 22, remoteCwd = '', remoteArg
   if (!Number.isInteger(p) || p < 1 || p > 65535) {
     return err('INVALID_SSH_PORT', 'SSH port must be an integer between 1 and 65535.');
   }
+  const isWin32 = platform === 'win32';
   const args = [
     '-t',
     '-o', 'BatchMode=yes',
     '-o', 'StrictHostKeyChecking=accept-new',
     '-o', 'ServerAliveInterval=15',
     '-o', 'ServerAliveCountMax=4',
-    '-o', 'ControlMaster=auto',
-    '-o', 'ControlPersist=10m',
-    '-o', 'Compression=yes',
-    '-p', String(p),
   ];
+  // Native Windows OpenSSH does not support ControlMaster/ControlPersist multiplexing.
+  if (!isWin32) {
+    args.push('-o', 'ControlMaster=auto', '-o', 'ControlPersist=10m');
+  }
+  args.push('-o', 'Compression=yes', '-p', String(p));
   const idFile = String(identityFile || '').trim();
   if (idFile) {
     if (idFile.includes('\0') || idFile.startsWith('-')) {
@@ -82,9 +92,14 @@ function buildSshCommand({ host, user = '', port = 22, remoteCwd = '', remoteArg
     if (safeCwd.includes('\0') || /[\r\n]/.test(safeCwd)) {
       return err('INVALID_REMOTE_CWD', 'Remote working directory contains disallowed characters.');
     }
-    const quotedCwd = `'${safeCwd.replace(/'/g, `'\\''`)}'`;
-    const quotedCmd = cmdParts.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
-    args.push(`cd ${quotedCwd} && exec ${quotedCmd || '${SHELL:-/bin/bash} -l'}`);
+    if (isWin32) {
+      const winCmd = cmdParts.length > 0 ? cmdParts.join(' ') : '';
+      args.push(winCmd ? `cd /d "${safeCwd.replace(/"/g, '')}" && ${winCmd}` : `cd /d "${safeCwd.replace(/"/g, '')}"`);
+    } else {
+      const quotedCwd = `'${safeCwd.replace(/'/g, `'\\''`)}'`;
+      const quotedCmd = cmdParts.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
+      args.push(`cd ${quotedCwd} && exec ${quotedCmd || '${SHELL:-/bin/bash} -l'}`);
+    }
   } else if (cmdParts.length > 0) {
     args.push(...cmdParts);
   }
