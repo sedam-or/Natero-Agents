@@ -60,6 +60,10 @@ const m3 = require('./m3/index.cjs');
 const m4 = require('./m4/index.cjs');
 const officeSm = require('./m5/office-state-machine.cjs');
 const qaRunners = require('./m5/qa-runners.cjs');
+const tailscaleBridge = require('./m6/tailscale-bridge.cjs');
+const jiraQaAudit = require('./m6/jira-qa-audit.cjs');
+const m6Trackers = require('./m6/trackers-chatops-multidevice.cjs');
+const m6Sessions = tailscaleBridge.createBridgeSessionManager();
 
 const WINDOW_STATE_PATH = path.join(resolveDataDir(), 'window-state.json');
 
@@ -3905,6 +3909,14 @@ handleIpc('m5:qaRunners', () => qaRunners.createRunnerCatalog({ resolveBinary })
 handleIpc('m5:authorizeCdp', (_e, payload) => qaRunners.authorizeChromeCdpSession(payload || {}));
 handleIpc('m5:authorizePublish', (_e, payload) => qaRunners.authorizeLiveSitePublish(payload || {}));
 handleIpc('m5:windowsQuickstarts', () => getWindowsInstallQuickstarts());
+handleIpc('m6:createQrPairing', (_e, payload) => m6Sessions.createQrPairing(payload || {}));
+handleIpc('m6:auditLoopholes', (_e, payload) =>
+  jiraQaAudit.auditBusinessProcessLoopholes(payload?.specText || '', { domain: payload?.domain || 'general' })
+);
+handleIpc('m6:verifyJiraReq', (_e, payload) => jiraQaAudit.verifyJiraRequirementToCode(payload || {}));
+handleIpc('m6:trackers', () => m6Trackers.ISSUE_TRACKER_ADAPTERS);
+handleIpc('m6:lockScreenDigest', (_e, payload) => m6Trackers.buildLockScreenDigest(payload || {}));
+handleIpc('m6:selectOptimalHost', (_e, payload) => m6Trackers.selectOptimalHost(payload?.hosts || [], payload || {}));
 handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
 
 function cleanupAllSessions() {

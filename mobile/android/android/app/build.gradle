@@ -1,0 +1,40 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace "id.web.natero.companion"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "id.web.natero.companion"
+        minSdk 26
+        targetSdk 35
+        versionCode 600
+        versionName "0.6.0"
+    }
+
+    flavorDimensions "distribution"
+    productFlavors {
+        direct {
+            dimension "distribution"
+            applicationIdSuffix ".direct"
+            buildConfigField "boolean", "ALLOW_DIRECT_UPDATER", "true"
+        }
+        play {
+            dimension "distribution"
+            buildConfigField "boolean", "ALLOW_DIRECT_UPDATER", "false"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.biometric:biometric:1.1.0"
+    implementation "androidx.security:security-crypto:1.1.0-alpha06"
+}
