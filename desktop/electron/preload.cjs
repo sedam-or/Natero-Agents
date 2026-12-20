@@ -39,6 +39,23 @@ const api = {
   m2EvaluateCommand: (payload) => ipcRenderer.invoke('m2:evaluateCommand', payload),
   m2ScanUntrusted: (text) => ipcRenderer.invoke('m2:scanUntrusted', text),
   m2ValidateSql: (payload) => ipcRenderer.invoke('m2:validateSql', payload),
+  m3: {
+    listTemplates: () => ipcRenderer.invoke('m3:listTemplates'),
+    instantiateTemplate: (payload) => ipcRenderer.invoke('m3:instantiateTemplate', payload),
+    migrateLegacyState: (payload) => ipcRenderer.invoke('m3:migrateLegacyState', payload),
+    evaluateAcl: (payload) => ipcRenderer.invoke('m3:evaluateAcl', payload),
+    createHandoff: (payload) => ipcRenderer.invoke('m3:createHandoff', payload),
+    transitionHandoff: (payload) => ipcRenderer.invoke('m3:transitionHandoff', payload),
+    executiveDigest: (payload) => ipcRenderer.invoke('m3:executiveDigest', payload),
+    buildTeamPlan: (payload) => ipcRenderer.invoke('m3:buildTeamPlan', payload),
+    buildWorktreeCmd: (payload) => ipcRenderer.invoke('m3:buildWorktreeCmd', payload),
+    selectModelTier: (payload) => ipcRenderer.invoke('m3:selectModelTier', payload),
+    ingestFeedback: (payload) => ipcRenderer.invoke('m3:ingestFeedback', payload),
+    validatePromptChain: (payload) => ipcRenderer.invoke('m3:validatePromptChain', payload),
+    validateObsidianPath: (payload) => ipcRenderer.invoke('m3:validateObsidianPath', payload),
+    validateMcpCatalog: (payload) => ipcRenderer.invoke('m3:validateMcpCatalog', payload),
+    validateMediaUpload: (payload) => ipcRenderer.invoke('m3:validateMediaUpload', payload),
+  },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);

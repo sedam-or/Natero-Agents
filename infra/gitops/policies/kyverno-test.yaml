@@ -1,0 +1,67 @@
+# Kyverno CLI unit test suite — run with: `kyverno test infra/gitops/policies/`
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: natero-supply-chain-policy-tests
+policies:
+  - kyverno-supply-chain.yaml
+resources:
+  - fixtures/pods.yaml
+results:
+  # Compliant pod passes every rule
+  - policy: natero-disallow-latest-tag
+    rule: require-image-tag
+    resource: natero-core-compliant
+    namespace: natero-system
+    kind: Pod
+    result: pass
+  - policy: natero-disallow-latest-tag
+    rule: validate-image-tag
+    resource: natero-core-compliant
+    namespace: natero-system
+    kind: Pod
+    result: pass
+  - policy: natero-pod-security-hardening
+    rule: require-restricted-container-context
+    resource: natero-core-compliant
+    namespace: natero-system
+    kind: Pod
+    result: pass
+  - policy: natero-pod-security-hardening
+    rule: disallow-host-access
+    resource: natero-core-compliant
+    namespace: natero-system
+    kind: Pod
+    result: pass
+
+  # Untagged image fails require-image-tag
+  - policy: natero-disallow-latest-tag
+    rule: require-image-tag
+    resource: natero-bad-untagged
+    namespace: natero-sandboxes
+    kind: Pod
+    result: fail
+
+  # Mutable latest tag fails validate-image-tag
+  - policy: natero-disallow-latest-tag
+    rule: validate-image-tag
+    resource: natero-bad-latest
+    namespace: natero-sandboxes
+    kind: Pod
+    result: fail
+
+  # Root + writable rootfs + missing drop ALL fails require-restricted-container-context
+  - policy: natero-pod-security-hardening
+    rule: require-restricted-container-context
+    resource: natero-bad-root-writable
+    namespace: natero-sandboxes
+    kind: Pod
+    result: fail
+
+  # hostPath mount fails disallow-host-access
+  - policy: natero-pod-security-hardening
+    rule: disallow-host-access
+    resource: natero-bad-hostpath
+    namespace: natero-sandboxes
+    kind: Pod
+    result: fail
