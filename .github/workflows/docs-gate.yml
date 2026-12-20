@@ -1,0 +1,68 @@
+name: Docs Gate
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - "docs/**"
+      - "website/**"
+      - ".github/workflows/docs-gate.yml"
+  push:
+    branches: [main]
+    paths:
+      - "**/*.md"
+      - "docs/**"
+      - "website/**"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  markdownlint:
+    name: Markdown Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: DavidAnson/markdownlint-cli2-action@eb5ca3ab411449c66620fe7f1b3c9e10547144b0 # v18
+        with:
+          globs: |
+            **/*.md
+            !desktop/node_modules/**
+            !app/**
+            !capture/**
+            !reference/**
+            !investigation.cany/**
+          config: .github/markdownlint.jsonc
+
+  links:
+    name: Link Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          args: >-
+            --no-progress
+            --accept 200,206,429
+            --exclude 'https://.*\.ts\.net'
+            --exclude 'http://127\.0\.0\.1'
+            --exclude 'http://localhost'
+            --exclude-path desktop/node_modules
+            --exclude-path app
+            --exclude-path capture
+            --exclude-path investigation.cany
+            './**/*.md' './website/**/*.html'
+          fail: true

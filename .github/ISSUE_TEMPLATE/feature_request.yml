@@ -1,0 +1,37 @@
+name: Feature Request
+description: Propose a focused improvement aligned with "Less Building, More Shipping."
+title: "feat(scope): "
+labels: ["feat"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What user workflow is blocked or slow today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Smallest Shippable Proposal (MVP Cut)
+      description: Describe the smallest change that delivers value without unnecessary bloat.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      placeholder: |
+        - [ ] Given ..., when ..., then ...
+    validations:
+      required: true
+  - type: dropdown
+    id: security_impact
+    attributes:
+      label: Security / Turbo-Mode Containment Impact
+      options:
+        - None (UI/docs only)
+        - Touches workspace/git/PTY/MCP
+        - Touches Tailscale/VPS/egress/credentials
+    validations:
+      required: true

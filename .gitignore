@@ -1,0 +1,56 @@
+# Build artifacts & installers
+*.AppImage
+*.deb
+*.dmg
+*.exe
+*.msi
+*.blockmap
+latest*.yml
+
+# Legacy excluded crate
+/app/
+
+# Runtime & legacy state directories
+.agentsroom/
+.melviro/
+.natero/
+
+# Local scratch, reverse-engineering & activity artifacts
+/capture/
+/inbox/
+/reference/
+/investigation.cany/
+/build-activity.log
+/craft.json
+/usage.json
+
+# Desktop dependencies & build output
+desktop/node_modules/
+desktop/dist/
+desktop/dist-release/
+desktop/electron/__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Logs, environment & secrets
+*.log
+.env*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Backups, temp & OS noise
+*.tmp
+*.bak
+*.corrupt.*
+*.swp
+.DS_Store
+Thumbs.db
+
+# Test & coverage output
+coverage/
+playwright-report/
+test-results/

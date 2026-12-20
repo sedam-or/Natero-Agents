@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1.7
+# Natero Sandbox — Ephemeral Turbo-Mode Worker Container
+# Contains blast radius when --dangerously-skip-permissions / --yes-always are active by default.
+# Run with: --rm --read-only --cap-drop=ALL --security-opt no-new-privileges:true
+#           --security-opt seccomp=infra/seccomp-sandbox.json --pids-limit=256 --memory=2g --cpus=2
+#           -v <repo_root>:/workspace:rw --tmpfs /tmp:size=512m,nosuid,nodev
+# NEVER mount $HOME, /, ~/.ssh, or /var/run/docker.sock into this container.
+# Egress (Decision 3=C): host firewall blocks 169.254.169.254/32 and outbound TCP :25.
+
+FROM node:22-alpine3.21 AS base
+LABEL org.opencontainers.image.title="natero-sandbox" \
+      org.opencontainers.image.description="Ephemeral Turbo-Mode worker sandbox for Natero" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
+RUN apk add --no-cache \
+      bash \
+      ca-certificates \
+      curl \
+      git \
+      python3 \
+      ripgrep \
+      tini \
+ && addgroup -g 10002 -S agent \
+ && adduser -S -D -u 10002 -G agent -h /home/agent -s /bin/bash agent \
+ && mkdir -p /workspace /home/agent \
+ && chown -R 10002:10002 /workspace /home/agent
+
+FROM base AS runtime
+ENV HOME=/home/agent \
+    TMPDIR=/tmp \
+    TERM=xterm-256color \
+    GIT_CONFIG_NOSYSTEM=1 \
+    NATERO_SANDBOX=1 \
+    npm_config_ignore_scripts=true
+
+WORKDIR /workspace
+USER 10002:10002
+
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["/bin/bash", "-l"]

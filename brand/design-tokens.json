@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "brand": {
+    "name": "Natero",
+    "tagline": "Less Building, More Shipping.",
+    "subtitle": "The open-source studio that turns your AI CLIs into a shipping team.",
+    "domain": "natero.web.id",
+    "license": "Apache-2.0",
+    "trademarkPolicy": "TRADEMARK.md",
+    "repository": "https://github.com/sedam-or/Natero-Agents",
+    "version": "1.0.0",
+    "updated": "2026-12-20"
+  },
+  "color": {
+    "themes": {
+      "light": {
+        "description": "Bright Glassmorphism (Default) — daylight clarity, WCAG 2.1 AA verified",
+        "bgBase": "#eef4fb",
+        "bgSurface": "rgba(255, 255, 255, 0.84)",
+        "bgSurfaceSolid": "#fcfdfe",
+        "bgSurface2": "rgba(255, 255, 255, 0.94)",
+        "bgSurface3": "rgba(238, 242, 255, 0.95)",
+        "bgTerminal": "#f6f9fd",
+        "border": "rgba(15, 23, 42, 0.09)",
+        "borderHi": "rgba(15, 23, 42, 0.17)",
+        "textPrimary": { "hex": "#0f172a", "contrastVsWhite": 17.85, "contrastVsBase": 16.13, "wcag": "AAA" },
+        "textSecondary": { "hex": "#334155", "contrastVsWhite": 10.35, "contrastVsBase": 9.35, "wcag": "AAA" },
+        "textMuted": { "hex": "#475569", "contrastVsWhite": 7.58, "contrastVsBase": 6.84, "wcag": "AAA" },
+        "textDim": { "hex": "#64748b", "contrastVsWhite": 4.76, "contrastVsBase": 4.30, "note": "Use #526176 (5.70) directly on #eef4fb", "wcag": "AA-on-surface" },
+        "textDimOnBase": { "hex": "#526176", "contrastVsWhite": 6.31, "contrastVsBase": 5.70, "wcag": "AA" }
+      },
+      "dark": {
+        "description": "Obsidian Slate Glass — low-luminance night ergonomics, WCAG 2.1 AA verified",
+        "bgBase": "#0b0e14",
+        "bgSurface": "rgba(24, 33, 52, 0.78)",
+        "bgSurfaceSolid": "#182134",
+        "bgSurface2": "rgba(30, 41, 59, 0.88)",
+        "bgSurface3": "rgba(51, 65, 85, 0.88)",
+        "bgTerminal": "#0b101c",
+        "border": "rgba(148, 163, 184, 0.14)",
+        "borderHi": "rgba(148, 163, 184, 0.24)",
+        "textPrimary": { "hex": "#f1f5f9", "contrastVsBase": 17.63, "contrastVsSurface": 14.68, "wcag": "AAA" },
+        "textSecondary": { "hex": "#cbd5e1", "contrastVsBase": 13.01, "contrastVsSurface": 10.83, "wcag": "AAA" },
+        "textMuted": { "hex": "#94a3b8", "contrastVsBase": 7.53, "contrastVsSurface": 6.27, "wcag": "AA" },
+        "textDim": { "hex": "#7c8ca3", "contrastVsBase": 5.65, "contrastVsSurface": 4.70, "wcag": "AA" }
+      }
+    },
+    "semantic": {
+      "accent": {
+        "light": { "hex": "#4f46e5", "hover": "#4338ca", "hi": "#3730a3", "onFill": "#ffffff", "contrastVsWhite": 6.29, "contrastOnFill": 6.29 },
+        "dark": { "hex": "#818cf8", "hi": "#a5b4fc", "fill": "#4f46e5", "onFill": "#ffffff", "contrastVsBase": 6.48, "contrastVsSurface": 5.39 },
+        "psychology": "Indigo balances rational engineering authority with inventive orchestration intelligence."
+      },
+      "brandCyan": {
+        "light": { "hex": "#0369a1", "onFill": "#ffffff", "contrastVsWhite": 5.93, "contrastVsBase": 5.36, "glyphOnObsidian": "#38bdf8" },
+        "dark": { "hex": "#38bdf8", "contrastVsBase": 9.02, "contrastVsSurface": 7.51 },
+        "psychology": "Cyan signals speed, live terminal clarity, transparency, and technical precision."
+      },
+      "brandSpark": {
+        "light": { "text": "#92400e", "ui": "#b45309", "fill": "#fbbf24", "onFill": "#0f172a", "contrastTextVsWhite": 7.09, "contrastOnFill": 10.69 },
+        "dark": { "hex": "#fbbf24", "contrastVsBase": 11.57, "contrastVsSurface": 9.63 },
+        "psychology": "Warm amber acts as a kinetic shipping beacon and human warmth anchor against cool slate."
+      },
+      "success": {
+        "light": { "hex": "#047857", "pillBg": "#ecfdf5", "onFill": "#ffffff", "contrastVsWhite": 5.48, "contrastPill": 5.21 },
+        "dark": { "hex": "#34d399", "contrastVsBase": 10.05, "contrastVsSurface": 8.36 },
+        "psychology": "Emerald communicates verified safety, green CI checks, healthy PTYs, and shipped commits."
+      },
+      "warning": {
+        "light": { "hex": "#b45309", "hi": "#92400e", "pillBg": "#fffbeb", "onFill": "#ffffff", "contrastVsWhite": 5.02, "contrastPill": 6.84 },
+        "dark": { "hex": "#fbbf24", "contrastVsBase": 11.57, "contrastVsSurface": 9.63 },
+        "psychology": "Ochre amber signals calm vigilance (Turbo Mode, budget threshold, stale memory) without alarm fatigue."
+      },
+      "danger": {
+        "light": { "hex": "#b91c1c", "fill": "#dc2626", "pillBg": "#fef2f2", "onFill": "#ffffff", "contrastVsWhite": 6.47, "contrastFillOnWhite": 4.83, "contrastPill": 5.91 },
+        "dark": { "hex": "#f87171", "fill": "#dc2626", "contrastVsBase": 6.98, "contrastVsSurface": 5.81 },
+        "psychology": "Crimson is strictly rationed for irreversible actions, critical findings, and rollback triggers."
+      },
+      "info": {
+        "light": { "hex": "#1d4ed8", "pillText": "#0369a1", "pillBg": "#f0f9ff", "contrastVsWhite": 6.70, "contrastPill": 5.57 },
+        "dark": { "hex": "#60a5fa", "contrastVsBase": 7.60, "contrastVsSurface": 6.32 },
+        "psychology": "Cobalt conveys neutral reference knowledge, cited evidence, and non-urgent informational status."
+      }
+    },
+    "wings": {
+      "executive": { "label": "Executive / CEO Suite", "light": "#92400e", "lightAlt": "#b45309", "lightPillBg": "#fffbeb", "lightPillContrast": 6.84, "dark": "#fbbf24", "psychology": "Strategic focus, final sign-off, beacon clarity." },
+      "engineering": { "label": "Engineering / Dev Wing", "light": "#0369a1", "lightPillBg": "#f0f9ff", "lightPillContrast": 5.57, "dark": "#38bdf8", "psychology": "Precision, systems craft, flow state, code." },
+      "growth": { "label": "Business / Ads / Growth", "light": "#be185d", "lightPillText": "#9d174d", "lightPillBg": "#fdf2f8", "lightPillContrast": 7.22, "dark": "#f472b6", "psychology": "Human persuasion and market energy, distinct from engineering." },
+      "qa": { "label": "QA / Test / Audit Lab", "light": "#047857", "lightPillBg": "#ecfdf5", "lightPillContrast": 5.21, "dark": "#34d399", "psychology": "Verification, rigor, passing evidence, release confidence." },
+      "ops": { "label": "Ops / Finance / Infra", "light": "#4338ca", "lightPillText": "#3730a3", "lightPillBg": "#eef2ff", "lightPillContrast": 8.88, "dark": "#a5b4fc", "psychology": "Reliability, budgets, governance, calm uptime." },
+      "legal": { "label": "Legal / Compliance", "light": "#6d28d9", "lightPillText": "#5b21b6", "lightPillBg": "#f5f3ff", "lightPillContrast": 8.19, "dark": "#c084fc", "psychology": "Deliberation, contractual boundaries, authority." },
+      "challenger": { "label": "Challenger / Red-Team", "light": "#b91c1c", "lightPillBg": "#fef2f2", "lightPillContrast": 5.91, "dark": "#fca5a5", "psychology": "Healthy dissent, inversion, Anti-Yes-Man pre-mortem friction." }
+    },
+    "terminalAnsi": {
+      "light": {
+        "background": "#f6f9fd",
+        "foreground": "#0f172a",
+        "cursor": "#4f46e5",
+        "selection": "rgba(79, 70, 229, 0.22)",
+        "black": { "hex": "#0f172a", "contrast": 16.91 },
+        "red": { "hex": "#b91c1c", "contrast": 6.13 },
+        "green": { "hex": "#047857", "contrast": 5.19 },
+        "yellow": { "hex": "#92400e", "contrast": 6.71 },
+        "blue": { "hex": "#1d4ed8", "contrast": 6.35 },
+        "magenta": { "hex": "#6d28d9", "contrast": 6.73 },
+        "cyan": { "hex": "#0e7490", "contrast": 5.07 },
+        "white": { "hex": "#334155", "contrast": 9.81 },
+        "brightBlack": { "hex": "#475569", "contrast": 7.18 },
+        "brightRed": { "hex": "#be123c", "contrast": 5.95 },
+        "brightGreen": { "hex": "#065f46", "contrast": 7.28 },
+        "brightYellow": { "hex": "#b45309", "contrast": 4.76 },
+        "brightBlue": { "hex": "#1e40af", "contrast": 8.26 },
+        "brightMagenta": { "hex": "#7e22ce", "contrast": 6.61 },
+        "brightCyan": { "hex": "#0369a1", "contrast": 5.62 },
+        "brightWhite": { "hex": "#0f172a", "contrast": 16.91 }
+      },
+      "dark": {
+        "background": "#0b101c",
+        "foreground": "#f1f5f9",
+        "cursor": "#38bdf8",
+        "selection": "rgba(99, 102, 241, 0.34)",
+        "black": "#1e293b",
+        "red": "#f87171",
+        "green": "#34d399",
+        "yellow": "#fbbf24",
+        "blue": "#60a5fa",
+        "magenta": "#c084fc",
+        "cyan": "#38bdf8",
+        "white": "#e2e8f0",
+        "brightBlack": "#7c8ca3",
+        "brightRed": "#fca5a5",
+        "brightGreen": "#6ee7b7",
+        "brightYellow": "#fde68a",
+        "brightBlue": "#93c5fd",
+        "brightMagenta": "#d8b4fe",
+        "brightCyan": "#7dd3fc",
+        "brightWhite": "#ffffff"
+      }
+    }
+  },
+  "typography": {
+    "fontSans": "'Inter', 'Instrument Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    "fontMono": "'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    "heroH1": "clamp(2.5rem, 5vw, 4rem)",
+    "appBody": "14px",
+    "microLabel": "10px",
+    "microTracking": "0.08em"
+  },
+  "spacing": {
+    "baseUnit": "4px",
+    "scale": [4, 8, 12, 16, 24, 32, 48, 64, 96],
+    "containerMaxWidth": "1200px",
+    "gridColumns": 12,
+    "gutter": "24px"
+  },
+  "radii": {
+    "chip": "6px",
+    "control": "10px",
+    "card": "14px",
+    "hero": "20px",
+    "pill": "999px"
+  },
+  "motion": {
+    "easeOutExpo": "cubic-bezier(0.16, 1, 0.3, 1)",
+    "respectReducedMotion": true
+  },
+  "icons": {
+    "baseline": "lucide",
+    "viewBox": "0 0 24 24",
+    "strokeWidth": 1.75,
+    "strokeWidthSmall": 2,
+    "strokeWidthLarge": 1.5,
+    "linecap": "round",
+    "linejoin": "round",
+    "customGlyphs": [
+      "natero-mark",
+      "wing-exec",
+      "wing-dev",
+      "wing-growth",
+      "wing-qa",
+      "wing-ops",
+      "wing-legal",
+      "challenger-split",
+      "turbo-shield",
+      "git-rollback-clock",
+      "tailnet-lock",
+      "handoff-bridge"
+    ]
+  },
+  "mascot": {
+    "name": "Natero Bot",
+    "headBodyRatio": 1.25,
+    "moods": ["greeting", "thinking", "working", "happy", "excited", "sleepy"],
+    "forbiddenContexts": [
+      "active-pty-terminal",
+      "danger-rollback-dialogs",
+      "turbo-security-warnings",
+      "trust-status-releases-pages",
+      "api-reference-tables"
+    ]
+  }
+}

@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""
+natero-ctl — Live multi-agent orchestration CLI injected into every Natero terminal.
+Allows any running CLI (Antigravity CLI, Claude Code, Codex, OpenCode, etc.) to inspect, create,
+update, delegate, launch, message, read output from, and stop sibling agents in the active Natero project.
+"""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def api_call(method: str, path: str, payload=None):
+    base = os.environ.get("NATERO_CTL_URL", "")
+    token = os.environ.get("NATERO_AGENT_TOKEN", "")
+    if not base or not token:
+        sys.stderr.write("Error: NATERO_CTL_URL / NATERO_AGENT_TOKEN not set (run inside Natero terminal).\n")
+        sys.exit(1)
+    url = base.rstrip("/") + path
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or (parsed.hostname or "").lower() not in LOOPBACK_HOSTS:
+        sys.stderr.write("Error: Refusing to send Natero agent token to non-loopback endpoint.\n")
+        sys.exit(1)
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = resp.read().decode("utf-8")
+            return json.loads(body) if body else {}
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="replace")
+        sys.stderr.write(f"HTTP {e.code}: {err_body}\n")
+        sys.exit(1)
+    except Exception as e:
+        sys.stderr.write(f"Request failed: {e}\n")
+        sys.exit(1)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="natero-ctl", description="Orchestrate Natero agents live")
+    sub = p.add_subparsers(dest="group", required=True)
+
+    # agents
+    p_ag = sub.add_parser("agents", help="Manage and orchestrate project agents")
+    ag_sub = p_ag.add_subparsers(dest="action", required=True)
+    ag_sub.add_parser("list", help="List all agents in this project and their live status")
+
+    p_create = ag_sub.add_parser("create", help="Create a new custom agent (unlimited)")
+    p_create.add_argument("--name", required=True)
+    p_create.add_argument("--role", default="custom")
+    p_create.add_argument("--provider", default="antigravity")
+    p_create.add_argument("--model", default="")
+    p_create.add_argument("--prompt", default="")
+    p_create.add_argument("--memory-mode", default="read-write")
+    p_create.add_argument("--caps", default="shell,fs_read,fs_write,git,mcp")
+    p_create.add_argument("--coordinator", action="store_true")
+
+    p_update = ag_sub.add_parser("update", help="Update an existing agent configuration")
+    p_update.add_argument("agent", help="Agent name or ID")
+    p_update.add_argument("--name", default="")
+    p_update.add_argument("--role", default="")
+    p_update.add_argument("--provider", default="")
+    p_update.add_argument("--model", default="")
+    p_update.add_argument("--prompt", default=None)
+    p_update.add_argument("--memory-mode", default="")
+    p_update.add_argument("--caps", default="")
+    p_update.add_argument("--auto-resume", choices=["true", "false"], default="")
+
+    p_launch = ag_sub.add_parser("launch", help="Open & launch an agent's interactive CLI terminal")
+    p_launch.add_argument("agent", help="Agent name or ID")
+    p_launch.add_argument("--prompt", default="", help="Optional initial prompt for the agent")
+    p_launch.add_argument("--restart", action="store_true", help="Force restart if already running")
+    p_launch.add_argument("--fresh", action="store_true", help="Start fresh session instead of resuming")
+
+    p_delegate = ag_sub.add_parser("delegate", help="Wake/run another agent with a composed prompt immediately")
+    p_delegate.add_argument("agent", help="Target agent name or ID")
+    p_delegate.add_argument("prompt", help="Task prompt to execute immediately")
+    p_delegate.add_argument("--subject", default="", help="Short task summary")
+    p_delegate.add_argument("--provider", default="", help="Optional CLI provider override")
+    p_delegate.add_argument("--fresh", action="store_true", help="Force fresh session")
+    p_delegate.add_argument("--allow-shell", action="store_true", help="Allow raw bash shell delegation")
+
+    p_send = ag_sub.add_parser("send", help="Send input text/prompt to an agent terminal (auto-wakes if idle)")
+    p_send.add_argument("agent", help="Agent name or ID")
+    p_send.add_argument("message", help="Text to send (Enter appended unless --no-enter)")
+    p_send.add_argument("--no-enter", action="store_true")
+    p_send.add_argument("--no-launch", action="store_true")
+
+    p_out = ag_sub.add_parser("output", help="Read recent terminal output from an agent")
+    p_out.add_argument("agent", help="Agent name or ID")
+    p_out.add_argument("--lines", type=int, default=60)
+
+    p_stop = ag_sub.add_parser("stop", help="Stop a running agent terminal")
+    p_stop.add_argument("agent", help="Agent name or ID")
+
+    # memory
+    p_mem = sub.add_parser("memory", help="Read/write project & agent memory")
+    mem_sub = p_mem.add_subparsers(dest="action", required=True)
+    p_ml = mem_sub.add_parser("list")
+    p_ml.add_argument("--agent", default="")
+    p_ma = mem_sub.add_parser("add")
+    p_ma.add_argument("--key", required=True)
+    p_ma.add_argument("--content", required=True)
+    p_ma.add_argument("--agent", default="")
+    p_ma.add_argument("--tags", default="")
+    mem_sub.add_parser("sync")
+
+    # tasks
+    p_task = sub.add_parser("tasks", help="Manage project backlog tasks")
+    t_sub = p_task.add_subparsers(dest="action", required=True)
+    t_sub.add_parser("list")
+    p_ta = t_sub.add_parser("add")
+    p_ta.add_argument("--title", required=True)
+    p_ta.add_argument("--description", default="")
+    p_ta.add_argument("--assign", default="")
+    p_tm = t_sub.add_parser("move")
+    p_tm.add_argument("id")
+    p_tm.add_argument("status")
+
+    # mail
+    p_mail = sub.add_parser("mail", help="Send/list Agent Mail")
+    m_sub = p_mail.add_subparsers(dest="action", required=True)
+    m_sub.add_parser("list")
+    p_ms = m_sub.add_parser("send")
+    p_ms.add_argument("--to", required=True)
+    p_ms.add_argument("--subject", required=True)
+    p_ms.add_argument("--body", required=True)
+
+    args = p.parse_args()
+    room_id = urllib.parse.quote(os.environ.get("NATERO_ROOM_ID", ""), safe="")
+    caller = os.environ.get("NATERO_AGENT_NAME", "agent")
+    caller_id = os.environ.get("NATERO_AGENT_ID", "")
+
+    if args.group == "agents":
+        if args.action == "list":
+            res = api_call("GET", f"/api/rooms/{room_id}/agents")
+        elif args.action == "create":
+            res = api_call("POST", f"/api/rooms/{room_id}/agents", {
+                "name": args.name,
+                "role": args.role,
+                "provider": args.provider,
+                "model": args.model or None,
+                "custom_system_prompt": args.prompt,
+                "memory_mode": args.memory_mode,
+                "capabilities": [c.strip() for c in args.caps.split(",") if c.strip()],
+                "coordinator": args.coordinator,
+            })
+        elif args.action == "update":
+            patch = {}
+            if args.name:
+                patch["name"] = args.name
+            if args.role:
+                patch["role"] = args.role
+            if args.provider:
+                patch["provider"] = args.provider
+            if args.model:
+                patch["model"] = args.model
+            if args.prompt is not None:
+                patch["custom_system_prompt"] = args.prompt
+            if args.memory_mode:
+                patch["memory_mode"] = args.memory_mode
+            if args.caps:
+                patch["capabilities"] = [c.strip() for c in args.caps.split(",") if c.strip()]
+            if args.auto_resume:
+                patch["auto_resume"] = args.auto_resume == "true"
+            ag_ref = urllib.parse.quote(args.agent, safe="")
+            res = api_call("PATCH", f"/api/rooms/{room_id}/agents/{ag_ref}", patch)
+        elif args.action == "launch":
+            res = api_call("POST", f"/api/rooms/{room_id}/agents/launch", {
+                "agent": args.agent,
+                "initialPrompt": args.prompt or None,
+                "forceRestart": args.restart,
+                "forceFreshSession": args.fresh,
+            })
+        elif args.action == "delegate":
+            res = api_call("POST", f"/api/rooms/{room_id}/agents/delegate", {
+                "agent": args.agent,
+                "prompt": args.prompt,
+                "subject": args.subject or None,
+                "from": caller,
+                "fromAgentId": caller_id or None,
+                "provider": args.provider or None,
+                "forceFreshSession": args.fresh,
+                "allowShell": args.allow_shell,
+            })
+        elif args.action == "send":
+            res = api_call("POST", f"/api/rooms/{room_id}/agents/send", {
+                "agent": args.agent,
+                "message": args.message,
+                "from": caller,
+                "fromAgentId": caller_id or None,
+                "noEnter": args.no_enter,
+                "autoLaunch": not args.no_launch,
+            })
+        elif args.action == "output":
+            res = api_call("POST", f"/api/rooms/{room_id}/agents/output", {
+                "agent": args.agent,
+                "lines": args.lines,
+            })
+        elif args.action == "stop":
+            res = api_call("POST", f"/api/rooms/{room_id}/agents/stop", {"agent": args.agent})
+    elif args.group == "memory":
+        if args.action == "list":
+            q = urllib.parse.quote(args.agent or "", safe="")
+            res = api_call("GET", f"/api/rooms/{room_id}/memory?agent={q}")
+        elif args.action == "add":
+            res = api_call("POST", f"/api/rooms/{room_id}/memory", {
+                "key": args.key,
+                "content": args.content,
+                "agent": args.agent or None,
+                "tags": [t.strip() for t in args.tags.split(",") if t.strip()],
+            })
+        elif args.action == "sync":
+            res = api_call("POST", f"/api/rooms/{room_id}/memory/sync", {})
+    elif args.group == "tasks":
+        if args.action == "list":
+            res = api_call("GET", f"/api/rooms/{room_id}/tasks")
+        elif args.action == "add":
+            res = api_call("POST", f"/api/rooms/{room_id}/tasks", {
+                "title": args.title,
+                "description": args.description,
+                "assign": args.assign or None,
+            })
+        elif args.action == "move":
+            res = api_call("POST", f"/api/rooms/{room_id}/tasks/move", {
+                "id": args.id,
+                "status": args.status,
+            })
+    elif args.group == "mail":
+        if args.action == "list":
+            res = api_call("GET", f"/api/rooms/{room_id}/mail")
+        elif args.action == "send":
+            res = api_call("POST", f"/api/rooms/{room_id}/mail", {
+                "from": caller,
+                "to": args.to,
+                "subject": args.subject,
+                "body": args.body,
+            })
+    print(json.dumps(res, indent=2))
+
+
+if __name__ == "__main__":
+    main()

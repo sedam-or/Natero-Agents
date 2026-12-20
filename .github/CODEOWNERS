@@ -1,0 +1,16 @@
+# Natero — Code Ownership
+# Protects security boundaries, CI gates, build scripts, and supply-chain manifests.
+
+*                                    @sedam-or
+/desktop/electron/                   @sedam-or
+/desktop/package.json                @sedam-or
+/desktop/package-lock.json           @sedam-or
+/desktop/build/                      @sedam-or
+/.github/                            @sedam-or
+/infra/                              @sedam-or
+/scripts/                            @sedam-or
+/renovate.json                       @sedam-or
+/SECURITY.md                         @sedam-or
+/LICENSE                             @sedam-or
+/NOTICE                              @sedam-or
+/TRADEMARK.md                        @sedam-or

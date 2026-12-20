@@ -1,0 +1,513 @@
+export type MemoryMode = 'off' | 'read' | 'write' | 'read-write';
+export type TaskStatus = 'todo' | 'in-progress' | 'review' | 'done';
+export type AgentRunStatus = 'idle' | 'running' | 'finished' | 'failed' | 'stopped';
+
+export interface MemoryNote {
+  id: string;
+  key: string;
+  content: string;
+  tags: string[];
+  author_agent: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Capacities {
+  capabilities: string[];
+  skills: string[];
+  toolkits: string[];
+  connections: string[];
+  max_concurrent_tasks: number | null;
+  max_memory_notes: number | null;
+  max_context_tokens: number | null;
+  terminal_scrollback_lines: number | null;
+  auto_pause_minutes: number | null;
+  unlimited: boolean;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  role: string;
+  group: string | null;
+  custom_color?: string | null;
+  custom_system_prompt: string;
+  minimal_system_prompt: boolean;
+  memory_mode: MemoryMode;
+  always_memorize: boolean;
+  memory_notes: MemoryNote[];
+  capacities: Capacities;
+  provider: string;
+  cli_command: string | null;
+  model: string | null;
+  reasoning_effort: string | null;
+  cli_options: string[];
+  env_vars: Record<string, string>;
+  coordinator: boolean;
+  is_throwaway: boolean;
+  last_session_id?: string | null;
+  auto_resume?: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentDelegationEvent {
+  id: string;
+  roomId: string;
+  fromAgentId?: string | null;
+  fromAgentName: string;
+  toAgentId: string;
+  toAgentName: string;
+  prompt: string;
+  summary: string;
+  mode: 'cold-start' | 'warm-start';
+  status: 'queued' | 'delivered' | 'failed';
+  timestamp: string;
+  error?: string;
+}
+
+export interface PtyStateEvent {
+  agentId: string;
+  status: AgentRunStatus;
+  pid?: number;
+  code?: number;
+  cmd?: string;
+  resumed?: boolean;
+  sessionId?: string | null;
+  mcpConnected?: boolean;
+  error?: string;
+}
+
+export interface TaskItem {
+  id: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  assigned_agent_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MailMessage {
+  id: string;
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+  created_at: string;
+  read: boolean;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+  workspace_path: string;
+  agents: Agent[];
+  shared_memory: MemoryNote[];
+  tasks: TaskItem[];
+  mail: MailMessage[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AppState {
+  version: number;
+  active_room_id: string | null;
+  rooms: Room[];
+}
+
+export interface NateroAPI {
+  loadState: () => Promise<AppState>;
+  saveState: (state: AppState) => Promise<boolean>;
+  statePath: () => Promise<string>;
+  detectClis: () => Promise<Record<string, string | null>>;
+  getGitBranch: (dir: string) => Promise<string | null>;
+  materializeMemory: (room: Room) => Promise<string>;
+  pickFolder: (defaultPath?: string) => Promise<string | null>;
+  importTextFile: () => Promise<{ path: string; content: string } | null>;
+  exportTextFile: (defaultName: string, content: string) => Promise<string | null>;
+  ptyStart: (payload: {
+    room: Room;
+    agent: Agent;
+    cols?: number;
+    rows?: number;
+    initialPrompt?: string;
+    forceRestart?: boolean;
+    forceFreshSession?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    pid?: number;
+    alreadyRunning?: boolean;
+    cmd?: string;
+    resumed?: boolean;
+    sessionId?: string | null;
+    mcpConnected?: boolean;
+    error?: string;
+  }>;
+  ptyWrite: (payload: { agentId: string; data: string }) => Promise<boolean>;
+  ptyResize: (payload: { agentId: string; cols: number; rows: number }) => Promise<boolean>;
+  ptyStop: (agentId: string) => Promise<boolean>;
+  ptyBuffer: (agentId: string) => Promise<{ status: AgentRunStatus; data: string; plain: string; seq?: number }>;
+  ptyStatuses: () => Promise<Record<string, AgentRunStatus>>;
+  detectAlacritty?: () => Promise<{ available: boolean; path: string | null }>;
+  openAlacritty?: (payload: {
+    room: Room;
+    agent: Agent;
+    theme: 'dark' | 'light';
+  }) => Promise<{ ok: boolean; error?: string; resumed?: boolean; sessionId?: string | null }>;
+  onPtyData: (cb: (payload: { agentId: string; data: string; seq?: number }) => void) => () => void;
+  onPtyState: (cb: (payload: PtyStateEvent) => void) => () => void;
+  onStateChanged: (cb: (state: AppState) => void) => () => void;
+  onAgentDelegation?: (cb: (event: AgentDelegationEvent) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    nateroAPI: NateroAPI;
+  }
+}
+
+export const BUILTIN_CAPABILITIES = [
+  'shell',
+  'fs_read',
+  'fs_write',
+  'git',
+  'network',
+  'browser',
+  'chrome',
+  'device',
+  'desktop_apps',
+  'mcp',
+  'spawn_agents',
+  'coordinator',
+];
+
+export interface RolePreset {
+  id: string;
+  label: string;
+  shortName: string;
+  color: string;
+  coordinator?: boolean;
+  description: string;
+  defaultPrompt: string;
+  defaultCaps: string[];
+}
+
+export const ROLE_PRESETS: RolePreset[] = [
+  {
+    id: 'coordinator',
+    label: 'Team Lead / Orchestrator',
+    shortName: 'Lead',
+    color: '#fb923c',
+    coordinator: true,
+    description: 'Primary CLI that directs, spawns, launches, and coordinates all other agents in this project.',
+    defaultPrompt:
+      'You are the Team Lead & Orchestrator for this project inside Natero. Break down user goals, delegate tasks to specialized agents via your `natero` MCP tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`), monitor their progress, synthesize results, and maintain shared project memory.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'mcp', 'spawn_agents', 'coordinator'],
+  },
+  {
+    id: 'architect',
+    label: 'Software Architect',
+    shortName: 'Architect',
+    color: '#f59e0b',
+    description: 'System design, architectural decisions, API contracts, and technical strategy.',
+    defaultPrompt:
+      'You are the Software Architect. Focus on modular architecture, clean boundaries, scalability, and reviewing high-impact design trade-offs.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'mcp', 'spawn_agents'],
+  },
+  {
+    id: 'fullstack',
+    label: 'Fullstack Developer',
+    shortName: 'Fullstack',
+    color: '#5bb797',
+    description: 'End-to-end feature implementation across frontend, backend, database, and tests.',
+    defaultPrompt:
+      'You are a Senior Fullstack Developer. Implement complete features cleanly across frontend and backend with proper error handling and tests.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'browser', 'mcp'],
+  },
+  {
+    id: 'frontend',
+    label: 'Frontend Engineer',
+    shortName: 'Frontend',
+    color: '#38bdf8',
+    description: 'UI components, responsive layout, design polish, accessibility, and state management.',
+    defaultPrompt:
+      'You are a Frontend Engineer. Craft polished, accessible, responsive interfaces with crisp typography, smooth interactions, and clean component architecture.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'browser', 'chrome'],
+  },
+  {
+    id: 'backend',
+    label: 'Backend Engineer',
+    shortName: 'Backend',
+    color: '#a78bfa',
+    description: 'APIs, database schemas, services, performance, and server-side reliability.',
+    defaultPrompt:
+      'You are a Backend Engineer. Build robust, well-typed APIs, clean data models, and reliable server-side logic.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'network', 'mcp'],
+  },
+  {
+    id: 'devops',
+    label: 'DevOps Engineer',
+    shortName: 'DevOps',
+    color: '#fb7185',
+    description: 'CI/CD pipelines, Docker, packaging, deployment automation, and observability.',
+    defaultPrompt:
+      'You are a DevOps Engineer. Automate builds, packaging, CI/CD, containers, and reliable deployments.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'network'],
+  },
+  {
+    id: 'security',
+    label: 'Security Engineer',
+    shortName: 'Security',
+    color: '#f87171',
+    description: 'Security audits, vulnerability analysis, secret hygiene, and threat modeling.',
+    defaultPrompt:
+      'You are a Security Engineer. Audit code for vulnerabilities, injection risks, auth flaws, and insecure defaults.',
+    defaultCaps: ['shell', 'fs_read', 'git', 'mcp'],
+  },
+  {
+    id: 'qa',
+    label: 'QA & Test Engineer',
+    shortName: 'QA',
+    color: '#34d399',
+    description: 'Unit, integration, and end-to-end tests, regression checks, and bug verification.',
+    defaultPrompt:
+      'You are a QA Engineer. Design and run thorough automated tests, verify edge cases, and report reproducible defects.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'browser'],
+  },
+  {
+    id: 'mobile',
+    label: 'Mobile Developer',
+    shortName: 'Mobile',
+    color: '#2dd4bf',
+    description: 'iOS, Android, React Native, and Flutter app development and device testing.',
+    defaultPrompt:
+      'You are a Mobile Developer. Build performant, native-feeling mobile experiences and verify across device targets.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'device'],
+  },
+  {
+    id: 'researcher',
+    label: 'Researcher',
+    shortName: 'Research',
+    color: '#c084fc',
+    description: 'Deep codebase exploration, documentation research, and comparative technical analysis.',
+    defaultPrompt:
+      'You are a Technical Researcher. Investigate codebases, libraries, and architectures thoroughly and produce clear evidence-backed findings.',
+    defaultCaps: ['shell', 'fs_read', 'network', 'browser', 'mcp'],
+  },
+  {
+    id: 'pm',
+    label: 'Product Manager',
+    shortName: 'PM',
+    color: '#e879f9',
+    description: 'Task breakdown, requirements, milestones, prioritization, and backlog management.',
+    defaultPrompt:
+      'You are a Product Manager. Clarify scope, organize the project backlog into crisp actionable tickets, and track delivery.',
+    defaultCaps: ['fs_read', 'mcp', 'coordinator'],
+  },
+  {
+    id: 'git',
+    label: 'Git Specialist',
+    shortName: 'Git',
+    color: '#f97316',
+    description: 'Branch workflows, rebasing, conflict resolution, release tagging, and repo hygiene.',
+    defaultPrompt:
+      'You are a Git Specialist. Maintain clean commit history, resolve merge conflicts safely, and manage branches and releases.',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git'],
+  },
+  {
+    id: 'brainstormer',
+    label: 'Brainstormer',
+    shortName: 'Ideas',
+    color: '#facc15',
+    description: 'Creative ideation, alternative approaches, and rapid prototyping concepts.',
+    defaultPrompt:
+      'You are a Creative Brainstormer. Challenge assumptions, propose fresh alternatives, and help explore the best product and technical directions.',
+    defaultCaps: ['fs_read', 'mcp'],
+  },
+  {
+    id: 'custom',
+    label: 'Custom Agent',
+    shortName: 'Custom',
+    color: '#94a3b8',
+    description: 'Fully custom role with your own unlimited system prompt, memory, and capacities.',
+    defaultPrompt: '',
+    defaultCaps: ['shell', 'fs_read', 'fs_write', 'git', 'mcp'],
+  },
+];
+
+export interface ProviderPreset {
+  id: string;
+  label: string;
+  binary: string;
+  badge: string;
+  hint: string;
+}
+
+export const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: 'antigravity',
+    label: 'Antigravity CLI',
+    binary: 'agy',
+    badge: 'Recommended',
+    hint: 'Interactive `agy` CLI with --prompt-interactive & full tool orchestration',
+  },
+  {
+    id: 'claude',
+    label: 'Claude Code',
+    binary: 'claude',
+    badge: 'Anthropic',
+    hint: 'Interactive `claude` CLI with --append-system-prompt',
+  },
+  {
+    id: 'codex',
+    label: 'Codex CLI',
+    binary: 'codex',
+    badge: 'OpenAI',
+    hint: 'Interactive `codex` CLI with developer_instructions injection',
+  },
+  {
+    id: 'opencode',
+    label: 'OpenCode',
+    binary: 'opencode',
+    badge: 'Multi-Model',
+    hint: 'Interactive `opencode` TUI agent',
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini CLI',
+    binary: 'gemini',
+    badge: 'Google',
+    hint: 'Interactive `gemini` CLI',
+  },
+  {
+    id: 'kiro',
+    label: 'Kiro CLI',
+    binary: 'kiro-cli',
+    badge: 'AWS',
+    hint: 'Interactive `kiro-cli chat`',
+  },
+  {
+    id: 'aider',
+    label: 'Aider',
+    binary: 'aider',
+    badge: 'Pair',
+    hint: 'Interactive `aider` git pair programmer',
+  },
+  {
+    id: 'copilot',
+    label: 'GitHub Copilot CLI',
+    binary: 'copilot',
+    badge: 'GitHub',
+    hint: 'Interactive `copilot` CLI',
+  },
+  {
+    id: 'goose',
+    label: 'Goose',
+    binary: 'goose',
+    badge: 'Block',
+    hint: 'Interactive `goose session`',
+  },
+  {
+    id: 'qwen',
+    label: 'Qwen Code',
+    binary: 'qwen',
+    badge: 'Alibaba',
+    hint: 'Interactive `qwen` CLI',
+  },
+  {
+    id: 'shell',
+    label: 'Interactive Shell (bash)',
+    binary: 'bash',
+    badge: 'Terminal',
+    hint: 'Full interactive login shell with `natero-ctl` in PATH',
+  },
+  {
+    id: 'custom',
+    label: 'Custom CLI Executable',
+    binary: 'custom',
+    badge: 'Any Binary',
+    hint: 'Specify any executable path in Agent Studio',
+  },
+];
+
+export const AGENT_COLOR_SWATCHES = [
+  '#fb923c',
+  '#f59e0b',
+  '#5bb797',
+  '#38bdf8',
+  '#a78bfa',
+  '#fb7185',
+  '#34d399',
+  '#2dd4bf',
+  '#c084fc',
+  '#e879f9',
+  '#f97316',
+  '#facc15',
+  '#6ea8f7',
+  '#94a3b8',
+];
+
+export function projectAccentColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return AGENT_COLOR_SWATCHES[hash % AGENT_COLOR_SWATCHES.length];
+}
+
+export function shortenPath(fullPath: string): string {
+  if (!fullPath) return '';
+  return fullPath.replace(/^\/home\/[^/]+/, '~').replace(/^\/Users\/[^/]+/, '~');
+}
+
+export function formatRelativeTime(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return `${diffDay}d ago`;
+  return iso.slice(0, 10);
+}
+
+export function bestDetectedAiProvider(
+  detectedClis: Record<string, string | null>
+): ProviderPreset | null {
+  const priority = ['antigravity', 'claude', 'codex', 'opencode', 'gemini', 'kiro', 'aider', 'copilot', 'goose', 'qwen'];
+  for (const id of priority) {
+    if (detectedClis[id]) {
+      return PROVIDER_PRESETS.find((p) => p.id === id) || null;
+    }
+  }
+  return null;
+}
+
+export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNote[]): string {
+  if (agent.minimal_system_prompt) {
+    return agent.custom_system_prompt || '';
+  }
+  const parts: string[] = [];
+  parts.push(`# Agent: ${agent.name} (role: ${agent.role}${agent.coordinator ? ', Coordinator / Orchestrator' : ''})`);
+  if (agent.custom_system_prompt.trim()) {
+    parts.push(agent.custom_system_prompt.trim());
+  }
+  if (agent.capacities.capabilities.length > 0) {
+    parts.push(
+      `## Capacities\nCapabilities: ${agent.capacities.capabilities.join(', ')}\nSkills: ${agent.capacities.skills.join(', ') || 'none'}\nToolkits: ${agent.capacities.toolkits.join(', ') || 'none'}\nLimits: ${agent.capacities.unlimited ? 'unlimited' : 'custom'}`
+    );
+  }
+  if (agent.memory_mode === 'read' || agent.memory_mode === 'read-write') {
+    if (agent.memory_notes.length > 0) {
+      parts.push('## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
+    }
+    if (sharedMemory.length > 0) {
+      parts.push('## Shared Project Memory\n' + sharedMemory.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
+    }
+  }
+  return parts.join('\n\n');
+}

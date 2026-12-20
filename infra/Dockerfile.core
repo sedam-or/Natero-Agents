@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1.7
+# Natero Core — Headless VPS Daemon (multi-stage, non-root, read-only rootfs ready)
+# Pin base image to @sha256 digest before production release (managed by renovate.json).
+
+FROM node:22-alpine3.21 AS deps
+WORKDIR /build
+COPY desktop/package.json desktop/package-lock.json ./
+COPY scripts/verify-install-scripts.mjs scripts/license-gate.mjs ./scripts/
+RUN node scripts/verify-install-scripts.mjs --lockfile package-lock.json \
+ && node scripts/license-gate.mjs --lockfile package-lock.json \
+ && npm ci --ignore-scripts --omit=dev
+
+FROM node:22-alpine3.21 AS runtime
+LABEL org.opencontainers.image.title="natero-core" \
+      org.opencontainers.image.description="Natero headless orchestration daemon" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
+RUN apk add --no-cache python3 git ca-certificates tini \
+ && addgroup -g 10001 -S natero \
+ && adduser -S -D -H -u 10001 -G natero -s /sbin/nologin natero \
+ && mkdir -p /app /var/lib/natero /workspaces /run/natero \
+ && chown -R 10001:10001 /var/lib/natero /workspaces /run/natero
+
+WORKDIR /app
+COPY --from=deps --chown=10001:10001 /build/node_modules ./node_modules
+COPY --chown=10001:10001 desktop/package.json ./package.json
+COPY --chown=10001:10001 desktop/electron/ ./electron/
+COPY --chown=10001:10001 LICENSE NOTICE ./
+
+ENV NODE_ENV=production \
+    NATERO_MODE=headless-vps \
+    NATERO_DATA_DIR=/var/lib/natero \
+    NATERO_BIND_HOST=127.0.0.1 \
+    NATERO_API_PORT=9090
+
+USER 10001:10001
+EXPOSE 9090 9464
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:9090/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "electron/main.cjs", "--headless"]

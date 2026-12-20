@@ -1,0 +1,65 @@
+{
+  "name": "natero",
+  "version": "0.0.1",
+  "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
+  "main": "electron/main.cjs",
+  "author": "Natero",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:renderer": "vite build",
+    "start": "electron .",
+    "build:appimage": "vite build && electron-builder --linux AppImage --x64"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-web-links": "^0.11.0",
+    "@xterm/xterm": "^5.5.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^34.3.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  },
+  "build": {
+    "appId": "id.web.natero.desktop",
+    "productName": "Natero",
+    "directories": {
+      "output": "dist-release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "electron/pty-host.py",
+      "electron/natero-ctl",
+      "electron/natero-mcp.cjs"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Development",
+      "icon": "build/icon.png",
+      "artifactName": "Natero-${version}-x86_64.AppImage",
+      "desktop": {
+        "Name": "Natero"
+      }
+    }
+  }
+}

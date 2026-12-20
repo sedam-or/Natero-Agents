@@ -1,0 +1,45 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+const api = {
+  loadState: () => ipcRenderer.invoke('state:load'),
+  saveState: (state) => ipcRenderer.invoke('state:save', state),
+  statePath: () => ipcRenderer.invoke('state:path'),
+  detectClis: () => ipcRenderer.invoke('cli:detect'),
+  getGitBranch: (dir) => ipcRenderer.invoke('git:branch', dir),
+  materializeMemory: (room) => ipcRenderer.invoke('memory:materialize', room),
+  pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pickFolder', defaultPath),
+  importTextFile: () => ipcRenderer.invoke('dialog:importTextFile'),
+  exportTextFile: (name, content) => ipcRenderer.invoke('dialog:exportTextFile', name, content),
+  ptyStart: (payload) => ipcRenderer.invoke('pty:start', payload),
+  ptyWrite: (payload) => ipcRenderer.invoke('pty:write', payload),
+  ptyResize: (payload) => ipcRenderer.invoke('pty:resize', payload),
+  ptyStop: (agentId) => ipcRenderer.invoke('pty:stop', agentId),
+  ptyBuffer: (agentId) => ipcRenderer.invoke('pty:buffer', agentId),
+  ptyStatuses: () => ipcRenderer.invoke('pty:statuses'),
+  detectAlacritty: () => ipcRenderer.invoke('terminal:detectAlacritty'),
+  openAlacritty: (payload) => ipcRenderer.invoke('terminal:openAlacritty', payload),
+  onPtyData: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('pty:data', handler);
+    return () => ipcRenderer.removeListener('pty:data', handler);
+  },
+  onPtyState: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('pty:state', handler);
+    return () => ipcRenderer.removeListener('pty:state', handler);
+  },
+  onStateChanged: (cb) => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('state:changed', handler);
+    return () => ipcRenderer.removeListener('state:changed', handler);
+  },
+  onAgentDelegation: (cb) => {
+    const handler = (_e, event) => cb(event);
+    ipcRenderer.on('agent:delegation', handler);
+    return () => ipcRenderer.removeListener('agent:delegation', handler);
+  },
+};
+
+contextBridge.exposeInMainWorld('nateroAPI', api);

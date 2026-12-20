@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private CVD)
+    url: https://github.com/sedam-or/Natero-Agents/security/advisories/new
+    about: Report vulnerabilities privately (48h triage / 7d update / 90d CVD SLA). Do not open public issues.
+  - name: Documentation
+    url: https://docs.natero.web.id
+    about: Check tutorials, how-to guides, and architecture docs before opening a question.

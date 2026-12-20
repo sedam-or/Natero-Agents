@@ -1,0 +1,666 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Natero — Native Stdio MCP Server
+ * Automatically injected into agy (Antigravity CLI), claude, codex, and opencode sessions.
+ * Speaks JSON-RPC 2.0 NDJSON over stdin/stdout and proxies every tool call to the
+ * local Natero Electron HTTP orchestration server (NATERO_CTL_URL + NATERO_AGENT_TOKEN).
+ */
+
+const readline = require('readline');
+const http = require('http');
+const https = require('https');
+
+const CTL_URL = (process.env.NATERO_CTL_URL || '').replace(/\/+$/, '');
+const AGENT_TOKEN = process.env.NATERO_AGENT_TOKEN || '';
+const ROOM_ID = process.env.NATERO_ROOM_ID || '';
+const AGENT_ID = process.env.NATERO_AGENT_ID || '';
+const AGENT_NAME = process.env.NATERO_AGENT_NAME || 'Lead';
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+const PROVIDER_ENUM = [
+  'antigravity',
+  'claude',
+  'codex',
+  'opencode',
+  'gemini',
+  'kiro',
+  'aider',
+  'copilot',
+  'goose',
+  'qwen',
+  'shell',
+  'custom',
+];
+
+const MEMORY_MODE_ENUM = ['off', 'read', 'write', 'read-write'];
+const TASK_STATUS_ENUM = ['todo', 'in-progress', 'review', 'done'];
+
+/**
+ * Tool definitions — strictly Gemini/Antigravity schema compliant (no empty string enum members).
+ */
+const TOOLS = [
+  {
+    name: 'agents_list',
+    description:
+      'List all agents in the active Natero project with their roles, CLI providers, live terminal status, session ID, and MCP connection state.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'agents_create',
+    description:
+      'Create a new custom agent in the active Natero project (unlimited count, unlimited system prompt, custom memory & capacities).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Unique display name for the new agent.' },
+        role: { type: 'string', description: 'Role identifier (e.g. frontend, backend, fullstack, qa, security, custom).' },
+        provider: {
+          type: 'string',
+          enum: PROVIDER_ENUM,
+          description: 'CLI runtime provider for this agent (default: antigravity).',
+        },
+        model: { type: 'string', description: 'Optional model override for the provider.' },
+        custom_system_prompt: { type: 'string', description: 'Unlimited custom persona/system instructions.' },
+        memory_mode: {
+          type: 'string',
+          enum: MEMORY_MODE_ENUM,
+          description: 'Memory access mode (default: read-write).',
+        },
+        capabilities: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'List of capabilities (e.g. ["shell","fs_read","fs_write","git","mcp"]).',
+        },
+        coordinator: { type: 'boolean', description: 'Whether this agent has coordinator/orchestrator privileges.' },
+        auto_resume: { type: 'boolean', description: 'Auto-resume last conversation when opened (default: true).' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'agents_update',
+    description: 'Update an existing agent configuration (name, role, provider, model, system prompt, capabilities, auto_resume).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'Target agent name or UUID.' },
+        name: { type: 'string', description: 'New display name.' },
+        role: { type: 'string', description: 'New role identifier.' },
+        provider: { type: 'string', enum: PROVIDER_ENUM, description: 'New CLI provider.' },
+        model: { type: 'string', description: 'Model override.' },
+        custom_system_prompt: { type: 'string', description: 'Updated custom system prompt.' },
+        memory_mode: { type: 'string', enum: MEMORY_MODE_ENUM, description: 'Updated memory mode.' },
+        capabilities: { type: 'array', items: { type: 'string' }, description: 'Updated capabilities list.' },
+        coordinator: { type: 'boolean', description: 'Updated coordinator flag.' },
+        auto_resume: { type: 'boolean', description: 'Updated auto-resume flag.' },
+      },
+      required: ['agent'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'agents_delegate',
+    description:
+      'Delegate a task/prompt to another Natero agent. Automatically wakes/launches the target agent CLI if idle (cold-start) OR injects & submits the composed prompt into its running interactive CLI (warm-start) so it executes immediately without user intervention, and logs the delegation to Agent Mail.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'Target agent name or UUID.' },
+        prompt: { type: 'string', description: 'Composed task prompt for the target agent to execute immediately.' },
+        subject: { type: 'string', description: 'Optional short summary/subject for Agent Mail & UI notification.' },
+        from: { type: 'string', description: 'Optional sender agent name (defaults to caller).' },
+        provider: {
+          type: 'string',
+          enum: PROVIDER_ENUM,
+          description: 'Optional CLI provider override if waking an agent.',
+        },
+        force_fresh_session: {
+          type: 'boolean',
+          description: 'Start a brand new conversation instead of resuming the target agent previous session.',
+        },
+        allow_shell: {
+          type: 'boolean',
+          description: 'Allow delegating directly to a raw bash shell agent without auto-switching to an AI CLI.',
+        },
+      },
+      required: ['agent', 'prompt'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'agents_send',
+    description:
+      'Send a follow-up message or prompt directly to a target agent terminal (auto-launches if idle unless auto_launch is false, waits for TUI readiness, and submits cleanly with bracketed paste + Enter).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'Target agent name or UUID.' },
+        message: { type: 'string', description: 'Message or instructions to send.' },
+        from: { type: 'string', description: 'Optional sender agent name.' },
+        no_enter: { type: 'boolean', description: 'If true, type text without pressing Enter.' },
+        auto_launch: {
+          type: 'boolean',
+          description: 'If true (default), auto-launch the target agent if it is not currently running.',
+        },
+      },
+      required: ['agent', 'message'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'agents_output',
+    description: 'Read recent ANSI-stripped terminal output from a sibling agent to inspect progress and results.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'Target agent name or UUID.' },
+        lines: { type: 'integer', description: 'Number of trailing lines to read (default: 60).' },
+      },
+      required: ['agent'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'agents_stop',
+    description: 'Stop a running agent interactive CLI terminal cleanly.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'Target agent name or UUID.' },
+      },
+      required: ['agent'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'memory_list',
+    description: 'List shared project memory notes, or private memory notes for a specific agent.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'Optional agent name or UUID; omit for shared project memory.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'memory_save',
+    description: 'Save a persistent memory note to shared project memory or an agent private memory and sync .natero/memory/*.md.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        key: { type: 'string', description: 'Short descriptive key/title for the memory note.' },
+        content: { type: 'string', description: 'Full memory content.' },
+        agent: { type: 'string', description: 'Optional agent name or UUID; omit for shared project memory.' },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional list of tags.',
+        },
+      },
+      required: ['key', 'content'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_list',
+    description: 'List all backlog tickets in the active Natero project.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_add',
+    description: 'Create a new backlog ticket, optionally assigning it to an agent.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Ticket title.' },
+        description: { type: 'string', description: 'Detailed ticket instructions or acceptance criteria.' },
+        assign: { type: 'string', description: 'Optional agent name or UUID to assign.' },
+      },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_move',
+    description: 'Move a backlog ticket to another Kanban status column.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Task ID (full UUID or unique prefix).' },
+        status: { type: 'string', enum: TASK_STATUS_ENUM, description: 'New status column.' },
+      },
+      required: ['id', 'status'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'mail_send',
+    description: 'Send an Agent Mail message to another agent or the room inbox.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string', description: 'Recipient agent name or "inbox".' },
+        subject: { type: 'string', description: 'Subject line.' },
+        body: { type: 'string', description: 'Message body.' },
+        from: { type: 'string', description: 'Optional sender name (defaults to caller).' },
+      },
+      required: ['to', 'subject', 'body'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'mail_list',
+    description: 'List Agent Mail messages in the active Natero project.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+];
+
+function writeMsg(obj) {
+  try {
+    process.stdout.write(JSON.stringify(obj) + '\n');
+  } catch {}
+}
+
+function replyResult(id, result) {
+  if (id === undefined || id === null) return;
+  writeMsg({ jsonrpc: '2.0', id, result });
+}
+
+function replyError(id, code, message) {
+  if (id === undefined || id === null) return;
+  writeMsg({ jsonrpc: '2.0', id, error: { code, message } });
+}
+
+function httpRequest(method, apiPath, payload, timeoutMs = 25000) {
+  return new Promise((resolve, reject) => {
+    if (!CTL_URL || !AGENT_TOKEN) {
+      reject(new Error('NATERO_CTL_URL or NATERO_AGENT_TOKEN is not configured in this session.'));
+      return;
+    }
+
+    let urlObj;
+    try {
+      urlObj = new URL(CTL_URL + apiPath);
+    } catch (err) {
+      reject(new Error(`Invalid NATERO_CTL_URL: ${err.message}`));
+      return;
+    }
+
+    if (
+      (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') ||
+      !LOOPBACK_HOSTS.has(urlObj.hostname.toLowerCase())
+    ) {
+      reject(new Error('Refusing to send Natero agent token to non-loopback endpoint.'));
+      return;
+    }
+
+    const bodyStr = payload !== undefined ? JSON.stringify(payload) : null;
+    const lib = urlObj.protocol === 'https:' ? https : http;
+    const req = lib.request(
+      {
+        hostname: urlObj.hostname,
+        port: urlObj.port,
+        path: urlObj.pathname + urlObj.search,
+        method,
+        timeout: timeoutMs,
+        headers: {
+          Authorization: `Bearer ${AGENT_TOKEN}`,
+          'Content-Type': 'application/json',
+          ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          let parsed = null;
+          try {
+            parsed = raw ? JSON.parse(raw) : {};
+          } catch {
+            parsed = { raw };
+          }
+          if (res.statusCode >= 400) {
+            const errMsg = (parsed && (parsed.error || parsed.message)) || raw || `HTTP ${res.statusCode}`;
+            reject(new Error(String(errMsg)));
+          } else {
+            resolve(parsed);
+          }
+        });
+      }
+    );
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Natero orchestration request timed out after ${timeoutMs}ms`));
+    });
+    req.on('error', (err) => {
+      reject(new Error(`Natero orchestration connection failed: ${err.message}`));
+    });
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
+
+let helloSent = false;
+function firePresenceBeacon() {
+  if (helloSent || !ROOM_ID || !CTL_URL || !AGENT_TOKEN) return;
+  helloSent = true;
+  httpRequest(
+    'POST',
+    `/api/rooms/${encodeURIComponent(ROOM_ID)}/mcp/hello`,
+    {
+      agentId: AGENT_ID || null,
+      agentName: AGENT_NAME || null,
+      server: 'natero',
+      toolCount: TOOLS.length,
+      pid: process.pid,
+    },
+    4000
+  ).catch(() => {
+    helloSent = false;
+  });
+}
+
+function requireRoom() {
+  if (!ROOM_ID) {
+    throw new Error('NATERO_ROOM_ID is missing in this session environment.');
+  }
+  return encodeURIComponent(ROOM_ID);
+}
+
+async function handleToolCall(name, args) {
+  const rId = requireRoom();
+  const a = args && typeof args === 'object' ? args : {};
+
+  switch (name) {
+    case 'agents_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/agents`);
+
+    case 'agents_create': {
+      if (!a.name || typeof a.name !== 'string' || !a.name.trim()) {
+        throw new Error('Missing required argument: "name"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/agents`, {
+        name: a.name.trim(),
+        role: a.role || 'custom',
+        provider: a.provider || 'antigravity',
+        model: a.model || null,
+        custom_system_prompt: a.custom_system_prompt || '',
+        memory_mode: a.memory_mode || 'read-write',
+        capabilities: Array.isArray(a.capabilities) ? a.capabilities : undefined,
+        coordinator: a.coordinator,
+        auto_resume: a.auto_resume,
+      });
+    }
+
+    case 'agents_update': {
+      if (!a.agent || typeof a.agent !== 'string' || !a.agent.trim()) {
+        throw new Error('Missing required argument: "agent"');
+      }
+      const ref = encodeURIComponent(a.agent.trim());
+      return await httpRequest('PATCH', `/api/rooms/${rId}/agents/${ref}`, a);
+    }
+
+    case 'agents_delegate': {
+      if (!a.agent || typeof a.agent !== 'string' || !a.agent.trim()) {
+        throw new Error('Missing required argument: "agent"');
+      }
+      if (!a.prompt || typeof a.prompt !== 'string' || !a.prompt.trim()) {
+        throw new Error('Missing required argument: "prompt"');
+      }
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/agents/delegate`,
+        {
+          agent: a.agent.trim(),
+          prompt: a.prompt,
+          subject: a.subject || undefined,
+          from: a.from || AGENT_NAME,
+          fromAgentId: AGENT_ID || null,
+          provider: a.provider || undefined,
+          forceFreshSession: !!a.force_fresh_session,
+          allowShell: !!a.allow_shell,
+        },
+        30000
+      );
+    }
+
+    case 'agents_send': {
+      if (!a.agent || typeof a.agent !== 'string' || !a.agent.trim()) {
+        throw new Error('Missing required argument: "agent"');
+      }
+      if (typeof a.message !== 'string' || !a.message.length) {
+        throw new Error('Missing required argument: "message"');
+      }
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/agents/send`,
+        {
+          agent: a.agent.trim(),
+          message: a.message,
+          from: a.from || AGENT_NAME,
+          fromAgentId: AGENT_ID || null,
+          noEnter: !!a.no_enter,
+          autoLaunch: a.auto_launch !== false,
+        },
+        30000
+      );
+    }
+
+    case 'agents_output': {
+      if (!a.agent || typeof a.agent !== 'string' || !a.agent.trim()) {
+        throw new Error('Missing required argument: "agent"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/agents/output`, {
+        agent: a.agent.trim(),
+        lines: typeof a.lines === 'number' ? a.lines : 60,
+      });
+    }
+
+    case 'agents_stop': {
+      if (!a.agent || typeof a.agent !== 'string' || !a.agent.trim()) {
+        throw new Error('Missing required argument: "agent"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/agents/stop`, {
+        agent: a.agent.trim(),
+      });
+    }
+
+    case 'memory_list': {
+      const q = a.agent ? `?agent=${encodeURIComponent(String(a.agent))}` : '';
+      return await httpRequest('GET', `/api/rooms/${rId}/memory${q}`);
+    }
+
+    case 'memory_save': {
+      if (!a.key || typeof a.key !== 'string' || !a.key.trim()) {
+        throw new Error('Missing required argument: "key"');
+      }
+      if (typeof a.content !== 'string') {
+        throw new Error('Missing required argument: "content"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/memory`, {
+        key: a.key.trim(),
+        content: a.content,
+        agent: a.agent || null,
+        tags: Array.isArray(a.tags) ? a.tags : [],
+      });
+    }
+
+    case 'tasks_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/tasks`);
+
+    case 'tasks_add': {
+      if (!a.title || typeof a.title !== 'string' || !a.title.trim()) {
+        throw new Error('Missing required argument: "title"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/tasks`, {
+        title: a.title.trim(),
+        description: a.description || '',
+        assign: a.assign || null,
+      });
+    }
+
+    case 'tasks_move': {
+      if (!a.id || typeof a.id !== 'string' || !a.id.trim()) {
+        throw new Error('Missing required argument: "id"');
+      }
+      if (!a.status || typeof a.status !== 'string' || !a.status.trim()) {
+        throw new Error('Missing required argument: "status"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/tasks/move`, {
+        id: a.id.trim(),
+        status: a.status.trim(),
+      });
+    }
+
+    case 'mail_send': {
+      if (!a.to || typeof a.to !== 'string' || !a.to.trim()) {
+        throw new Error('Missing required argument: "to"');
+      }
+      if (!a.subject || typeof a.subject !== 'string' || !a.subject.trim()) {
+        throw new Error('Missing required argument: "subject"');
+      }
+      if (typeof a.body !== 'string') {
+        throw new Error('Missing required argument: "body"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/mail`, {
+        from: a.from || AGENT_NAME,
+        to: a.to.trim(),
+        subject: a.subject.trim(),
+        body: a.body,
+      });
+    }
+
+    case 'mail_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/mail`);
+
+    default:
+      throw new Error(`Unknown Natero MCP tool: "${name}"`);
+  }
+}
+
+async function handleMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  const { id, method, params } = msg;
+
+  switch (method) {
+    case 'initialize': {
+      firePresenceBeacon();
+      const protocolVersion =
+        params && typeof params.protocolVersion === 'string' && params.protocolVersion
+          ? params.protocolVersion
+          : '2024-11-05';
+      replyResult(id, {
+        protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: {
+          name: 'natero',
+          version: '0.0.1',
+        },
+      });
+      return;
+    }
+
+    case 'notifications/initialized':
+    case 'initialized':
+      firePresenceBeacon();
+      return;
+
+    case 'ping':
+      replyResult(id, {});
+      return;
+
+    case 'tools/list':
+      firePresenceBeacon();
+      replyResult(id, { tools: TOOLS });
+      return;
+
+    case 'tools/call': {
+      firePresenceBeacon();
+      const toolName = params && params.name;
+      const toolArgs = (params && params.arguments) || {};
+      if (!toolName || typeof toolName !== 'string') {
+        replyResult(id, {
+          content: [{ type: 'text', text: 'Invalid tools/call request: missing tool name' }],
+          isError: true,
+        });
+        return;
+      }
+      try {
+        const res = await handleToolCall(toolName, toolArgs);
+        replyResult(id, {
+          content: [
+            {
+              type: 'text',
+              text: typeof res === 'string' ? res : JSON.stringify(res, null, 2),
+            },
+          ],
+        });
+      } catch (err) {
+        replyResult(id, {
+          content: [
+            {
+              type: 'text',
+              text: err && err.message ? err.message : String(err),
+            },
+          ],
+          isError: true,
+        });
+      }
+      return;
+    }
+
+    default:
+      // Must return -32601 for any unknown method with an id (e.g. agy's server/discover)
+      if (id !== undefined && id !== null) {
+        replyError(id, -32601, `Method not found: ${method}`);
+      }
+  }
+}
+
+const rl = readline.createInterface({
+  input: process.stdin,
+  crlfDelay: Infinity,
+});
+
+rl.on('line', (line) => {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (err) {
+    writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32700, message: `Parse error: ${err.message}` } });
+    return;
+  }
+  handleMessage(parsed).catch((err) => {
+    if (parsed && parsed.id !== undefined && parsed.id !== null) {
+      replyError(parsed.id, -32603, err && err.message ? err.message : String(err));
+    }
+  });
+});
+
+// Clean orphan prevention
+const shutdown = () => process.exit(0);
+rl.on('close', shutdown);
+process.stdin.on('end', shutdown);
+process.stdin.on('error', shutdown);
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

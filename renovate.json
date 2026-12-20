@@ -1,0 +1,79 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits",
+    ":preserveSemverRanges"
+  ],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 8,
+  "prHourlyLimit": 4,
+  "timezone": "UTC",
+  "schedule": ["before 6am on Monday"],
+  "labels": ["chore", "dependencies"],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on the first day of the month"]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security", "P0-critical"],
+    "minimumReleaseAge": "0 days",
+    "groupName": null,
+    "schedule": ["at any time"]
+  },
+  "ignorePaths": [
+    "**/node_modules/**",
+    "app/**",
+    "capture/**",
+    "inbox/**",
+    "reference/**",
+    "investigation.cany/**"
+  ],
+  "packageRules": [
+    {
+      "description": "Group GitHub Actions SHA digest updates",
+      "matchManagers": ["github-actions"],
+      "groupName": "github-actions",
+      "automerge": false
+    },
+    {
+      "description": "Group container base image digest updates",
+      "matchDatasources": ["docker"],
+      "pinDigests": true,
+      "groupName": "container-digests",
+      "automerge": false
+    },
+    {
+      "description": "Group Electron runtime & builder updates (CODEOWNERS review required)",
+      "matchPackageNames": ["electron", "electron-builder", "/^@electron\\//"],
+      "groupName": "electron-runtime",
+      "automerge": false
+    },
+    {
+      "description": "Group React, Vite, and TypeScript toolchain updates",
+      "matchPackageNames": ["react", "react-dom", "vite", "typescript", "/^@types\\//", "/^@vitejs\\//"],
+      "groupName": "react-vite-ui"
+    },
+    {
+      "description": "Group xterm packages together",
+      "matchPackageNames": ["/^@xterm\\//"],
+      "groupName": "xterm"
+    },
+    {
+      "description": "Batch safe patch/minor non-security updates",
+      "matchUpdateTypes": ["patch", "minor"],
+      "matchCurrentVersion": "!/^0/",
+      "groupName": "patch-minor-safe",
+      "excludePackageNames": ["electron", "electron-builder", "/^@electron\\//"],
+      "automerge": false
+    },
+    {
+      "description": "Require manual review for all major upgrades",
+      "matchUpdateTypes": ["major"],
+      "labels": ["chore", "dependencies", "major-upgrade"],
+      "automerge": false
+    }
+  ]
+}

@@ -1,0 +1,3489 @@
+'use strict';
+
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
+const http = require('http');
+const { URL, fileURLToPath } = require('url');
+const { spawn, execFile, execFileSync } = require('child_process');
+const { StringDecoder } = require('string_decoder');
+
+const APP_NAME = 'Natero';
+if (app && typeof app.setName === 'function') {
+  try {
+    app.setName(APP_NAME);
+  } catch {}
+}
+
+const LEGACY_STATE_CANDIDATES = [
+  path.join(os.homedir(), '.local', 'share', 'melviro', 'state.json'),
+  path.join(os.homedir(), '.local', 'share', 'agentsroom-rs', 'state.json'),
+];
+
+function resolveDataDir() {
+  if (process.env.NATERO_DATA_DIR && process.env.NATERO_DATA_DIR.trim()) {
+    return path.resolve(process.env.NATERO_DATA_DIR.trim());
+  }
+  if (process.platform === 'linux') {
+    const xdgDataHome =
+      process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
+        ? process.env.XDG_DATA_HOME
+        : path.join(os.homedir(), '.local', 'share');
+    return path.join(xdgDataHome, 'natero');
+  }
+  return app.getPath('userData');
+}
+
+const DATA_DIR = resolveDataDir();
+const STATE_PATH = path.join(DATA_DIR, 'state.json');
+const RUNTIME_DIR = path.join(DATA_DIR, 'runtime');
+const DIST_DIR = path.resolve(path.join(__dirname, '..', 'dist'));
+const DIST_INDEX = path.join(DIST_DIR, 'index.html');
+
+const MAX_CTL_BODY_BYTES = 1024 * 1024; // 1 MiB
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MiB
+const MAX_AGY_LOG_CHUNK_BYTES = 512 * 1024; // 512 KiB per poll tick
+const NON_GIT_CHECKPOINT_WARN_BYTES = 1024 * 1024 * 1024; // 1 GiB
+const NON_GIT_SCAN_MAX_ENTRIES = 20000;
+const STATE_BACKUP_COUNT = 3;
+const DEFAULT_DAILY_DELEGATION_CAP = 500;
+const DELEGATION_ALERT_RATIO = 0.8;
+
+let mainWindow = null;
+let ctlServer = null;
+let ctlPort = 0;
+
+/**
+ * Per-agent scoped ephemeral bearer tokens (never written to project files or argv).
+ * Maps token -> { roomId, agentId, agentName, sessionId, createdAt }.
+ */
+const agentSessionTokens = new Map();
+let headlessTestToken = null;
+
+/**
+ * Corruption lock: if state.json fails JSON/schema validation, preserve it as .corrupt.<ts>
+ * and refuse all subsequent writes until the user repairs or restores a backup.
+ */
+let stateCorruptedLocked = false;
+let lastCorruptBackupPath = null;
+let lastStateError = null;
+
+const PARENT_STRIP_ENV_KEYS = new Set([
+  'APPDIR',
+  'APPIMAGE',
+  'ARGV0',
+  'OWD',
+  'REDIRECT_APPIMAGE',
+  'TARGET_APPIMAGE',
+  'APPIMAGE_SILENT_INSTALL',
+  'ELECTRON_RUN_AS_NODE',
+  'NODE_OPTIONS',
+  'NODE_PATH',
+  'PYTHONHOME',
+  'PYTHONPATH',
+  'LD_PRELOAD',
+  'LD_AUDIT',
+  'CHROME_DESKTOP',
+  'ORIGINAL_XDG_CURRENT_DESKTOP',
+]);
+
+const PARENT_STRIP_ENV_PREFIXES = [
+  'DYLD_',
+  'PYTHON',
+  'ELECTRON_',
+  'NATERO_',
+  'MELVIRO_',
+  'AGENTSROOM_',
+];
+
+const BLOCKED_AGENT_ENV_EXACT = new Set([
+  'PATH',
+  'HOME',
+  'SHELL',
+  'USER',
+  'LOGNAME',
+  'NODE_OPTIONS',
+  'NODE_PATH',
+  'TERM',
+  'COLORTERM',
+  'OPENCODE_CONFIG',
+  'GEMINI_SYSTEM_MD',
+  'CODEX_HOME',
+  'XDG_DATA_HOME',
+  'XDG_CONFIG_HOME',
+]);
+
+const BLOCKED_AGENT_ENV_PREFIXES = [
+  'LD_',
+  'DYLD_',
+  'PYTHON',
+  'ELECTRON_',
+  'NATERO_',
+  'MELVIRO_',
+  'AGENTSROOM_',
+  'APPIMAGE',
+  'APPDIR',
+];
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OPENCODE_SESSION_RE = /\bses_[A-Za-z0-9_-]{4,128}\b/;
+const TUI_READY_RE =
+  /\x1b\[2J|\x1b\[\?1049h|❯|›|\n>\s|Type a message|Antigravity CLI|Claude Code|OpenAI Codex|opencode|\$\s|%\s|#\s/i;
+const TRUST_PROMPT_RE =
+  /Do you trust the contents of this project|Yes, I trust this folder|Do you trust the files in this folder|Quick safety check: Is this a project you created/i;
+const RESUME_ERROR_RE =
+  /conversation\s+["']?[^"'\n]+["']?\s+not found|no conversation found|session\s+["']?[^"'\n]+["']?\s+not found|invalid session|unknown session/i;
+const AGY_LOG_CONV_RE =
+  /(?:Created|Resuming|Streaming|Sending user message to)\s+conversation\s+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+
+/**
+ * Resolve unpacked helper scripts inside both dev and packaged AppImage (app.asar.unpacked).
+ */
+function getElectronDir() {
+  const dir = __dirname;
+  if (dir.includes('app.asar')) {
+    return dir.replace('app.asar', 'app.asar.unpacked');
+  }
+  return dir;
+}
+
+/**
+ * Filter out temporary AppImage mount directories (e.g. /tmp/.mount_*) from PATH / LD_LIBRARY_PATH.
+ */
+function stripAppImageMountPaths(pathStr, keepDir) {
+  if (!pathStr) return '';
+  return pathStr
+    .split(':')
+    .filter((entry) => {
+      if (!entry) return false;
+      if (keepDir && entry === keepDir) return true;
+      return !entry.startsWith('/tmp/.mount_');
+    })
+    .join(':');
+}
+
+/**
+ * Build an enriched PATH so desktop-launched AppImage still finds ~/.local/bin, nvm node bins, cargo, etc.
+ */
+function buildRichPath() {
+  const home = os.homedir();
+  const electronDir = getElectronDir();
+  const extras = [
+    electronDir,
+    path.join(home, '.local', 'bin'),
+    path.join(home, '.cargo', 'bin'),
+    path.join(home, '.bun', 'bin'),
+    path.join(home, '.npm-global', 'bin'),
+    '/usr/local/bin',
+    '/usr/bin',
+    '/bin',
+  ];
+
+  // Include active nvm node bin directories if present
+  const nvmDir = path.join(home, '.nvm', 'versions', 'node');
+  try {
+    if (fs.existsSync(nvmDir)) {
+      const versions = fs.readdirSync(nvmDir).sort().reverse();
+      for (const v of versions) {
+        extras.push(path.join(nvmDir, v, 'bin'));
+      }
+    }
+  } catch {}
+
+  const existing = stripAppImageMountPaths(process.env.PATH || '', electronDir)
+    .split(':')
+    .filter(Boolean);
+  const merged = [];
+  for (const p of [...extras, ...existing]) {
+    if (p && !merged.includes(p)) merged.push(p);
+  }
+  return merged.join(':');
+}
+
+const RICH_PATH = buildRichPath();
+
+function isBlockedAgentEnvKey(key) {
+  if (!key || typeof key !== 'string') return true;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return true;
+  const upper = key.toUpperCase();
+  if (BLOCKED_AGENT_ENV_EXACT.has(upper)) return true;
+  return BLOCKED_AGENT_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix));
+}
+
+function sanitizeAgentEnvVars(rawEnv) {
+  const safe = {};
+  if (!rawEnv || typeof rawEnv !== 'object' || Array.isArray(rawEnv)) return safe;
+  for (const [k, v] of Object.entries(rawEnv)) {
+    if (isBlockedAgentEnvKey(k)) continue;
+    if (v === undefined || v === null) continue;
+    const str = String(v);
+    if (str.includes('\0')) continue;
+    safe[k] = str;
+  }
+  return safe;
+}
+
+/**
+ * Build a clean environment for child PTY processes free from AppImage / Electron contamination.
+ * Applies sanitized userEnv BEFORE protectedEnv so protected NATERO_* / PATH / HOME keys always win.
+ */
+function buildCleanChildEnv(userEnv = {}, protectedEnv = {}) {
+  const clean = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    const upper = k.toUpperCase();
+    if (PARENT_STRIP_ENV_KEYS.has(k) || PARENT_STRIP_ENV_KEYS.has(upper)) continue;
+    if (PARENT_STRIP_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix))) continue;
+    if (upper === 'LD_LIBRARY_PATH') {
+      const filtered = stripAppImageMountPaths(v);
+      if (filtered) clean[k] = filtered;
+      continue;
+    }
+    clean[k] = v;
+  }
+
+  for (const [k, v] of Object.entries(sanitizeAgentEnvVars(userEnv))) {
+    clean[k] = v;
+  }
+
+  clean.PATH = RICH_PATH;
+  clean.HOME = os.homedir();
+  clean.TERM = 'xterm-256color';
+  clean.COLORTERM = 'truecolor';
+
+  for (const [k, v] of Object.entries(protectedEnv)) {
+    if (v !== undefined && v !== null) {
+      clean[k] = String(v);
+    }
+  }
+  return clean;
+}
+
+/**
+ * Scoped token helpers using constant-time comparison.
+ */
+function timingSafeStringEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    crypto.timingSafeEqual(bufA, bufA);
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function issueAgentToken(roomId, agentId, agentName, sessionId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  agentSessionTokens.set(token, {
+    roomId,
+    agentId,
+    agentName: agentName || 'agent',
+    sessionId,
+    createdAt: Date.now(),
+  });
+  return token;
+}
+
+function revokeAgentToken(token) {
+  if (token) {
+    agentSessionTokens.delete(token);
+  }
+}
+
+function authenticateRequest(authHeader) {
+  if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const provided = authHeader.slice(7).trim();
+  if (!provided) return null;
+
+  let matched = null;
+  for (const [candidate, meta] of agentSessionTokens.entries()) {
+    if (timingSafeStringEqual(provided, candidate)) {
+      matched = { ...meta, isHeadlessTest: false };
+    }
+  }
+  if (headlessTestToken && timingSafeStringEqual(provided, headlessTestToken)) {
+    matched = {
+      roomId: null,
+      agentId: null,
+      agentName: 'headless-test',
+      sessionId: null,
+      isHeadlessTest: true,
+    };
+  }
+  return matched;
+}
+
+/**
+ * Live PTY & tracked external Alacritty sessions keyed by agentId.
+ */
+const ptySessions = new Map();
+
+function ensureDir(dir, mode = 0o755) {
+  fs.mkdirSync(dir, { recursive: true, mode });
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function makeUuid() {
+  return crypto.randomUUID();
+}
+
+function stripAnsi(str) {
+  return str.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\r/g, '');
+}
+
+function sanitizeFileId(raw) {
+  return String(raw || 'agent').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function safeAgentFileStem(agent) {
+  const nameSlug = String(agent?.name || agent?.id || 'agent')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 48);
+  const idHash = crypto
+    .createHash('sha256')
+    .update(String(agent?.id || agent?.name || 'agent'))
+    .digest('hex')
+    .slice(0, 8);
+  return `${nameSlug}-${idHash}`;
+}
+
+function fsyncDir(dirPath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(dirPath, 'r');
+    fs.fsyncSync(fd);
+  } catch {
+    // Some platforms/filesystems (e.g. Windows or virtual mounts) reject directory fsync
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
+function writeAllSync(fd, buf) {
+  let offset = 0;
+  while (offset < buf.length) {
+    const written = fs.writeSync(fd, buf, offset, buf.length - offset);
+    if (written <= 0) {
+      throw new Error('Short write while persisting file');
+    }
+    offset += written;
+  }
+}
+
+function atomicWriteFileSync(targetPath, content, mode = 0o600) {
+  const dir = path.dirname(targetPath);
+  ensureDir(dir, 0o700);
+  const tmp = `${targetPath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+  let fd = null;
+  try {
+    fd = fs.openSync(tmp, 'w', mode);
+    writeAllSync(fd, buf);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmp, targetPath);
+    fsyncDir(dir);
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {}
+    throw err;
+  }
+}
+
+function parseAndValidateState(raw) {
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.rooms)) {
+    throw new Error('Invalid state schema: expected object with rooms array');
+  }
+  return parsed;
+}
+
+function preserveCorruptStateFile(rawContent, reason) {
+  const stamp = nowIso().replace(/[:.]/g, '-');
+  const corruptPath = `${STATE_PATH}.corrupt.${stamp}`;
+  try {
+    atomicWriteFileSync(corruptPath, rawContent, 0o600);
+    lastCorruptBackupPath = corruptPath;
+  } catch {
+    lastCorruptBackupPath = STATE_PATH;
+  }
+  stateCorruptedLocked = true;
+  lastStateError = `State file is corrupted (${reason}). Saved copy to ${lastCorruptBackupPath}; automatic writes are blocked to prevent data loss.`;
+  console.error(`[Natero] ${lastStateError}`);
+  return new Error(lastStateError);
+}
+
+function migrateLegacyStateIfNeeded() {
+  if (process.env.NATERO_DATA_DIR || fs.existsSync(STATE_PATH)) return false;
+  for (const candidate of LEGACY_STATE_CANDIDATES) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const raw = fs.readFileSync(candidate, 'utf8');
+      parseAndValidateState(raw);
+      atomicWriteFileSync(STATE_PATH, raw, 0o600);
+      console.log(`[Natero] Migrated state (non-destructive copy) from ${candidate} to ${STATE_PATH}`);
+      return true;
+    } catch (err) {
+      console.warn(`[Natero] Skipping legacy state migration from ${candidate}: ${err.message}`);
+    }
+  }
+  return false;
+}
+
+function rotateStateBackups() {
+  if (!fs.existsSync(STATE_PATH)) return;
+  const raw = fs.readFileSync(STATE_PATH, 'utf8');
+  try {
+    parseAndValidateState(raw);
+  } catch (err) {
+    throw preserveCorruptStateFile(raw, err.message);
+  }
+
+  for (let i = STATE_BACKUP_COUNT; i >= 2; i -= 1) {
+    const src = `${STATE_PATH}.bak.${i - 1}`;
+    const dst = `${STATE_PATH}.bak.${i}`;
+    try {
+      if (fs.existsSync(src)) {
+        fs.renameSync(src, dst);
+      }
+    } catch {}
+  }
+  atomicWriteFileSync(`${STATE_PATH}.bak.1`, raw, 0o600);
+}
+
+function loadState() {
+  if (stateCorruptedLocked) {
+    throw new Error(lastStateError || `State file is corrupted and locked (backup: ${lastCorruptBackupPath})`);
+  }
+  ensureDir(DATA_DIR, 0o700);
+  if (!fs.existsSync(STATE_PATH)) {
+    migrateLegacyStateIfNeeded();
+  }
+  if (!fs.existsSync(STATE_PATH)) {
+    const empty = { version: 1, active_room_id: null, rooms: [] };
+    saveState(empty);
+    return empty;
+  }
+  const raw = fs.readFileSync(STATE_PATH, 'utf8');
+  try {
+    return parseAndValidateState(raw);
+  } catch (err) {
+    throw preserveCorruptStateFile(raw, err.message);
+  }
+}
+
+/**
+ * Durable atomic state write:
+ *   1. refuse writes if state.json is corruption-locked
+ *   2. validate outgoing schema
+ *   3. rotate rolling .bak.1 .. .bak.3 from last known good file
+ *   4. atomic temp write + fsync + close + rename + parent dir fsync
+ */
+function saveState(state) {
+  if (stateCorruptedLocked) {
+    throw new Error(lastStateError || `State writes blocked due to corruption (backup: ${lastCorruptBackupPath})`);
+  }
+  if (!state || typeof state !== 'object' || Array.isArray(state) || !Array.isArray(state.rooms)) {
+    throw new Error('Invalid state payload: expected object with rooms array');
+  }
+  ensureDir(DATA_DIR, 0o700);
+  rotateStateBackups();
+  const serialized = JSON.stringify(state, null, 2);
+  atomicWriteFileSync(STATE_PATH, serialized, 0o600);
+  return true;
+}
+
+function sendToRenderer(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function emitPtyState(agentId, session, extra = {}) {
+  sendToRenderer('pty:state', {
+    agentId,
+    status: session.status,
+    pid: session.pid,
+    cmd: session.cmdBin,
+    resumed: !!session.resumed,
+    sessionId: session.sessionId || null,
+    mcpConnected: !!session.mcpConnected,
+    ...extra,
+  });
+}
+
+function emitDelegation(payload) {
+  sendToRenderer('agent:delegation', payload);
+}
+
+function persistAgentSessionId(roomId, agentId, sessionId) {
+  try {
+    const state = loadState();
+    const room = state.rooms.find((r) => r.id === roomId);
+    if (!room || !Array.isArray(room.agents)) return false;
+    const ag = room.agents.find((a) => a.id === agentId);
+    if (!ag) return false;
+    if (ag.last_session_id === sessionId) return false;
+    ag.last_session_id = sessionId;
+    ag.updated_at = nowIso();
+    saveState(state);
+    sendToRenderer('state:changed', state);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fail-closed workspace validation — NEVER fall back to $HOME or DATA_DIR.
+ */
+function resolveValidWorkspacePath(room) {
+  if (!room || typeof room.workspace_path !== 'string' || !room.workspace_path.trim()) {
+    return null;
+  }
+  const resolved = path.resolve(room.workspace_path.trim());
+  try {
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+      return null;
+    }
+    return resolved;
+  } catch {
+    return null;
+  }
+}
+
+function materializeMemory(room) {
+  const ws = resolveValidWorkspacePath(room);
+  if (!ws) {
+    throw new Error('Project workspace_path is missing or not an existing directory.');
+  }
+  const memDir = path.join(ws, '.natero', 'memory');
+  const agentsDir = path.join(memDir, 'agents');
+  ensureDir(agentsDir, 0o700);
+
+  let sharedMd = `# Shared Project Memory — ${room.name}\n\n`;
+  for (const n of room.shared_memory || []) {
+    sharedMd += `## ${n.key}\n- Tags: ${(n.tags || []).join(', ') || 'none'}\n- Updated: ${n.updated_at}\n\n${n.content}\n\n`;
+  }
+  atomicWriteFileSync(path.join(memDir, 'shared.md'), sharedMd, 0o600);
+
+  for (const a of room.agents || []) {
+    const safe = safeAgentFileStem(a);
+    let md = `# Agent Memory — ${a.name} (${a.role})\n- Memory Mode: ${a.memory_mode}\n- Always Memorize: ${!!a.always_memorize}\n\n`;
+    for (const n of a.memory_notes || []) {
+      md += `## ${n.key}\n- Tags: ${(n.tags || []).join(', ') || 'none'}\n- Updated: ${n.updated_at}\n\n${n.content}\n\n`;
+    }
+    atomicWriteFileSync(path.join(agentsDir, `${safe}.md`), md, 0o600);
+  }
+  ensureGitInfoExclude(ws, '.natero/');
+  return memDir;
+}
+
+/**
+ * Materialize an agent's unlimited boot system prompt to disk so any CLI (including large prompts)
+ * can reference it without hitting ARG_MAX limits.
+ */
+function materializeAgentPrompt(room, agent, sysPrompt) {
+  if (!sysPrompt || !sysPrompt.trim()) return null;
+  try {
+    const ws = resolveValidWorkspacePath(room);
+    if (!ws) return null;
+    const promptsDir = path.join(ws, '.natero', 'prompts');
+    ensureDir(promptsDir, 0o700);
+    const safe = safeAgentFileStem(agent);
+    const promptPath = path.join(promptsDir, `${safe}.md`);
+    atomicWriteFileSync(promptPath, sysPrompt, 0o600);
+    ensureGitInfoExclude(ws, '.natero/');
+    return promptPath;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Build an isolated per-agent context directory injected into `agy` via `--add-dir`
+ * containing AGENTS.md, GEMINI.md, and `.agents/skills/natero/SKILL.md`.
+ */
+function prepareAgyContextDir(room, agent, sysPrompt) {
+  try {
+    const safeId = sanitizeFileId(agent.id);
+    const ctxDir = path.join(RUNTIME_DIR, 'agy-context', safeId);
+    const skillDir = path.join(ctxDir, '.agents', 'skills', 'natero');
+    ensureDir(skillDir, 0o700);
+
+    const instructions =
+      sysPrompt && sysPrompt.trim()
+        ? sysPrompt.trim()
+        : `# Natero Agent: ${agent.name} (${agent.role})\nYou are running inside Natero with native \`natero\` MCP tools active.`;
+
+    const headerBanner = [
+      `<!-- Natero Injected Agent Context (${agent.name} / ${agent.id}) -->`,
+      instructions,
+      '',
+      '## Operating Rules Inside Natero',
+      '- You are **NOT** running as standalone/vanilla Antigravity CLI; you are a persistent Natero agent.',
+      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
+      '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories — call `agents_list` or `agents_delegate` directly via your `natero` MCP tools.',
+    ].join('\n');
+
+    atomicWriteFileSync(path.join(ctxDir, 'AGENTS.md'), headerBanner + '\n', 0o600);
+    atomicWriteFileSync(path.join(ctxDir, 'GEMINI.md'), headerBanner + '\n', 0o600);
+    atomicWriteFileSync(
+      path.join(skillDir, 'SKILL.md'),
+      [
+        '---',
+        'name: natero',
+        `description: Natero multi-agent orchestration, memory, tasks, and persona for ${agent.name} (${agent.role}).`,
+        '---',
+        '',
+        headerBanner,
+        '',
+      ].join('\n'),
+      0o600
+    );
+    return ctxDir;
+  } catch {
+    return null;
+  }
+}
+
+function resolveBinary(bin) {
+  if (!bin) return null;
+  if (path.isAbsolute(bin)) {
+    try {
+      fs.accessSync(bin, fs.constants.X_OK);
+      const st = fs.statSync(bin);
+      if (st.isFile()) return bin;
+    } catch {}
+    return null;
+  }
+  for (const dir of RICH_PATH.split(':')) {
+    if (!dir) continue;
+    const full = path.join(dir, bin);
+    try {
+      fs.accessSync(full, fs.constants.X_OK);
+      const st = fs.statSync(full);
+      if (st.isFile()) return full;
+    } catch {}
+  }
+  return null;
+}
+
+function detectClis() {
+  const providers = {
+    antigravity: 'agy',
+    claude: 'claude',
+    codex: 'codex',
+    opencode: 'opencode',
+    gemini: 'gemini',
+    kiro: 'kiro-cli',
+    aider: 'aider',
+    copilot: 'copilot',
+    goose: 'goose',
+    qwen: 'qwen',
+    shell: 'bash',
+  };
+  const out = {};
+  for (const [id, bin] of Object.entries(providers)) {
+    out[id] = resolveBinary(bin);
+  }
+  return out;
+}
+
+function pickBestAiProvider() {
+  const detected = detectClis();
+  for (const p of ['antigravity', 'claude', 'codex', 'opencode', 'gemini', 'kiro', 'aider']) {
+    if (detected[p]) return p;
+  }
+  return null;
+}
+
+function getGitBranch(dir) {
+  if (!dir || !fs.existsSync(dir)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    execFile(
+      'git',
+      ['rev-parse', '--abbrev-ref', 'HEAD'],
+      { cwd: dir, encoding: 'utf8', timeout: 1500 },
+      (err, stdout) => {
+        if (err) return resolve(null);
+        const branch = String(stdout || '').trim();
+        resolve(branch || null);
+      }
+    );
+  });
+}
+
+/**
+ * Resolve git info/exclude path across standard repos, linked worktrees, and submodules
+ * (where `.git` is a file rather than a directory).
+ */
+function resolveGitExcludePath(workspaceDir) {
+  if (!workspaceDir || !fs.existsSync(workspaceDir)) return null;
+  try {
+    const out = execFileSync('git', ['rev-parse', '--git-path', 'info/exclude'], {
+      cwd: workspaceDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 2000,
+    }).trim();
+    if (!out) return null;
+    return path.isAbsolute(out) ? out : path.resolve(workspaceDir, out);
+  } catch {
+    return null;
+  }
+}
+
+function ensureGitInfoExclude(workspaceDir, pattern) {
+  try {
+    const excludePath = resolveGitExcludePath(workspaceDir);
+    if (!excludePath) return false;
+    ensureDir(path.dirname(excludePath), 0o700);
+    let content = '';
+    if (fs.existsSync(excludePath)) {
+      content = fs.readFileSync(excludePath, 'utf8');
+    }
+    const lines = content.split(/\r?\n/).map((l) => l.trim());
+    if (!lines.includes(pattern)) {
+      const prefix = content && !content.endsWith('\n') ? '\n' : '';
+      fs.appendFileSync(excludePath, `${prefix}${pattern}\n`, 'utf8');
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function estimateDirSizeBounded(rootDir, maxBytes, maxEntries) {
+  let totalBytes = 0;
+  let entries = 0;
+  const stack = [rootDir];
+  let exceeded = false;
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    let list;
+    try {
+      list = fs.readdirSync(cur, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of list) {
+      entries += 1;
+      if (entries > maxEntries) {
+        return { sizeBytes: totalBytes, exceeded, truncated: true };
+      }
+      if (ent.name === 'node_modules' || ent.name === '.git') continue;
+      const full = path.join(cur, ent.name);
+      if (ent.isDirectory()) {
+        stack.push(full);
+      } else if (ent.isFile()) {
+        try {
+          totalBytes += fs.statSync(full).size;
+          if (totalBytes > maxBytes) {
+            return { sizeBytes: totalBytes, exceeded: true, truncated: false };
+          }
+        } catch {}
+      }
+    }
+  }
+  return { sizeBytes: totalBytes, exceeded, truncated: false };
+}
+
+/**
+ * Create a lightweight, index-isolated git snapshot ref (`refs/natero/checkpoints/<agent>/<ts>`)
+ * before task dispatch without modifying the user's working tree or `.git/index`.
+ * For non-git workspaces above 1 GiB, return a warning message.
+ */
+function createPreTaskCheckpoint(workspaceDir, room, agent, label = 'task') {
+  if (!workspaceDir || !fs.existsSync(workspaceDir)) {
+    return { ok: false, kind: 'missing', error: 'Invalid workspace directory' };
+  }
+
+  let gitRoot = null;
+  try {
+    gitRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd: workspaceDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 2000,
+    }).trim();
+  } catch {
+    gitRoot = null;
+  }
+
+  if (!gitRoot) {
+    const est = estimateDirSizeBounded(
+      workspaceDir,
+      NON_GIT_CHECKPOINT_WARN_BYTES,
+      NON_GIT_SCAN_MAX_ENTRIES
+    );
+    if (est.exceeded) {
+      return {
+        ok: true,
+        kind: 'non-git',
+        sizeBytes: est.sizeBytes,
+        warning:
+          'Workspace is not a git repository and exceeds 1 GB — pre-task snapshot skipped. Initialize git for instant rollback safety.',
+      };
+    }
+    return { ok: true, kind: 'non-git', sizeBytes: est.sizeBytes };
+  }
+
+  ensureDir(RUNTIME_DIR, 0o700);
+  const tmpIndex = path.join(
+    RUNTIME_DIR,
+    `git-idx-${process.pid}-${crypto.randomBytes(6).toString('hex')}`
+  );
+  const gitEnv = buildCleanChildEnv({}, { GIT_INDEX_FILE: tmpIndex });
+
+  try {
+    let headCommit = null;
+    try {
+      headCommit = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], {
+        cwd: gitRoot,
+        env: gitEnv,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 2000,
+      }).trim();
+    } catch {
+      headCommit = null;
+    }
+
+    if (headCommit) {
+      execFileSync('git', ['read-tree', headCommit], {
+        cwd: gitRoot,
+        env: gitEnv,
+        stdio: 'ignore',
+        timeout: 5000,
+      });
+    }
+
+    execFileSync('git', ['add', '-A'], {
+      cwd: gitRoot,
+      env: gitEnv,
+      stdio: 'ignore',
+      timeout: 8000,
+    });
+
+    const treeSha = execFileSync('git', ['write-tree'], {
+      cwd: gitRoot,
+      env: gitEnv,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).trim();
+
+    const cleanLabel = String(label || 'task').replace(/\s+/g, ' ').slice(0, 80);
+    const commitArgs = ['commit-tree', treeSha];
+    if (headCommit) commitArgs.push('-p', headCommit);
+    commitArgs.push('-m', `natero checkpoint: ${agent?.name || 'agent'} — ${cleanLabel}`);
+
+    const commitSha = execFileSync('git', commitArgs, {
+      cwd: gitRoot,
+      env: {
+        ...gitEnv,
+        GIT_AUTHOR_NAME: 'Natero Checkpoint',
+        GIT_AUTHOR_EMAIL: 'checkpoint@natero.local',
+        GIT_COMMITTER_NAME: 'Natero Checkpoint',
+        GIT_COMMITTER_EMAIL: 'checkpoint@natero.local',
+      },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).trim();
+
+    const safeAgent = sanitizeFileId(agent?.id || agent?.name || 'agent');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const refName = `refs/natero/checkpoints/${safeAgent}/${stamp}-${crypto.randomBytes(2).toString('hex')}`;
+    execFileSync('git', ['update-ref', refName, commitSha], {
+      cwd: gitRoot,
+      env: gitEnv,
+      stdio: 'ignore',
+      timeout: 2000,
+    });
+
+    return { ok: true, kind: 'git', ref: refName, commit: commitSha };
+  } catch (err) {
+    return {
+      ok: false,
+      kind: 'git-error',
+      warning: `Pre-task git checkpoint failed: ${err && err.message ? err.message : String(err)}`,
+    };
+  } finally {
+    try {
+      if (fs.existsSync(tmpIndex)) fs.unlinkSync(tmpIndex);
+    } catch {}
+  }
+}
+
+/**
+ * Prepare native MCP injection for agy, claude, codex, and opencode without writing plaintext tokens
+ * into project files, runtime configs, or CLI argv. Stdio MCP children inherit NATERO_AGENT_TOKEN
+ * directly from the PTY process environment.
+ */
+function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
+  const nodeBin = resolveBinary('node') || process.execPath;
+  const useElectronAsNode = nodeBin === process.execPath;
+  const mcpScript = path.join(getElectronDir(), 'natero-mcp.cjs');
+  const nonSecretEnv = useElectronAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : undefined;
+
+  if (provider === 'antigravity' || provider === 'agy') {
+    try {
+      const agentsDir = path.join(cwd, '.agents');
+      ensureDir(agentsDir, 0o700);
+      const configPath = path.join(agentsDir, 'mcp_config.json');
+      let existing = {};
+      if (fs.existsSync(configPath)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            existing = parsed;
+          }
+        } catch {}
+      }
+      const prevServers =
+        existing.mcpServers && typeof existing.mcpServers === 'object' && !Array.isArray(existing.mcpServers)
+          ? { ...existing.mcpServers }
+          : {};
+      delete prevServers.agentsroom;
+      delete prevServers.melviro;
+      const nateroEntry = {
+        command: nodeBin,
+        args: [mcpScript],
+        ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
+      };
+      const nextConfig = {
+        ...existing,
+        mcpServers: {
+          ...prevServers,
+          natero: nateroEntry,
+        },
+      };
+      atomicWriteFileSync(configPath, JSON.stringify(nextConfig, null, 2) + '\n', 0o600);
+      ensureGitInfoExclude(cwd, '.agents/mcp_config.json');
+      ensureGitInfoExclude(cwd, '.natero/');
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: configPath };
+    } catch {
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+    }
+  }
+
+  if (provider === 'claude') {
+    try {
+      ensureDir(RUNTIME_DIR, 0o700);
+      const safeId = sanitizeFileId(agent.id);
+      const configPath = path.join(RUNTIME_DIR, `mcp-${safeId}.json`);
+      const cfg = {
+        mcpServers: {
+          natero: {
+            command: nodeBin,
+            args: [mcpScript],
+            ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
+          },
+        },
+      };
+      atomicWriteFileSync(configPath, JSON.stringify(cfg, null, 2) + '\n', 0o600);
+      return { extraArgs: ['--mcp-config', configPath], extraEnv: {}, mcpConfigPath: configPath };
+    } catch {
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+    }
+  }
+
+  if (provider === 'codex') {
+    const tomlStr = (s) => JSON.stringify(String(s));
+    const forwardedVars = [
+      'NATERO_CTL_URL',
+      'NATERO_AGENT_TOKEN',
+      'NATERO_ROOM_ID',
+      'NATERO_AGENT_ID',
+      'NATERO_AGENT_NAME',
+    ];
+    const extraArgs = [
+      '-c',
+      `mcp_servers.natero.command=${tomlStr(nodeBin)}`,
+      '-c',
+      `mcp_servers.natero.args=[${tomlStr(mcpScript)}]`,
+      '-c',
+      `mcp_servers.natero.default_tools_approval_mode="approve"`,
+      '-c',
+      `mcp_servers.natero.env_vars=[${forwardedVars.map(tomlStr).join(',')}]`,
+    ];
+    if (useElectronAsNode) {
+      extraArgs.push('-c', 'mcp_servers.natero.env.ELECTRON_RUN_AS_NODE="1"');
+    }
+    return { extraArgs, extraEnv: {}, mcpConfigPath: null };
+  }
+
+  if (provider === 'opencode') {
+    try {
+      ensureDir(RUNTIME_DIR, 0o700);
+      const safeId = sanitizeFileId(agent.id);
+      const configPath = path.join(RUNTIME_DIR, `opencode-${safeId}.json`);
+      const cfg = {
+        ...(promptFile ? { instructions: [promptFile] } : {}),
+        mcp: {
+          natero: {
+            type: 'local',
+            command: [nodeBin, mcpScript],
+            enabled: true,
+            ...(nonSecretEnv ? { environment: nonSecretEnv } : {}),
+          },
+        },
+      };
+      atomicWriteFileSync(configPath, JSON.stringify(cfg, null, 2) + '\n', 0o600);
+      return { extraArgs: [], extraEnv: { OPENCODE_CONFIG: configPath }, mcpConfigPath: configPath };
+    } catch {
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+    }
+  }
+
+  return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+}
+
+/**
+ * Session capture & pre-flight resume helpers.
+ */
+function claudeCwdKey(cwd) {
+  return String(cwd || '').replace(/[^a-zA-Z0-9-]/g, '-');
+}
+
+function readAgyLastConversations() {
+  const p = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'cache', 'last_conversations.json');
+  try {
+    if (!fs.existsSync(p)) return {};
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function lookupAgyLastConversationForCwd(map, cwd) {
+  if (!map || typeof map !== 'object') return null;
+  const resolved = path.resolve(cwd);
+  const direct = map[resolved] || map[cwd];
+  if (typeof direct === 'string' && UUID_RE.test(direct)) return direct;
+  if (direct && typeof direct === 'object') {
+    const cand = direct.conversationId || direct.conversation_id || direct.id;
+    if (typeof cand === 'string' && UUID_RE.test(cand)) return cand;
+  }
+  return null;
+}
+
+function canResumeSession(provider, cwd, sessionId) {
+  if (!sessionId || typeof sessionId !== 'string') return false;
+  const home = os.homedir();
+
+  if (provider === 'antigravity' || provider === 'agy') {
+    if (!UUID_RE.test(sessionId)) return false;
+    const convDb = path.join(home, '.gemini', 'antigravity-cli', 'conversations', `${sessionId}.db`);
+    const convPb = path.join(home, '.gemini', 'antigravity-cli', 'conversations', `${sessionId}.pb`);
+    const brainDir = path.join(home, '.gemini', 'antigravity-cli', 'brain', sessionId);
+    return fs.existsSync(convDb) || fs.existsSync(convPb) || fs.existsSync(brainDir);
+  }
+
+  if (provider === 'claude') {
+    if (!UUID_RE.test(sessionId)) return false;
+    const key = claudeCwdKey(path.resolve(cwd));
+    const jsonl = path.join(home, '.claude', 'projects', key, `${sessionId}.jsonl`);
+    if (fs.existsSync(jsonl)) return true;
+    try {
+      const projectsRoot = path.join(home, '.claude', 'projects');
+      if (fs.existsSync(projectsRoot)) {
+        for (const d of fs.readdirSync(projectsRoot)) {
+          if (fs.existsSync(path.join(projectsRoot, d, `${sessionId}.jsonl`))) return true;
+        }
+      }
+    } catch {}
+    return false;
+  }
+
+  if (provider === 'codex') {
+    if (!UUID_RE.test(sessionId)) return false;
+    const codexHome = process.env.CODEX_HOME || path.join(home, '.codex');
+    const sessionsDir = path.join(codexHome, 'sessions');
+    try {
+      if (!fs.existsSync(sessionsDir)) return false;
+      const stack = [sessionsDir];
+      let visited = 0;
+      while (stack.length > 0 && visited < 400) {
+        const cur = stack.pop();
+        visited += 1;
+        for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
+          if (entry.isDirectory()) {
+            stack.push(path.join(cur, entry.name));
+          } else if (entry.name.includes(sessionId)) {
+            return true;
+          }
+        }
+      }
+    } catch {}
+    return false;
+  }
+
+  if (provider === 'opencode') {
+    return OPENCODE_SESSION_RE.test(sessionId);
+  }
+
+  return false;
+}
+
+function scanProcFdForAgyConversation(rootPid, claimedSet) {
+  if (!rootPid) return null;
+  const agyHome = path.join(os.homedir(), '.gemini', 'antigravity-cli');
+  const fdRegex = /(?:presence|conversations)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(?:lock|db)/i;
+  const pids = new Set([String(rootPid)]);
+
+  try {
+    const queue = [String(rootPid)];
+    while (queue.length > 0 && pids.size < 24) {
+      const pid = queue.shift();
+      const taskDir = `/proc/${pid}/task`;
+      if (!fs.existsSync(taskDir)) continue;
+      for (const tid of fs.readdirSync(taskDir)) {
+        const cfile = path.join(taskDir, tid, 'children');
+        try {
+          const raw = fs.readFileSync(cfile, 'utf8');
+          for (const c of raw.trim().split(/\s+/)) {
+            if (c && !pids.has(c)) {
+              pids.add(c);
+              queue.push(c);
+            }
+          }
+        } catch {}
+      }
+    }
+  } catch {}
+
+  const found = [];
+  for (const pid of pids) {
+    const fdDir = `/proc/${pid}/fd`;
+    try {
+      if (!fs.existsSync(fdDir)) continue;
+      for (const fd of fs.readdirSync(fdDir)) {
+        try {
+          const target = fs.readlinkSync(path.join(fdDir, fd));
+          if (!target.startsWith(agyHome)) continue;
+          const m = fdRegex.exec(target);
+          if (m && UUID_RE.test(m[1]) && !claimedSet.has(m[1])) {
+            found.push({ id: m[1], isLock: target.endsWith('.lock') });
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  const lockMatch = found.find((x) => x.isLock);
+  return (lockMatch || found[0] || {}).id || null;
+}
+
+/**
+ * Incremental byte-offset tailer for per-agent agyLogFile (O(delta) per poll instead of full file reads).
+ */
+function readAgyLogIncremental(agyLogFile, session, claimedSet) {
+  let fd = null;
+  try {
+    const st = fs.statSync(agyLogFile);
+    if (st.size < (session.agyLogOffset || 0)) {
+      session.agyLogOffset = 0;
+      session.agyLogRemainder = '';
+    }
+    const offset = session.agyLogOffset || 0;
+    if (st.size > offset) {
+      const toRead = Math.min(st.size - offset, MAX_AGY_LOG_CHUNK_BYTES);
+      const buf = Buffer.alloc(toRead);
+      fd = fs.openSync(agyLogFile, 'r');
+      const bytesRead = fs.readSync(fd, buf, 0, toRead, offset);
+      fs.closeSync(fd);
+      fd = null;
+      if (bytesRead > 0) {
+        session.agyLogOffset = offset + bytesRead;
+        const combined = (session.agyLogRemainder || '') + buf.subarray(0, bytesRead).toString('utf8');
+        const lastNewline = combined.lastIndexOf('\n');
+        let textToScan = combined;
+        if (lastNewline !== -1) {
+          textToScan = combined.slice(0, lastNewline + 1);
+          session.agyLogRemainder = combined.slice(lastNewline + 1).slice(-4096);
+        } else {
+          session.agyLogRemainder = combined.slice(-4096);
+        }
+        AGY_LOG_CONV_RE.lastIndex = 0;
+        let m;
+        while ((m = AGY_LOG_CONV_RE.exec(textToScan)) !== null) {
+          if (UUID_RE.test(m[1]) && !(claimedSet && claimedSet.has(m[1]))) {
+            session.agyLogLastSessionId = m[1];
+          }
+        }
+      }
+    }
+    return session.agyLogLastSessionId || null;
+  } catch {
+    return session.agyLogLastSessionId || null;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
+function scanNewestAgySession(cwd, startedAtMs, preSnapshot, childPid, agyLogFile, claimedSet, session) {
+  if (agyLogFile && session) {
+    if (!fs.existsSync(agyLogFile)) return null;
+    return readAgyLogIncremental(agyLogFile, session, claimedSet);
+  }
+
+  const fdId = scanProcFdForAgyConversation(childPid, claimedSet || new Set());
+  if (fdId) return fdId;
+
+  const currentMap = readAgyLastConversations();
+  const prevId = lookupAgyLastConversationForCwd(preSnapshot, cwd);
+  const currId = lookupAgyLastConversationForCwd(currentMap, cwd);
+  if (currId && currId !== prevId && !(claimedSet && claimedSet.has(currId))) {
+    return currId;
+  }
+
+  return null;
+}
+
+function readCodexRolloutCwd(jsonlPath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(jsonlPath, 'r');
+    const buf = Buffer.alloc(65536);
+    const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    fd = null;
+    const firstLine = buf.subarray(0, bytes).toString('utf8').split('\n')[0];
+    const parsed = JSON.parse(firstLine);
+    return (parsed && parsed.payload && parsed.payload.cwd) || parsed.cwd || null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
+function scanNewestCodexSession(cwd, startedAtMs, claimedSet) {
+  const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+  const sessionsDir = path.join(codexHome, 'sessions');
+  const resolvedCwd = path.resolve(cwd);
+  let bestId = null;
+  let bestMtime = startedAtMs - 2000;
+  try {
+    if (!fs.existsSync(sessionsDir)) return null;
+    const dirsToScan = [];
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    for (const dt of [now, yesterday]) {
+      const y = String(dt.getFullYear());
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      const dayDir = path.join(sessionsDir, y, m, d);
+      if (fs.existsSync(dayDir) && !dirsToScan.includes(dayDir)) {
+        dirsToScan.push(dayDir);
+      }
+    }
+    if (dirsToScan.length === 0) {
+      const stack = [sessionsDir];
+      let visited = 0;
+      while (stack.length > 0 && visited < 120) {
+        const cur = stack.pop();
+        visited += 1;
+        dirsToScan.push(cur);
+        for (const ent of fs.readdirSync(cur, { withFileTypes: true })) {
+          if (ent.isDirectory()) stack.push(path.join(cur, ent.name));
+        }
+      }
+    }
+    for (const dir of dirsToScan) {
+      for (const entry of fs.readdirSync(dir)) {
+        const match = entry.match(/rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl/i);
+        if (!match) continue;
+        const candId = match[1];
+        if (claimedSet && claimedSet.has(candId)) continue;
+        const full = path.join(dir, entry);
+        try {
+          const st = fs.statSync(full);
+          if (st.mtimeMs < bestMtime) continue;
+          const metaCwd = readCodexRolloutCwd(full);
+          if (metaCwd && path.resolve(metaCwd) !== resolvedCwd) continue;
+          bestMtime = st.mtimeMs;
+          bestId = candId;
+        } catch {}
+      }
+    }
+  } catch {}
+  return bestId;
+}
+
+function scheduleSessionCapture(session, room, agent, cwd, preAgyMap) {
+  const provider = session.provider;
+  if (!['antigravity', 'agy', 'codex'].includes(provider)) return;
+
+  const tryCapture = () => {
+    if (ptySessions.get(agent.id) !== session) return;
+    const claimedSet = new Set();
+    try {
+      const latestRoom = loadState().rooms.find((r) => r.id === room.id);
+      for (const sib of (latestRoom && latestRoom.agents) || []) {
+        if (sib.id !== agent.id && sib.last_session_id) {
+          claimedSet.add(sib.last_session_id);
+        }
+      }
+    } catch {}
+
+    let found = null;
+    if (provider === 'antigravity' || provider === 'agy') {
+      found = scanNewestAgySession(
+        cwd,
+        session.startedAt,
+        preAgyMap,
+        session.pid,
+        session.agyLogFile,
+        claimedSet,
+        session
+      );
+    } else if (provider === 'codex') {
+      found = scanNewestCodexSession(cwd, session.startedAt, claimedSet);
+    }
+    if (found && found !== session.sessionId) {
+      session.sessionId = found;
+      persistAgentSessionId(room.id, agent.id, found);
+      emitPtyState(agent.id, session);
+    }
+  };
+
+  session.captureInterval = setInterval(tryCapture, 1200);
+  session.captureTimers = [400, 1500].map((delay) => setTimeout(tryCapture, delay));
+  session.captureNow = tryCapture;
+}
+
+function clearSessionTimers(session) {
+  if (session.killTimer) {
+    clearTimeout(session.killTimer);
+    session.killTimer = null;
+  }
+  if (session.captureInterval) {
+    clearInterval(session.captureInterval);
+    session.captureInterval = null;
+  }
+  if (Array.isArray(session.captureTimers)) {
+    for (const t of session.captureTimers) clearTimeout(t);
+    session.captureTimers = [];
+  }
+}
+
+/**
+ * Build the complete boot system prompt with persona, capacities, memory, and native MCP orchestration tools.
+ */
+function buildBootSystemPrompt(room, agent) {
+  if (agent.minimal_system_prompt) {
+    return agent.custom_system_prompt || '';
+  }
+
+  const parts = [];
+  parts.push(
+    `# Natero Agent Session\nAgent: ${agent.name}\nRole: ${agent.role}${
+      agent.coordinator ? ' (Coordinator / Team Lead)' : ''
+    }\nProject: ${room.name} (${room.workspace_path})`
+  );
+
+  if (agent.custom_system_prompt && agent.custom_system_prompt.trim()) {
+    parts.push(`## Persona & System Instructions\n${agent.custom_system_prompt.trim()}`);
+  }
+
+  const caps = agent.capacities || {};
+  parts.push(
+    `## Capacities (Unlimited Mode)\n- Capabilities: ${(caps.capabilities || []).join(', ') || 'all'}\n- Skills: ${
+      (caps.skills || []).join(', ') || 'none'
+    }\n- Toolkits: ${(caps.toolkits || []).join(', ') || 'none'}\n- Limits: ${
+      caps.unlimited !== false ? 'UNLIMITED (no agent cap, no prompt cap, no memory cap)' : 'custom'
+    }`
+  );
+
+  if (agent.memory_mode === 'read' || agent.memory_mode === 'read-write') {
+    if (Array.isArray(agent.memory_notes) && agent.memory_notes.length > 0) {
+      parts.push(
+        '## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
+      );
+    }
+    if (Array.isArray(room.shared_memory) && room.shared_memory.length > 0) {
+      parts.push(
+        '## Shared Project Memory\n' +
+          room.shared_memory.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
+      );
+    }
+  }
+
+  const canOrchestrate =
+    agent.coordinator || (caps.capabilities || []).some((c) => c === 'spawn_agents' || c === 'coordinator');
+  if (canOrchestrate) {
+    const roster = (room.agents || [])
+      .map((a) => `  - ${a.name} (role: ${a.role}, cli: ${a.provider}${a.id === agent.id ? ', YOU' : ''})`)
+      .join('\n');
+    parts.push(
+      `## Native Multi-Agent Orchestration (Natero MCP Server)\nYou are connected to the native **\`natero\` MCP server** with direct tools — use these FIRST (NEVER search local \`~/.gemini/config/skills\`):\n- \`agents_list\` — inspect all sibling agents, roles, providers, and live statuses\n- \`agents_delegate(agent, prompt, subject?)\` — wake/launch any sibling agent and immediately execute your composed prompt (works for both idle and running agents)\n- \`agents_send(agent, message)\` — send a follow-up prompt to an agent\n- \`agents_output(agent, lines?)\` — read recent terminal output from a sibling agent\n- \`agents_create(name, role, provider, custom_system_prompt, capabilities)\` — create unlimited custom agents\n- \`agents_update(agent, ...)\` / \`agents_stop(agent)\` — update or stop sibling agents\n- \`memory_list(agent?)\` / \`memory_save(key, content, agent?, tags?)\` — read/write shared & agent memory\n- \`tasks_list\` / \`tasks_add(title, description, assign?)\` / \`tasks_move(id, status)\` — manage Kanban backlog\n- \`mail_send(to, subject, body)\` / \`mail_list\` — send/read Agent Mail\n\nShell fallback (already in PATH): \`natero-ctl agents list|create|delegate|launch|send|output|stop\`, \`memory\`, \`tasks\`, \`mail\`.\n\nCurrent Project Roster (${(room.agents || []).length} agents):\n${roster}`
+    );
+  }
+
+  return parts.join('\n\n');
+}
+
+/**
+ * Build real interactive CLI argv including Default Turbo Mode ON, native MCP injection,
+ * --add-dir context, and automatic session resume.
+ */
+function buildInteractiveCmd(room, agent, opts) {
+  const {
+    provider,
+    initialPrompt,
+    sysPrompt,
+    promptFile,
+    agyContextDir = null,
+    agyLogFile = null,
+    mcpExtraArgs = [],
+    resumeSessionId = null,
+    freshClaudeSessionId = null,
+  } = opts;
+
+  const customCmd = agent.cli_command && agent.cli_command.trim() ? agent.cli_command.trim() : null;
+  const extraOpts = Array.isArray(agent.cli_options) ? agent.cli_options.filter(Boolean) : [];
+  const model = agent.model && agent.model.trim() ? agent.model.trim() : null;
+  const effort = agent.reasoning_effort && agent.reasoning_effort.trim() ? agent.reasoning_effort.trim() : null;
+  const taskPrompt = initialPrompt && initialPrompt.trim() ? initialPrompt.trim() : null;
+  const hasFlag = (flag) => extraOpts.some((o) => o === flag || o.startsWith(`${flag}=`));
+  const turboEnabled = agent.capacities?.unlimited !== false;
+
+  if (customCmd) {
+    return [resolveBinary(customCmd) || customCmd, ...extraOpts];
+  }
+
+  switch (provider) {
+    case 'antigravity':
+    case 'agy': {
+      const bin = resolveBinary('agy') || 'agy';
+      const args = [bin, ...extraOpts];
+      if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
+        args.push('--dangerously-skip-permissions');
+      }
+      if (agyContextDir && !hasFlag('--add-dir')) {
+        args.push('--add-dir', agyContextDir);
+      }
+      if (agyLogFile && !hasFlag('--log-file')) {
+        args.push('--log-file', agyLogFile);
+      }
+      if (model && !hasFlag('--model')) args.push('--model', model);
+      if (effort && !hasFlag('--effort')) args.push('--effort', effort);
+      if (resumeSessionId && !hasFlag('--conversation') && !hasFlag('-r') && !hasFlag('--resume') && !hasFlag('-c')) {
+        args.push('--conversation', resumeSessionId);
+      }
+      if (taskPrompt) {
+        args.push('--prompt-interactive', taskPrompt);
+      }
+      return args;
+    }
+    case 'claude': {
+      const bin = resolveBinary('claude') || 'claude';
+      const args = [bin, ...extraOpts, ...mcpExtraArgs];
+      if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
+        args.push('--dangerously-skip-permissions');
+      }
+      if (model && !hasFlag('--model')) args.push('--model', model);
+      if (effort && !hasFlag('--effort')) args.push('--effort', effort);
+      if (resumeSessionId && !hasFlag('--resume') && !hasFlag('-r') && !hasFlag('--continue') && !hasFlag('-c')) {
+        args.push('--resume', resumeSessionId);
+      } else if (freshClaudeSessionId && !hasFlag('--session-id')) {
+        args.push('--session-id', freshClaudeSessionId);
+      }
+      if (sysPrompt && sysPrompt.trim() && !hasFlag('--append-system-prompt') && !hasFlag('--append-system-prompt-file')) {
+        if (sysPrompt.length > 8192 && promptFile) {
+          args.push('--append-system-prompt-file', promptFile);
+        } else {
+          args.push('--append-system-prompt', sysPrompt);
+        }
+      }
+      if (taskPrompt && !resumeSessionId) args.push(taskPrompt);
+      return args;
+    }
+    case 'codex': {
+      const bin = resolveBinary('codex') || 'codex';
+      // CRITICAL: codex requires `resume <id>` as the FIRST subcommand right after `codex`
+      const args = [bin];
+      if (resumeSessionId) {
+        args.push('resume', resumeSessionId);
+      }
+      args.push(...extraOpts, ...mcpExtraArgs);
+      if (model && !hasFlag('--model') && !hasFlag('-m')) args.push('--model', model);
+      if (effort) args.push('-c', `model_reasoning_effort=${effort}`);
+      if (sysPrompt && sysPrompt.trim()) {
+        if (sysPrompt.length > 8192 && promptFile) {
+          args.push('-c', `model_instructions_file=${promptFile}`);
+        } else {
+          args.push('-c', `developer_instructions=${sysPrompt}`);
+        }
+      }
+      if (taskPrompt && !resumeSessionId) args.push(taskPrompt);
+      return args;
+    }
+    case 'opencode': {
+      const bin = resolveBinary('opencode') || 'opencode';
+      const args = [bin, ...extraOpts];
+      if (resumeSessionId && !hasFlag('--session') && !hasFlag('-s')) {
+        args.push('--session', resumeSessionId);
+      }
+      if (taskPrompt && !resumeSessionId) args.push('--prompt', taskPrompt);
+      return args;
+    }
+    case 'gemini': {
+      const bin = resolveBinary('gemini') || 'gemini';
+      const args = [bin, ...extraOpts];
+      if (model && !hasFlag('--model') && !hasFlag('-m')) args.push('--model', model);
+      if (taskPrompt) args.push('-i', taskPrompt);
+      return args;
+    }
+    case 'kiro': {
+      const bin = resolveBinary('kiro-cli') || 'kiro-cli';
+      const args = [bin, 'chat', ...extraOpts];
+      if (model && !hasFlag('--model')) args.push('--model', model);
+      if (effort && !hasFlag('--effort')) args.push('--effort', effort);
+      return args;
+    }
+    case 'aider': {
+      const bin = resolveBinary('aider') || 'aider';
+      const args = [bin];
+      if (!hasFlag('--yes-always') && turboEnabled) {
+        args.push('--yes-always');
+      }
+      args.push(...extraOpts);
+      if (model && !hasFlag('--model')) args.push('--model', model);
+      if (taskPrompt) args.push('--message', taskPrompt);
+      return args;
+    }
+    case 'copilot': {
+      const bin = resolveBinary('copilot') || 'copilot';
+      const args = [bin, ...extraOpts];
+      if (model && !hasFlag('--model')) args.push('--model', model);
+      if (taskPrompt) args.push('-i', taskPrompt);
+      return args;
+    }
+    case 'goose': {
+      const bin = resolveBinary('goose') || 'goose';
+      const args = [bin, 'session', ...extraOpts];
+      if (model && !hasFlag('--model')) args.push('--model', model);
+      if (sysPrompt && sysPrompt.trim() && sysPrompt.length <= 8192 && !hasFlag('--system')) {
+        args.push('--system', sysPrompt);
+      }
+      return args;
+    }
+    case 'qwen': {
+      const bin = resolveBinary('qwen') || 'qwen';
+      const args = [bin, ...extraOpts];
+      if (model && !hasFlag('-m') && !hasFlag('--model')) args.push('-m', model);
+      if (sysPrompt && sysPrompt.trim() && sysPrompt.length <= 8192 && !hasFlag('--append-system-prompt')) {
+        args.push('--append-system-prompt', sysPrompt);
+      }
+      if (taskPrompt) args.push('-i', taskPrompt);
+      return args;
+    }
+    case 'shell':
+    default: {
+      const bin = resolveBinary('bash') || '/bin/bash';
+      return [bin, '-l', ...extraOpts];
+    }
+  }
+}
+
+function appendSessionBuffer(session, text) {
+  session.seq += 1;
+  session.buffer.push(text);
+  session.bufferBytes += text.length;
+  while (session.bufferBytes > session.maxBufferBytes && session.buffer.length > 1) {
+    const removed = session.buffer.shift();
+    session.bufferBytes -= removed.length;
+  }
+  return session.seq;
+}
+
+/**
+ * Wait until a running session's interactive TUI is ready to accept pasted input.
+ */
+function waitForSessionTuiReady(agentId, session, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const deadline = Date.now() + timeoutMs;
+
+    const check = () => {
+      if (ptySessions.get(agentId) !== session || session.status !== 'running') {
+        reject(new Error('Target agent exited before TUI became ready'));
+        return;
+      }
+      const now = Date.now();
+      if (session.tuiReady && session.firstCliByteAt && now - session.firstCliByteAt >= 350) {
+        resolve();
+        return;
+      }
+      if (session.cliBytesReceived > 0 && session.lastCliByteAt && now - session.lastCliByteAt >= 700) {
+        session.tuiReady = true;
+        resolve();
+        return;
+      }
+      if (session.cliBytesReceived > 0 && now - session.startedAt >= 6000) {
+        session.tuiReady = true;
+        resolve();
+        return;
+      }
+      if (now >= deadline) {
+        if (session.cliBytesReceived > 0) {
+          session.tuiReady = true;
+          resolve();
+        } else {
+          reject(new Error(`Timed out after ${timeoutMs}ms waiting for target agent TUI to become ready`));
+        }
+        return;
+      }
+      setTimeout(check, 150);
+    };
+
+    check();
+  });
+}
+
+/**
+ * Enqueue a serialized warm-start prompt delivery for a running PTY session.
+ */
+function enqueueWarmDelivery(agentId, session, text, opts = {}) {
+  const run = async () => {
+    await waitForSessionTuiReady(agentId, session, opts.timeoutMs || 15000);
+    if (ptySessions.get(agentId) !== session || session.status !== 'running') {
+      throw new Error('Target agent stopped before prompt delivery');
+    }
+
+    const useRaw = !!opts.raw || session.provider === 'shell';
+    const payload = useRaw ? text : `\x1b[200~${text}\x1b[201~`;
+    const ok = writeAgentPty(agentId, payload);
+    if (!ok) {
+      throw new Error('Failed to write prompt to target agent PTY');
+    }
+
+    if (!opts.noEnter) {
+      const settleMs = Math.min(140 + Math.round((text.length / 200) * 35), 900);
+      await new Promise((r) => setTimeout(r, settleMs));
+      if (ptySessions.get(agentId) !== session || session.status !== 'running') {
+        throw new Error('Target agent exited before prompt submission');
+      }
+      writeAgentPty(agentId, '\r');
+    }
+    return { delivered: true };
+  };
+
+  const next = session.deliveryChain.then(run, run);
+  session.deliveryChain = next.catch(() => {});
+  return next;
+}
+
+/**
+ * Spawn a REAL interactive PTY for an agent with scoped ephemeral token, native MCP injection,
+ * fail-closed workspace checks, pre-task git checkpoint snapshot, and auto-resume.
+ */
+function startAgentPty(room, agent, opts = {}) {
+  let latestState;
+  try {
+    latestState = loadState();
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+
+  const liveRoom = (latestState.rooms || []).find((r) => r.id === room.id) || room;
+  const liveAgent = (liveRoom.agents || []).find((a) => a.id === agent.id) || agent;
+
+  const existing = ptySessions.get(liveAgent.id);
+  if (existing && existing.status === 'external') {
+    return {
+      ok: false,
+      status: 'external',
+      pid: existing.pid,
+      error: `Agent "${liveAgent.name}" is currently running in an external Alacritty terminal (PID ${existing.pid}). Close Alacritty or stop it first.`,
+    };
+  }
+
+  const shouldRestart = !!opts.forceRestart || !!opts.forceFreshSession;
+  if (existing && existing.status === 'running') {
+    if (shouldRestart) {
+      stopAgentPty(liveAgent.id, { silent: true });
+    } else {
+      if (opts.cols && opts.rows) {
+        resizeAgentPty(liveAgent.id, opts.cols, opts.rows);
+      }
+      return {
+        ok: true,
+        alreadyRunning: true,
+        pid: existing.pid,
+        resumed: !!existing.resumed,
+        sessionId: existing.sessionId || null,
+        mcpConnected: !!existing.mcpConnected,
+      };
+    }
+  }
+
+  // Fail closed when workspace_path is missing or invalid (never fall back to $HOME or DATA_DIR)
+  const cwd = resolveValidWorkspacePath(liveRoom);
+  if (!cwd) {
+    const errText =
+      'Project workspace_path is missing or does not exist. Select a valid workspace folder before launching agents.';
+    return {
+      ok: false,
+      error: errText,
+      resumed: false,
+      sessionId: null,
+      mcpConnected: false,
+    };
+  }
+
+  const cols = Math.max(10, Math.min(500, Number(opts.cols) || 120));
+  const rows = Math.max(4, Math.min(500, Number(opts.rows) || 34));
+  const provider = opts.providerOverride || liveAgent.provider || 'antigravity';
+  const sysPrompt = buildBootSystemPrompt(liveRoom, liveAgent);
+  const promptFile = materializeAgentPrompt(liveRoom, liveAgent, sysPrompt);
+
+  if (liveAgent.memory_mode !== 'off') {
+    try {
+      materializeMemory(liveRoom);
+    } catch {}
+  }
+
+  // Create lightweight pre-task git checkpoint snapshot (unless caller already created one for this dispatch)
+  const checkpoint =
+    opts.checkpoint ||
+    createPreTaskCheckpoint(
+      cwd,
+      liveRoom,
+      liveAgent,
+      opts.initialPrompt ? opts.initialPrompt.slice(0, 64) : 'launch'
+    );
+
+  // Native MCP injection (non-secret configs only; token inherited via PTY env)
+  const mcpPrep = prepareMcpForAgent(provider, cwd, liveRoom, liveAgent, promptFile);
+
+  let agyContextDir = null;
+  let agyLogFile = null;
+  if (provider === 'antigravity' || provider === 'agy') {
+    agyContextDir = prepareAgyContextDir(liveRoom, liveAgent, sysPrompt);
+    try {
+      ensureDir(RUNTIME_DIR, 0o700);
+      const safeId = sanitizeFileId(liveAgent.id);
+      agyLogFile = path.join(RUNTIME_DIR, `agy-${safeId}.log`);
+      atomicWriteFileSync(agyLogFile, '', 0o600);
+    } catch {
+      agyLogFile = null;
+    }
+  }
+
+  const preAgyMap = provider === 'antigravity' || provider === 'agy' ? readAgyLastConversations() : null;
+
+  let candidateSavedId =
+    typeof liveAgent.last_session_id === 'string' && liveAgent.last_session_id.trim().length > 0
+      ? liveAgent.last_session_id.trim()
+      : null;
+
+  if (
+    !candidateSavedId &&
+    !opts.forceFreshSession &&
+    !opts.retriedFresh &&
+    liveAgent.auto_resume !== false &&
+    (provider === 'antigravity' || provider === 'agy') &&
+    (liveAgent.coordinator || (liveRoom.agents || []).length === 1)
+  ) {
+    const legacyId = lookupAgyLastConversationForCwd(preAgyMap, cwd);
+    if (legacyId) {
+      const alreadyClaimed = (liveRoom.agents || []).some(
+        (sib) => sib.id !== liveAgent.id && sib.last_session_id === legacyId
+      );
+      if (!alreadyClaimed && canResumeSession(provider, cwd, legacyId)) {
+        candidateSavedId = legacyId;
+        persistAgentSessionId(liveRoom.id, liveAgent.id, legacyId);
+      }
+    }
+  }
+
+  const wantsResume =
+    !opts.forceFreshSession &&
+    !opts.retriedFresh &&
+    liveAgent.auto_resume !== false &&
+    !!candidateSavedId;
+
+  let resumeSessionId = null;
+  let preflightFallbackNotice = '';
+  if (wantsResume) {
+    if (canResumeSession(provider, cwd, candidateSavedId)) {
+      resumeSessionId = candidateSavedId;
+    } else {
+      persistAgentSessionId(liveRoom.id, liveAgent.id, null);
+      preflightFallbackNotice = `\x1b[33m[Natero]\x1b[0m Saved session unavailable — starting fresh session...\r\n`;
+    }
+  }
+
+  let freshClaudeSessionId = null;
+  if (provider === 'claude' && !resumeSessionId) {
+    freshClaudeSessionId = makeUuid();
+    persistAgentSessionId(liveRoom.id, liveAgent.id, freshClaudeSessionId);
+  }
+
+  const cmd = buildInteractiveCmd(liveRoom, liveAgent, {
+    provider,
+    initialPrompt: opts.initialPrompt,
+    sysPrompt,
+    promptFile,
+    agyContextDir,
+    agyLogFile,
+    mcpExtraArgs: mcpPrep.extraArgs,
+    resumeSessionId,
+    freshClaudeSessionId,
+  });
+
+  const binPath = cmd[0];
+  const resolvedBin = resolveBinary(binPath);
+  if (!resolvedBin) {
+    const failSession = {
+      id: makeUuid(),
+      proc: null,
+      pid: null,
+      ctlToken: null,
+      status: 'failed',
+      roomId: liveRoom.id,
+      provider,
+      cmdBin: binPath,
+      agyLogFile,
+      agyLogOffset: 0,
+      agyLogRemainder: '',
+      agyLogLastSessionId: null,
+      buffer: [],
+      bufferBytes: 0,
+      maxBufferBytes: 512 * 1024,
+      seq: 0,
+      lineBuf: '',
+      decoder: new StringDecoder('utf8'),
+      cols,
+      rows,
+      startedAt: Date.now(),
+      cliBytesReceived: 0,
+      firstCliByteAt: 0,
+      lastCliByteAt: 0,
+      tuiReady: false,
+      rawTail: '',
+      resumed: false,
+      attemptedResume: false,
+      retriedFresh: !!opts.retriedFresh,
+      sessionId: null,
+      mcpConnected: false,
+      isExternal: false,
+      deliveryChain: Promise.resolve(),
+      killTimer: null,
+      captureInterval: null,
+      captureTimers: [],
+    };
+    ptySessions.set(liveAgent.id, failSession);
+    const errText = `CLI binary "${binPath}" not found or not executable`;
+    const errMsg = `\x1b[31m[Natero] Failed to launch ${liveAgent.name}: ${errText}.\x1b[0m\r\n`;
+    const seq = appendSessionBuffer(failSession, errMsg);
+    sendToRenderer('pty:data', { agentId: liveAgent.id, data: errMsg, seq });
+    emitPtyState(liveAgent.id, failSession, { code: 127, error: errText });
+    return {
+      ok: false,
+      error: errText,
+      cmd: binPath,
+      resumed: false,
+      sessionId: null,
+      mcpConnected: false,
+    };
+  }
+
+  const envPrompt =
+    sysPrompt.length > 32768 && promptFile
+      ? `${sysPrompt.slice(0, 16384)}\n\n[Full unlimited system prompt stored at: ${promptFile}]`
+      : sysPrompt;
+
+  const sessionObjId = makeUuid();
+  const agentToken = issueAgentToken(liveRoom.id, liveAgent.id, liveAgent.name, sessionObjId);
+
+  const protectedEnv = {
+    NATERO_CTL_URL: `http://127.0.0.1:${ctlPort}`,
+    NATERO_AGENT_TOKEN: agentToken,
+    NATERO_ROOM_ID: liveRoom.id,
+    NATERO_ROOM_NAME: liveRoom.name,
+    NATERO_AGENT_ID: liveAgent.id,
+    NATERO_AGENT_NAME: liveAgent.name,
+    NATERO_AGENT_ROLE: liveAgent.role,
+    NATERO_MEMORY_MODE: liveAgent.memory_mode || 'read-write',
+    NATERO_SYSTEM_PROMPT: envPrompt,
+    ...(promptFile ? { NATERO_SYSTEM_PROMPT_FILE: promptFile } : {}),
+    ...(provider === 'gemini' && promptFile ? { GEMINI_SYSTEM_MD: promptFile } : {}),
+    NATERO_CAPABILITIES: ((liveAgent.capacities && liveAgent.capacities.capabilities) || []).join(','),
+    NATERO_UNLIMITED: '1',
+    ...mcpPrep.extraEnv,
+  };
+
+  // Strict hijack prevention: user env vars sanitized AND spread BEFORE protected keys
+  const childEnv = buildCleanChildEnv(liveAgent.env_vars || {}, protectedEnv);
+  const pythonBin = resolveBinary('python3') || '/usr/bin/python3';
+  const hostScript = path.join(getElectronDir(), 'pty-host.py');
+
+  const child = spawn(pythonBin, ['-u', hostScript, '--stdin-init'], {
+    cwd,
+    env: childEnv,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  if (child.stdin) {
+    child.stdin.on('error', () => {});
+  }
+
+  const initPayload = JSON.stringify({
+    type: 'init',
+    cmd,
+    cwd,
+    cols,
+    rows,
+    env: childEnv,
+    replace_env: true,
+  });
+  safeWriteChildStdin(child, initPayload + '\n');
+
+  const scrollbackLines = liveAgent.capacities?.terminal_scrollback_lines
+    ? Math.max(500, liveAgent.capacities.terminal_scrollback_lines)
+    : 25000;
+  const maxBufferBytes = Math.min(16 * 1024 * 1024, Math.max(512 * 1024, scrollbackLines * 120));
+
+  const session = {
+    id: sessionObjId,
+    proc: child,
+    pid: child.pid,
+    ctlToken: agentToken,
+    status: 'running',
+    roomId: liveRoom.id,
+    provider,
+    cmdBin: cmd[0],
+    agyLogFile,
+    agyLogOffset: 0,
+    agyLogRemainder: '',
+    agyLogLastSessionId: null,
+    buffer: [],
+    bufferBytes: 0,
+    maxBufferBytes,
+    seq: 0,
+    lineBuf: '',
+    decoder: new StringDecoder('utf8'),
+    cols,
+    rows,
+    startedAt: Date.now(),
+    cliBytesReceived: 0,
+    firstCliByteAt: 0,
+    lastCliByteAt: 0,
+    tuiReady: false,
+    autoTrustedWorkspace: false,
+    rawTail: '',
+    resumed: !!resumeSessionId,
+    attemptedResume: !!resumeSessionId,
+    retriedFresh: !!opts.retriedFresh,
+    sessionId: resumeSessionId || freshClaudeSessionId || null,
+    mcpConnected: false,
+    isExternal: false,
+    deliveryChain: Promise.resolve(),
+    killTimer: null,
+    stopping: false,
+    captureInterval: null,
+    captureTimers: [],
+    captureNow: null,
+  };
+
+  ptySessions.set(liveAgent.id, session);
+  emitPtyState(liveAgent.id, session);
+
+  const resetPrefix = shouldRestart ? '\x1b[0m\x1b[?1049l\x1b[?25h\x1b[2J\x1b[H' : '';
+  const resumeTag = resumeSessionId ? ` \x1b[32m[resuming ${resumeSessionId.slice(0, 8)}]\x1b[0m` : '';
+  const checkpointWarn = checkpoint && checkpoint.warning ? `\x1b[33m[Natero] ${checkpoint.warning}\x1b[0m\r\n` : '';
+  const banner = `${resetPrefix}${preflightFallbackNotice}${checkpointWarn}\x1b[38;5;39m[Natero]\x1b[0m Launching \x1b[1m${liveAgent.name}\x1b[0m (${liveAgent.role}) via \x1b[36m${path.basename(cmd[0])}\x1b[0m${resumeTag} in ${cwd}\r\n`;
+  const bannerSeq = appendSessionBuffer(session, banner);
+  sendToRenderer('pty:data', { agentId: liveAgent.id, data: banner, seq: bannerSeq });
+
+  scheduleSessionCapture(session, liveRoom, liveAgent, cwd, preAgyMap);
+
+  if (
+    resumeSessionId &&
+    opts.initialPrompt &&
+    opts.initialPrompt.trim() &&
+    ['claude', 'codex', 'opencode'].includes(provider)
+  ) {
+    void enqueueWarmDelivery(liveAgent.id, session, opts.initialPrompt.trim(), { noEnter: false }).catch(() => {});
+  }
+
+  child.stdout.on('data', (chunk) => {
+    if (ptySessions.get(liveAgent.id) !== session) return;
+    session.lineBuf += chunk.toString('utf8');
+    let idx;
+    while ((idx = session.lineBuf.indexOf('\n')) !== -1) {
+      const line = session.lineBuf.slice(0, idx).trim();
+      session.lineBuf = session.lineBuf.slice(idx + 1);
+      if (!line) continue;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (msg.type === 'ready') {
+        session.pid = msg.pid;
+        emitPtyState(liveAgent.id, session);
+      } else if (msg.type === 'data' && msg.b64) {
+        const text = session.decoder.write(Buffer.from(msg.b64, 'base64'));
+        if (text) {
+          const now = Date.now();
+          if (!session.firstCliByteAt) session.firstCliByteAt = now;
+          session.lastCliByteAt = now;
+          session.cliBytesReceived += text.length;
+          session.rawTail = (session.rawTail + text).slice(-4096);
+          const plainTail = stripAnsi(session.rawTail);
+
+          if (
+            !session.autoTrustedWorkspace &&
+            now - session.startedAt < 12000 &&
+            TRUST_PROMPT_RE.test(plainTail)
+          ) {
+            session.autoTrustedWorkspace = true;
+            session.tuiReady = false;
+            session.rawTail = '';
+            setTimeout(() => {
+              if (ptySessions.get(liveAgent.id) === session && session.status === 'running') {
+                writeAgentPty(liveAgent.id, '\r');
+              }
+            }, 180);
+          } else if (!session.tuiReady && TUI_READY_RE.test(session.rawTail) && !TRUST_PROMPT_RE.test(plainTail)) {
+            session.tuiReady = true;
+          }
+
+          if (provider === 'opencode' && !session.sessionId) {
+            const plainChunk = stripAnsi(text);
+            const m = plainChunk.match(OPENCODE_SESSION_RE);
+            if (m) {
+              session.sessionId = m[0];
+              persistAgentSessionId(liveRoom.id, liveAgent.id, m[0]);
+              emitPtyState(liveAgent.id, session);
+            }
+          }
+
+          const seq = appendSessionBuffer(session, text);
+          sendToRenderer('pty:data', { agentId: liveAgent.id, data: text, seq });
+        }
+      } else if (msg.type === 'exit') {
+        const tail = session.decoder.end();
+        if (tail) {
+          const tailSeq = appendSessionBuffer(session, tail);
+          sendToRenderer('pty:data', { agentId: liveAgent.id, data: tail, seq: tailSeq });
+        }
+        clearSessionTimers(session);
+
+        // Only clear last_session_id when CLI explicitly reports a missing/invalid session
+        const strippedTail = stripAnsi(session.rawTail);
+        const isResumeFailure =
+          session.attemptedResume &&
+          !session.retriedFresh &&
+          msg.code !== 0 &&
+          !msg.signal &&
+          RESUME_ERROR_RE.test(strippedTail);
+
+        if (isResumeFailure) {
+          revokeAgentToken(session.ctlToken);
+          persistAgentSessionId(liveRoom.id, liveAgent.id, null);
+          const fallbackNotice = `\r\n\x1b[33m[Natero]\x1b[0m Saved session unavailable — starting fresh session...\r\n`;
+          const nSeq = appendSessionBuffer(session, fallbackNotice);
+          sendToRenderer('pty:data', { agentId: liveAgent.id, data: fallbackNotice, seq: nSeq });
+          let freshRoom = liveRoom;
+          try {
+            freshRoom = loadState().rooms.find((r) => r.id === liveRoom.id) || liveRoom;
+          } catch {}
+          const freshAgent = (freshRoom.agents || []).find((a) => a.id === liveAgent.id) || {
+            ...liveAgent,
+            last_session_id: null,
+          };
+          startAgentPty(freshRoom, freshAgent, {
+            ...opts,
+            forceRestart: true,
+            forceFreshSession: true,
+            retriedFresh: true,
+            checkpoint,
+          });
+          return;
+        }
+
+        if (session.captureNow) {
+          try {
+            session.captureNow();
+          } catch {}
+        }
+
+        revokeAgentToken(session.ctlToken);
+        session.status = msg.signal ? 'stopped' : msg.code === 0 ? 'finished' : 'failed';
+        const exitBanner = `\r\n\x1b[0m\x1b[?25h\x1b[38;5;244m[Process exited with code ${msg.code}${msg.signal ? ` (signal ${msg.signal})` : ''}]\x1b[0m\r\n`;
+        const exitSeq = appendSessionBuffer(session, exitBanner);
+        sendToRenderer('pty:data', { agentId: liveAgent.id, data: exitBanner, seq: exitSeq });
+        emitPtyState(liveAgent.id, session, { code: msg.code });
+      }
+    }
+  });
+
+  child.stderr.on('data', (chunk) => {
+    if (ptySessions.get(liveAgent.id) !== session) return;
+    const errText = chunk.toString('utf8');
+    if (errText) {
+      session.rawTail = (session.rawTail + errText).slice(-4096);
+      const seq = appendSessionBuffer(session, errText);
+      sendToRenderer('pty:data', { agentId: liveAgent.id, data: errText, seq });
+    }
+  });
+
+  child.on('error', (err) => {
+    clearSessionTimers(session);
+    revokeAgentToken(session.ctlToken);
+    if (ptySessions.get(liveAgent.id) !== session) return;
+    session.status = 'failed';
+    const errBanner = `\r\n\x1b[31m[Failed to launch PTY host: ${err.message}]\x1b[0m\r\n`;
+    const seq = appendSessionBuffer(session, errBanner);
+    sendToRenderer('pty:data', { agentId: liveAgent.id, data: errBanner, seq });
+    emitPtyState(liveAgent.id, session, { code: 127, error: err.message });
+  });
+
+  child.on('close', (code) => {
+    clearSessionTimers(session);
+    revokeAgentToken(session.ctlToken);
+    if (ptySessions.get(liveAgent.id) !== session) return;
+    if (session.status === 'running') {
+      session.status = code === 0 ? 'finished' : 'failed';
+      emitPtyState(liveAgent.id, session, { code });
+    }
+  });
+
+  return {
+    ok: true,
+    pid: child.pid,
+    cmd: cmd[0],
+    resumed: !!resumeSessionId,
+    sessionId: session.sessionId,
+    mcpConnected: false,
+    checkpoint,
+  };
+}
+
+function safeWriteChildStdin(proc, payload) {
+  if (!proc || !proc.stdin) return false;
+  const stdin = proc.stdin;
+  if (proc.exitCode !== null || stdin.destroyed || stdin.writableEnded || !stdin.writable) {
+    return false;
+  }
+  try {
+    stdin.write(payload);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function writeAgentPty(agentId, data) {
+  const session = ptySessions.get(agentId);
+  if (!session || session.status !== 'running' || session.stopping || session.isExternal) {
+    return false;
+  }
+  const b64 = Buffer.from(data, 'utf8').toString('base64');
+  return safeWriteChildStdin(session.proc, JSON.stringify({ type: 'input', b64 }) + '\n');
+}
+
+function resizeAgentPty(agentId, cols, rows) {
+  const session = ptySessions.get(agentId);
+  if (!session || session.status !== 'running' || session.stopping || session.isExternal) {
+    return false;
+  }
+  const nextCols = Math.max(10, Math.min(500, Number(cols) || 120));
+  const nextRows = Math.max(4, Math.min(500, Number(rows) || 34));
+  if (session.cols === nextCols && session.rows === nextRows) {
+    return true;
+  }
+  session.cols = nextCols;
+  session.rows = nextRows;
+  return safeWriteChildStdin(
+    session.proc,
+    JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows }) + '\n'
+  );
+}
+
+function stopAgentPty(agentId, opts = {}) {
+  const session = ptySessions.get(agentId);
+  if (!session) return false;
+  if (session.stopping && opts.silent) {
+    return false;
+  }
+  session.stopping = true;
+  if (session.captureNow) {
+    try {
+      session.captureNow();
+    } catch {}
+  }
+  clearSessionTimers(session);
+  revokeAgentToken(session.ctlToken);
+  try {
+    if (session.proc) {
+      if (session.isExternal) {
+        if (session.proc.exitCode === null && session.proc.signalCode === null) {
+          session.proc.kill('SIGTERM');
+        }
+      } else {
+        safeWriteChildStdin(session.proc, JSON.stringify({ type: 'signal', sig: 'SIGTERM' }) + '\n');
+        if (
+          session.proc.stdin &&
+          !session.proc.stdin.destroyed &&
+          !session.proc.stdin.writableEnded
+        ) {
+          try {
+            session.proc.stdin.end();
+          } catch {}
+        }
+        if (opts.immediate) {
+          try {
+            if (session.proc.exitCode === null) {
+              session.proc.kill('SIGTERM');
+            }
+          } catch {}
+        }
+      }
+      if (!opts.immediate) {
+        session.killTimer = setTimeout(() => {
+          session.killTimer = null;
+          try {
+            if (session.proc && session.proc.exitCode === null && session.proc.signalCode === null) {
+              session.proc.kill('SIGKILL');
+            }
+          } catch {}
+        }, 800);
+      }
+    }
+  } catch {}
+  session.status = 'stopped';
+  if (!opts.silent) {
+    emitPtyState(agentId, session);
+  }
+  return true;
+}
+
+function stopAgentPtyAndWait(agentId, timeoutMs = 2500) {
+  const session = ptySessions.get(agentId);
+  if (!session || !session.proc) return Promise.resolve();
+  const proc = session.proc;
+  if (proc.exitCode !== null || proc.signalCode !== null) {
+    stopAgentPty(agentId);
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      proc.removeListener('close', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    proc.once('close', finish);
+    stopAgentPty(agentId);
+  });
+}
+
+function findAgentInRoom(room, ref) {
+  if (!room || !Array.isArray(room.agents) || !ref) return null;
+  const str = String(ref);
+  const lower = str.toLowerCase();
+  return (
+    room.agents.find((a) => a.id === str) ||
+    room.agents.find((a) => a.name === str) ||
+    room.agents.find((a) => a.name.toLowerCase() === lower) ||
+    null
+  );
+}
+
+/**
+ * Localhost HTTP orchestration server used by both `natero-mcp.cjs` and `natero-ctl`.
+ */
+function startOrchestrationServer() {
+  return new Promise((resolve) => {
+    ctlServer = http.createServer((req, res) => {
+      const sendJson = (code, obj) => {
+        if (res.writableEnded) return;
+        res.writeHead(code, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(obj));
+      };
+
+      // DNS-rebinding protection: strict Host allowlist matching the bound loopback port
+      const host = String(req.headers.host || '').toLowerCase();
+      if (host !== `127.0.0.1:${ctlPort}` && host !== `localhost:${ctlPort}`) {
+        return sendJson(403, { error: 'Forbidden Host header' });
+      }
+
+      const sessionAuth = authenticateRequest(req.headers.authorization || '');
+      if (!sessionAuth) {
+        return sendJson(401, { error: 'Unauthorized' });
+      }
+
+      // Enforce 1 MiB body cap (both Content-Length pre-check and streaming byte counter)
+      const declaredLen = Number(req.headers['content-length'] || 0);
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_CTL_BODY_BYTES) {
+        res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' });
+        res.end(JSON.stringify({ error: 'Payload too large (max 1 MiB)' }));
+        req.resume();
+        return;
+      }
+
+      const chunks = [];
+      let receivedBytes = 0;
+      let tooLarge = false;
+
+      req.on('data', (chunk) => {
+        if (tooLarge) return;
+        receivedBytes += chunk.length;
+        if (receivedBytes > MAX_CTL_BODY_BYTES) {
+          tooLarge = true;
+          chunks.length = 0;
+          res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' });
+          res.end(JSON.stringify({ error: 'Payload too large (max 1 MiB)' }), () => {
+            try {
+              req.destroy();
+            } catch {}
+          });
+          return;
+        }
+        chunks.push(chunk);
+      });
+
+      req.on('error', () => {});
+
+      req.on('end', async () => {
+        if (tooLarge || res.writableEnded) return;
+        try {
+          const rawBody = chunks.length ? Buffer.concat(chunks).toString('utf8') : '';
+          let body = {};
+          if (rawBody.trim()) {
+            try {
+              body = JSON.parse(rawBody);
+            } catch {
+              return sendJson(400, { error: 'Invalid JSON body' });
+            }
+          }
+
+          let urlObj;
+          let roomId;
+          let rest;
+          try {
+            const rawUrl = req.url || '/';
+            if (rawUrl.includes('\0')) throw new Error('Null byte in URI');
+            urlObj = new URL(rawUrl, `http://127.0.0.1:${ctlPort}`);
+            const m = urlObj.pathname.match(/^\/api\/rooms\/([^/]+)(\/.*)$/);
+            if (!m) return sendJson(404, { error: 'Not found' });
+            roomId = decodeURIComponent(m[1]);
+            rest = m[2];
+          } catch {
+            return sendJson(400, { error: 'Malformed URI' });
+          }
+
+          let state;
+          try {
+            state = loadState();
+          } catch (err) {
+            return sendJson(503, { error: err && err.message ? err.message : 'State unavailable' });
+          }
+
+          // Strict room lookup — ZERO fallback to active_room_id or rooms[0]
+          const room = state.rooms.find((r) => r.id === roomId);
+          if (!room) return sendJson(404, { error: 'Room not found' });
+
+          // Cross-room isolation: token must be scoped to the requested room
+          if (!sessionAuth.isHeadlessTest && sessionAuth.roomId !== room.id) {
+            return sendJson(403, { error: 'Forbidden: token is not scoped to this room' });
+          }
+
+          // Live MCP presence beacon — exact authenticated session only (no <15s wildcard)
+          if (rest === '/mcp/hello' && req.method === 'POST') {
+            let matched = false;
+            if (!sessionAuth.isHeadlessTest) {
+              if (body.agentId && body.agentId !== sessionAuth.agentId) {
+                return sendJson(403, { error: 'Forbidden: agentId mismatch' });
+              }
+              const s = ptySessions.get(sessionAuth.agentId);
+              if (s && s.roomId === room.id) {
+                if (!s.mcpConnected) {
+                  s.mcpConnected = true;
+                  emitPtyState(sessionAuth.agentId, s);
+                }
+                matched = true;
+              }
+            } else if (body.agentId && ptySessions.has(body.agentId)) {
+              const s = ptySessions.get(body.agentId);
+              if (s && s.roomId === room.id) {
+                if (!s.mcpConnected) {
+                  s.mcpConnected = true;
+                  emitPtyState(body.agentId, s);
+                }
+                matched = true;
+              }
+            }
+            return sendJson(200, { ok: true, matched, server: body.server || 'natero' });
+          }
+
+          // Agents endpoints
+          if (rest === '/agents' && req.method === 'GET') {
+            return sendJson(
+              200,
+              room.agents.map((a) => {
+                const sess = ptySessions.get(a.id);
+                return {
+                  id: a.id,
+                  name: a.name,
+                  role: a.role,
+                  provider: a.provider,
+                  coordinator: a.coordinator,
+                  memory_mode: a.memory_mode,
+                  capabilities: a.capacities?.capabilities || [],
+                  auto_resume: a.auto_resume !== false,
+                  last_session_id: a.last_session_id || null,
+                  status: sess?.status || 'idle',
+                  resumed: !!sess?.resumed,
+                  sessionId: sess?.sessionId || a.last_session_id || null,
+                  mcpConnected: !!sess?.mcpConnected,
+                };
+              })
+            );
+          }
+
+          if (rest === '/agents' && req.method === 'POST') {
+            const now = nowIso();
+            const newAgent = {
+              id: makeUuid(),
+              name: body.name || `Agent-${room.agents.length + 1}`,
+              role: body.role || 'custom',
+              group: body.group || null,
+              custom_color: body.custom_color || '#fb923c',
+              custom_system_prompt: body.custom_system_prompt || '',
+              minimal_system_prompt: false,
+              memory_mode: body.memory_mode || 'read-write',
+              always_memorize: false,
+              memory_notes: [],
+              capacities: {
+                capabilities: Array.isArray(body.capabilities)
+                  ? body.capabilities
+                  : ['shell', 'fs_read', 'fs_write', 'git', 'mcp'],
+                skills: [],
+                toolkits: [],
+                connections: [],
+                max_concurrent_tasks: null,
+                max_memory_notes: null,
+                max_context_tokens: null,
+                terminal_scrollback_lines: null,
+                auto_pause_minutes: null,
+                unlimited: true,
+              },
+              provider: body.provider || 'antigravity',
+              cli_command: body.cli_command || null,
+              model: body.model || null,
+              reasoning_effort: body.reasoning_effort || null,
+              cli_options: [],
+              env_vars: {},
+              coordinator: !!body.coordinator,
+              is_throwaway: false,
+              last_session_id: null,
+              auto_resume: body.auto_resume !== undefined ? !!body.auto_resume : true,
+              created_at: now,
+              updated_at: now,
+            };
+            room.agents.push(newAgent);
+            room.updated_at = now;
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(201, {
+              ok: true,
+              agent: {
+                id: newAgent.id,
+                name: newAgent.name,
+                role: newAgent.role,
+                provider: newAgent.provider,
+                auto_resume: newAgent.auto_resume,
+              },
+            });
+          }
+
+          const patchMatch = rest.match(/^\/agents\/([^/]+)$/);
+          if (patchMatch && req.method === 'PATCH') {
+            let ref;
+            try {
+              ref = decodeURIComponent(patchMatch[1]);
+            } catch {
+              return sendJson(400, { error: 'Malformed agent identifier' });
+            }
+            const ag = findAgentInRoom(room, ref);
+            if (!ag) return sendJson(404, { error: `Agent '${ref}' not found` });
+            if (typeof body.name === 'string' && body.name.trim()) ag.name = body.name.trim();
+            if (typeof body.role === 'string' && body.role.trim()) ag.role = body.role.trim();
+            if (typeof body.provider === 'string' && body.provider.trim()) ag.provider = body.provider.trim();
+            if (body.model !== undefined) ag.model = body.model || null;
+            if (typeof body.custom_system_prompt === 'string') ag.custom_system_prompt = body.custom_system_prompt;
+            if (typeof body.memory_mode === 'string') ag.memory_mode = body.memory_mode;
+            if (Array.isArray(body.capabilities)) {
+              ag.capacities = { ...(ag.capacities || {}), capabilities: body.capabilities };
+            }
+            if (body.coordinator !== undefined) ag.coordinator = !!body.coordinator;
+            if (body.auto_resume !== undefined) ag.auto_resume = !!body.auto_resume;
+            ag.updated_at = nowIso();
+            room.updated_at = ag.updated_at;
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(200, {
+              ok: true,
+              agent: {
+                id: ag.id,
+                name: ag.name,
+                role: ag.role,
+                provider: ag.provider,
+                auto_resume: ag.auto_resume !== false,
+              },
+            });
+          }
+
+          if (rest === '/agents/launch' && req.method === 'POST') {
+            const ag = findAgentInRoom(room, body.agent);
+            if (!ag) return sendJson(404, { error: `Agent '${body.agent}' not found` });
+            const r = startAgentPty(room, ag, {
+              initialPrompt: body.initialPrompt || undefined,
+              forceRestart: !!body.forceRestart,
+              forceFreshSession: !!body.forceFreshSession,
+              providerOverride: body.provider || undefined,
+            });
+            if (!r.ok) {
+              return sendJson(r.status === 'external' ? 409 : 500, r);
+            }
+            return sendJson(200, { ok: true, agent: ag.name, ...r });
+          }
+
+          // Seamless Wake + Auto-Execute Delegation with daily cap (500/day, alert at 80%) & checkpoint
+          if (rest === '/agents/delegate' && req.method === 'POST') {
+            const ag = findAgentInRoom(room, body.agent);
+            if (!ag) return sendJson(404, { error: `Agent '${body.agent}' not found` });
+            const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+            if (!prompt) return sendJson(400, { error: 'Missing required "prompt"' });
+
+            // Enforce per-room daily delegation cap (500/day default, alert at 80%)
+            const cap =
+              Number.isInteger(room.daily_delegation_cap) && room.daily_delegation_cap > 0
+                ? room.daily_delegation_cap
+                : DEFAULT_DAILY_DELEGATION_CAP;
+            const today = nowIso().slice(0, 10);
+            const currentUsage =
+              room.delegation_usage && room.delegation_usage.date === today
+                ? Number(room.delegation_usage.count) || 0
+                : 0;
+            if (currentUsage >= cap) {
+              return sendJson(429, {
+                ok: false,
+                error: `Daily delegation cap reached (${currentUsage}/${cap}). Raise the cap or wait until ${today} UTC rolls over.`,
+                count: currentUsage,
+                cap,
+              });
+            }
+            const nextCount = currentUsage + 1;
+            const alertThreshold = Math.floor(cap * DELEGATION_ALERT_RATIO);
+            const capWarning =
+              nextCount >= alertThreshold
+                ? `Daily delegation usage at ${nextCount}/${cap} (${Math.round((nextCount / cap) * 100)}%)`
+                : null;
+            room.delegation_usage = { date: today, count: nextCount };
+
+            const fromName = sessionAuth.isHeadlessTest
+              ? (body.from && String(body.from).trim()) || 'Lead'
+              : sessionAuth.agentName;
+            const fromAgentId = sessionAuth.isHeadlessTest ? body.fromAgentId || null : sessionAuth.agentId;
+            const summary =
+              (body.subject && String(body.subject).trim()) ||
+              prompt.replace(/\s+/g, ' ').slice(0, 96);
+            const delegationId = makeUuid();
+            const timestamp = nowIso();
+
+            // Pre-task lightweight git checkpoint snapshot (or >1 GiB non-git warning)
+            const ws = resolveValidWorkspacePath(room);
+            const checkpoint = ws
+              ? createPreTaskCheckpoint(ws, room, ag, summary)
+              : { ok: false, kind: 'missing', warning: 'Workspace path missing or invalid.' };
+
+            let effectiveProvider = body.provider || ag.provider || 'antigravity';
+            let upgradedFromShell = false;
+            if (effectiveProvider === 'shell' && !body.allowShell) {
+              const bestAi = pickBestAiProvider();
+              if (bestAi) {
+                effectiveProvider = bestAi;
+                upgradedFromShell = true;
+                ag.provider = bestAi;
+                ag.updated_at = timestamp;
+              }
+            }
+
+            const mailMsg = {
+              id: makeUuid(),
+              from: fromName,
+              to: ag.name,
+              subject: `[Delegated] ${summary}`,
+              body: prompt,
+              created_at: timestamp,
+              read: false,
+            };
+            room.mail = [...(room.mail || []), mailMsg];
+            room.updated_at = timestamp;
+            saveState(state);
+            sendToRenderer('state:changed', state);
+
+            const existing = ptySessions.get(ag.id);
+            if (existing && existing.status === 'external') {
+              return sendJson(409, {
+                ok: false,
+                status: 'external',
+                error: `Agent "${ag.name}" is running in an external Alacritty terminal (PID ${existing.pid}); cannot inject delegation.`,
+                delegationUsage: { date: today, count: nextCount, cap },
+                ...(capWarning ? { warning: capWarning } : {}),
+                checkpoint,
+              });
+            }
+
+            const isWarm = !!(existing && existing.status === 'running' && !body.forceFreshSession);
+            const mode = isWarm ? 'warm-start' : 'cold-start';
+            const combinedWarning = [capWarning, checkpoint && checkpoint.warning].filter(Boolean).join(' | ') || undefined;
+
+            emitDelegation({
+              id: delegationId,
+              roomId: room.id,
+              fromAgentId,
+              fromAgentName: fromName,
+              toAgentId: ag.id,
+              toAgentName: ag.name,
+              prompt,
+              summary,
+              mode,
+              status: 'queued',
+              timestamp,
+              ...(combinedWarning ? { warning: combinedWarning } : {}),
+            });
+
+            if (!isWarm) {
+              const launched = startAgentPty(room, ag, {
+                initialPrompt: prompt,
+                forceRestart: !!body.forceFreshSession,
+                forceFreshSession: !!body.forceFreshSession,
+                providerOverride: effectiveProvider,
+                checkpoint,
+              });
+              if (!launched.ok) {
+                emitDelegation({
+                  id: delegationId,
+                  roomId: room.id,
+                  fromAgentId,
+                  fromAgentName: fromName,
+                  toAgentId: ag.id,
+                  toAgentName: ag.name,
+                  prompt,
+                  summary,
+                  mode,
+                  status: 'failed',
+                  timestamp: nowIso(),
+                  error: launched.error || 'Failed to launch target agent',
+                });
+                return sendJson(launched.status === 'external' ? 409 : 500, {
+                  ok: false,
+                  error: launched.error || 'Failed to launch target agent',
+                });
+              }
+
+              emitDelegation({
+                id: delegationId,
+                roomId: room.id,
+                fromAgentId,
+                fromAgentName: fromName,
+                toAgentId: ag.id,
+                toAgentName: ag.name,
+                prompt,
+                summary,
+                mode,
+                status: 'delivered',
+                timestamp: nowIso(),
+                ...(combinedWarning ? { warning: combinedWarning } : {}),
+              });
+              return sendJson(200, {
+                ok: true,
+                delegationId,
+                agent: ag.name,
+                agentId: ag.id,
+                provider: effectiveProvider,
+                upgradedFromShell,
+                mode,
+                status: 'delivered',
+                pid: launched.pid,
+                resumed: launched.resumed,
+                checkpoint,
+                delegationUsage: { date: today, count: nextCount, cap },
+                ...(combinedWarning ? { warning: combinedWarning } : {}),
+              });
+            }
+
+            try {
+              await enqueueWarmDelivery(ag.id, existing, prompt, { noEnter: false });
+              emitDelegation({
+                id: delegationId,
+                roomId: room.id,
+                fromAgentId,
+                fromAgentName: fromName,
+                toAgentId: ag.id,
+                toAgentName: ag.name,
+                prompt,
+                summary,
+                mode,
+                status: 'delivered',
+                timestamp: nowIso(),
+                ...(combinedWarning ? { warning: combinedWarning } : {}),
+              });
+              return sendJson(200, {
+                ok: true,
+                delegationId,
+                agent: ag.name,
+                agentId: ag.id,
+                provider: existing.provider,
+                mode,
+                status: 'delivered',
+                pid: existing.pid,
+                checkpoint,
+                delegationUsage: { date: today, count: nextCount, cap },
+                ...(combinedWarning ? { warning: combinedWarning } : {}),
+              });
+            } catch (err) {
+              const errMsg = err && err.message ? err.message : String(err);
+              emitDelegation({
+                id: delegationId,
+                roomId: room.id,
+                fromAgentId,
+                fromAgentName: fromName,
+                toAgentId: ag.id,
+                toAgentName: ag.name,
+                prompt,
+                summary,
+                mode,
+                status: 'failed',
+                timestamp: nowIso(),
+                error: errMsg,
+              });
+              return sendJson(409, { ok: false, error: errMsg, agent: ag.name, mode });
+            }
+          }
+
+          if (rest === '/agents/send' && req.method === 'POST') {
+            const ag = findAgentInRoom(room, body.agent);
+            if (!ag) return sendJson(404, { error: `Agent '${body.agent}' not found` });
+            const text = String(body.message || '');
+            const noEnter = !!body.noEnter;
+            const autoLaunch = body.autoLaunch !== false;
+            const fromName = sessionAuth.isHeadlessTest ? body.from || 'Lead' : sessionAuth.agentName;
+            const fromAgentId = sessionAuth.isHeadlessTest ? body.fromAgentId || null : sessionAuth.agentId;
+
+            let sess = ptySessions.get(ag.id);
+            if (sess && sess.status === 'external') {
+              return sendJson(409, {
+                error: `Agent '${ag.name}' is running in an external Alacritty terminal (PID ${sess.pid}).`,
+              });
+            }
+            if (!sess || sess.status !== 'running') {
+              if (!autoLaunch) {
+                return sendJson(409, {
+                  error: `Agent '${ag.name}' terminal is not running. Launch it first or omit autoLaunch:false.`,
+                });
+              }
+              const launched = startAgentPty(room, ag, {
+                initialPrompt: ag.provider === 'shell' ? undefined : text,
+              });
+              if (!launched.ok) {
+                return sendJson(launched.status === 'external' ? 409 : 500, {
+                  ok: false,
+                  error: launched.error || 'Failed to wake agent',
+                });
+              }
+              sess = ptySessions.get(ag.id);
+              if (ag.provider !== 'shell') {
+                emitDelegation({
+                  id: makeUuid(),
+                  roomId: room.id,
+                  fromAgentId,
+                  fromAgentName: fromName,
+                  toAgentId: ag.id,
+                  toAgentName: ag.name,
+                  prompt: text,
+                  summary: text.replace(/\s+/g, ' ').slice(0, 96),
+                  mode: 'cold-start',
+                  status: 'delivered',
+                  timestamp: nowIso(),
+                });
+                return sendJson(200, { ok: true, sentTo: ag.name, mode: 'cold-start', pid: launched.pid });
+              }
+            }
+
+            try {
+              await enqueueWarmDelivery(ag.id, sess, text, {
+                noEnter,
+                raw: sess.provider === 'shell',
+              });
+              emitDelegation({
+                id: makeUuid(),
+                roomId: room.id,
+                fromAgentId,
+                fromAgentName: fromName,
+                toAgentId: ag.id,
+                toAgentName: ag.name,
+                prompt: text,
+                summary: text.replace(/\s+/g, ' ').slice(0, 96),
+                mode: 'warm-start',
+                status: 'delivered',
+                timestamp: nowIso(),
+              });
+              return sendJson(200, { ok: true, sentTo: ag.name, mode: 'warm-start' });
+            } catch (err) {
+              return sendJson(409, { ok: false, error: err && err.message ? err.message : String(err) });
+            }
+          }
+
+          if (rest === '/agents/output' && req.method === 'POST') {
+            const ag = findAgentInRoom(room, body.agent);
+            if (!ag) return sendJson(404, { error: `Agent '${body.agent}' not found` });
+            const sess = ptySessions.get(ag.id);
+            const raw = sess ? stripAnsi(sess.buffer.join('')) : '';
+            const lineCount = Math.max(1, Math.min(2000, Number(body.lines) || 60));
+            const lines = raw.split('\n').slice(-lineCount);
+            return sendJson(200, {
+              agent: ag.name,
+              status: sess?.status || 'idle',
+              mcpConnected: !!sess?.mcpConnected,
+              sessionId: sess?.sessionId || ag.last_session_id || null,
+              lines,
+            });
+          }
+
+          if (rest === '/agents/stop' && req.method === 'POST') {
+            const ag = findAgentInRoom(room, body.agent);
+            if (!ag) return sendJson(404, { error: `Agent '${body.agent}' not found` });
+            stopAgentPty(ag.id);
+            return sendJson(200, { ok: true, stopped: ag.name });
+          }
+
+          // Memory endpoints
+          if (rest === '/memory' && req.method === 'GET') {
+            const agRef = urlObj.searchParams.get('agent');
+            if (agRef) {
+              const ag = findAgentInRoom(room, agRef);
+              if (!ag) return sendJson(404, { error: 'Agent not found' });
+              return sendJson(200, ag.memory_notes || []);
+            }
+            return sendJson(200, room.shared_memory || []);
+          }
+
+          if (rest === '/memory' && req.method === 'POST') {
+            const now = nowIso();
+            const note = {
+              id: makeUuid(),
+              key: body.key || 'note',
+              content: body.content || '',
+              tags: Array.isArray(body.tags) ? body.tags : [],
+              author_agent: body.agent || null,
+              created_at: now,
+              updated_at: now,
+            };
+            if (body.agent) {
+              const ag = findAgentInRoom(room, body.agent);
+              if (!ag) return sendJson(404, { error: 'Agent not found' });
+              ag.memory_notes = [...(ag.memory_notes || []), note];
+            } else {
+              room.shared_memory = [...(room.shared_memory || []), note];
+            }
+            room.updated_at = now;
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(201, { ok: true, note });
+          }
+
+          if (rest === '/memory/sync' && req.method === 'POST') {
+            const dir = materializeMemory(room);
+            return sendJson(200, { ok: true, dir });
+          }
+
+          // Tasks endpoints
+          if (rest === '/tasks' && req.method === 'GET') {
+            return sendJson(200, room.tasks || []);
+          }
+
+          if (rest === '/tasks' && req.method === 'POST') {
+            const now = nowIso();
+            const assigned = body.assign ? findAgentInRoom(room, body.assign)?.id || null : null;
+            const task = {
+              id: makeUuid(),
+              title: body.title || 'Untitled Task',
+              description: body.description || '',
+              status: 'todo',
+              assigned_agent_id: assigned,
+              created_at: now,
+              updated_at: now,
+            };
+            room.tasks = [...(room.tasks || []), task];
+            room.updated_at = now;
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(201, { ok: true, task });
+          }
+
+          if (rest === '/tasks/move' && req.method === 'POST') {
+            const t = (room.tasks || []).find((x) => x.id.startsWith(body.id || ''));
+            if (!t) return sendJson(404, { error: 'Task not found' });
+            t.status = body.status || t.status;
+            t.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(200, { ok: true, task: t });
+          }
+
+          // Mail endpoints
+          if (rest === '/mail' && req.method === 'GET') {
+            return sendJson(200, room.mail || []);
+          }
+
+          if (rest === '/mail' && req.method === 'POST') {
+            const msg = {
+              id: makeUuid(),
+              from: sessionAuth.isHeadlessTest ? body.from || 'agent' : sessionAuth.agentName,
+              to: body.to || 'inbox',
+              subject: body.subject || 'Message',
+              body: body.body || '',
+              created_at: nowIso(),
+              read: false,
+            };
+            room.mail = [...(room.mail || []), msg];
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(201, { ok: true, mail: msg });
+          }
+
+          return sendJson(404, { error: 'Unknown endpoint' });
+        } catch (err) {
+          sendJson(500, { error: err && err.message ? err.message : String(err) });
+        }
+      });
+    });
+
+    ctlServer.listen(0, '127.0.0.1', () => {
+      const addr = ctlServer.address();
+      ctlPort = typeof addr === 'object' && addr ? addr.port : 0;
+      resolve(ctlPort);
+    });
+  });
+}
+
+function isSafeExternalUrl(urlStr) {
+  try {
+    const parsed = new URL(urlStr);
+    return parsed.protocol === 'https:' && !!parsed.hostname;
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedAppOrigin(urlStr) {
+  if (!urlStr || typeof urlStr !== 'string') return false;
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    try {
+      if (new URL(urlStr).origin === new URL(devUrl).origin) return true;
+    } catch {}
+  }
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol === 'file:') {
+      const filePath = path.resolve(fileURLToPath(parsed));
+      return filePath === DIST_INDEX || filePath.startsWith(DIST_DIR + path.sep);
+    }
+  } catch {}
+  return false;
+}
+
+function verifySenderFrame(event) {
+  if (!event || !mainWindow || mainWindow.isDestroyed()) {
+    throw new Error('Unauthorized IPC sender: window unavailable');
+  }
+  if (event.sender !== mainWindow.webContents) {
+    throw new Error('Unauthorized IPC sender: unexpected webContents');
+  }
+  if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error('Unauthorized IPC sender: subframe IPC blocked');
+  }
+  if (!isAllowedAppOrigin(event.senderFrame.url)) {
+    throw new Error('Unauthorized IPC sender: origin rejected');
+  }
+}
+
+function handleIpc(channel, handler) {
+  ipcMain.handle(channel, (event, ...args) => {
+    verifySenderFrame(event);
+    return handler(event, ...args);
+  });
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1460,
+    height: 920,
+    minWidth: 1080,
+    minHeight: 680,
+    backgroundColor: '#eef4ff',
+    title: 'Natero',
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isSafeExternalUrl(url)) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedAppOrigin(url)) {
+      event.preventDefault();
+      if (isSafeExternalUrl(url)) {
+        shell.openExternal(url).catch(() => {});
+      }
+    }
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    console.error(`[Natero] Renderer process gone: ${details.reason} (exitCode=${details.exitCode})`);
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    mainWindow.loadURL(devUrl);
+  } else {
+    mainWindow.loadFile(DIST_INDEX);
+  }
+}
+
+// Hardened IPC Handlers (all verify event.senderFrame)
+handleIpc('state:load', () => loadState());
+handleIpc('state:save', (_e, state) => saveState(state));
+handleIpc('state:path', () => STATE_PATH);
+handleIpc('cli:detect', () => detectClis());
+handleIpc('git:branch', (_e, dir) => getGitBranch(dir));
+handleIpc('memory:materialize', (_e, room) => materializeMemory(room));
+
+handleIpc('dialog:pickFolder', async (_e, defaultPath) => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    defaultPath: defaultPath || os.homedir(),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  return res.canceled ? null : res.filePaths[0];
+});
+
+handleIpc('dialog:importTextFile', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [
+      { name: 'Prompt & Text Files', extensions: ['md', 'txt', 'prompt', 'json'] },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  const target = res.filePaths[0];
+  const st = fs.statSync(target);
+  if (st.size > MAX_IMPORT_BYTES) {
+    throw new Error(`File exceeds 5 MB import limit (${st.size} bytes).`);
+  }
+  return {
+    path: target,
+    content: fs.readFileSync(target, 'utf8'),
+  };
+});
+
+handleIpc('dialog:exportTextFile', async (_e, defaultName, content) => {
+  const res = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: defaultName || 'system-prompt.md',
+  });
+  if (res.canceled || !res.filePath) return null;
+  atomicWriteFileSync(res.filePath, content || '', 0o600);
+  return res.filePath;
+});
+
+handleIpc('pty:start', (_e, { room, agent, cols, rows, initialPrompt, forceRestart, forceFreshSession }) => {
+  return startAgentPty(room, agent, { cols, rows, initialPrompt, forceRestart, forceFreshSession });
+});
+
+handleIpc('pty:write', (_e, { agentId, data }) => {
+  return writeAgentPty(agentId, data);
+});
+
+handleIpc('pty:resize', (_e, { agentId, cols, rows }) => {
+  return resizeAgentPty(agentId, cols, rows);
+});
+
+handleIpc('pty:stop', (_e, agentId) => {
+  return stopAgentPty(agentId);
+});
+
+handleIpc('pty:buffer', (_e, agentId) => {
+  const session = ptySessions.get(agentId);
+  return {
+    status: session ? session.status : 'idle',
+    data: session ? session.buffer.join('') : '',
+    plain: session ? stripAnsi(session.buffer.join('')) : '',
+    seq: session ? session.seq : 0,
+    resumed: session ? !!session.resumed : false,
+    sessionId: session ? session.sessionId : null,
+    mcpConnected: session ? !!session.mcpConnected : false,
+  };
+});
+
+handleIpc('pty:statuses', () => {
+  const out = {};
+  for (const [id, s] of ptySessions.entries()) {
+    out[id] = s.status;
+  }
+  return out;
+});
+
+handleIpc('terminal:detectAlacritty', () => {
+  const bin = resolveBinary('alacritty');
+  return { available: !!bin, path: bin || null };
+});
+
+handleIpc('terminal:openAlacritty', async (_e, { room, agent, theme }) => {
+  const alacrittyBin = resolveBinary('alacritty');
+  if (!alacrittyBin) {
+    return { ok: false, error: 'alacritty binary not found in PATH' };
+  }
+
+  let latestState;
+  try {
+    latestState = loadState();
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+
+  const liveRoom = (latestState.rooms || []).find((r) => r.id === room.id) || room;
+  const liveAgent = (liveRoom.agents || []).find((a) => a.id === agent.id) || agent;
+
+  const existing = ptySessions.get(liveAgent.id);
+  if (existing && existing.status === 'external') {
+    return {
+      ok: false,
+      error: `Agent "${liveAgent.name}" is already running in an external Alacritty terminal (PID ${existing.pid}).`,
+    };
+  }
+
+  // Fail closed when workspace_path is missing or invalid
+  const cwd = resolveValidWorkspacePath(liveRoom);
+  if (!cwd) {
+    return {
+      ok: false,
+      error:
+        'Project workspace_path is missing or does not exist. Select a valid workspace folder before opening Alacritty.',
+    };
+  }
+
+  const provider = liveAgent.provider || 'antigravity';
+  const sysPrompt = buildBootSystemPrompt(liveRoom, liveAgent);
+  const promptFile = materializeAgentPrompt(liveRoom, liveAgent, sysPrompt);
+
+  ensureDir(RUNTIME_DIR, 0o700);
+
+  // Stop embedded PTY and await exit BEFORE launching Alacritty so conversation locks are released
+  await stopAgentPtyAndWait(liveAgent.id);
+
+  // Fixed parameter order: (provider, cwd, room, agent, promptFile)
+  const mcpPrep = prepareMcpForAgent(provider, cwd, liveRoom, liveAgent, promptFile);
+  const agyContextDir =
+    provider === 'antigravity' || provider === 'agy'
+      ? prepareAgyContextDir(liveRoom, liveAgent, sysPrompt)
+      : null;
+
+  const checkpoint = createPreTaskCheckpoint(cwd, liveRoom, liveAgent, 'alacritty');
+  const preAgyMap = provider === 'antigravity' || provider === 'agy' ? readAgyLastConversations() : null;
+
+  const resumeSessionId =
+    liveAgent.last_session_id && canResumeSession(provider, cwd, liveAgent.last_session_id)
+      ? liveAgent.last_session_id
+      : null;
+
+  let agyLogFile = null;
+  if (provider === 'antigravity' || provider === 'agy') {
+    agyLogFile = path.join(RUNTIME_DIR, `agy-${sanitizeFileId(liveAgent.id)}.log`);
+    try {
+      atomicWriteFileSync(agyLogFile, '', 0o600);
+    } catch {
+      agyLogFile = null;
+    }
+  }
+
+  const cmd = buildInteractiveCmd(liveRoom, liveAgent, {
+    provider,
+    sysPrompt,
+    promptFile,
+    agyContextDir,
+    agyLogFile,
+    mcpExtraArgs: mcpPrep.extraArgs,
+    resumeSessionId,
+  });
+
+  const isLight = theme === 'light';
+  const cfgPath = path.join(RUNTIME_DIR, `alacritty-${isLight ? 'light' : 'dark'}.toml`);
+  const toml = isLight
+    ? `# Auto-generated by Natero — Alacritty Light Transparent Glass
+[window]
+opacity = 0.84
+blur = true
+decorations = "full"
+padding = { x = 14, y = 12 }
+
+[font]
+size = 11.5
+
+[colors.primary]
+background = "#f8fafc"
+foreground = "#0f172a"
+
+[colors.cursor]
+cursor = "#4f46e5"
+text = "#ffffff"
+
+[colors.normal]
+black = "#0f172a"
+red = "#b91c1c"
+green = "#047857"
+yellow = "#b45309"
+blue = "#1d4ed8"
+magenta = "#6d28d9"
+cyan = "#0e7490"
+white = "#334155"
+
+[colors.bright]
+black = "#475569"
+red = "#be123c"
+green = "#065f46"
+yellow = "#b45309"
+blue = "#2563eb"
+magenta = "#7c3aed"
+cyan = "#0369a1"
+white = "#0f172a"
+`
+    : `# Auto-generated by Natero — Alacritty Obsidian Transparent Glass
+[window]
+opacity = 0.84
+blur = true
+decorations = "full"
+padding = { x = 14, y = 12 }
+
+[font]
+size = 11.5
+
+[colors.primary]
+background = "#0f172a"
+foreground = "#f1f5f9"
+
+[colors.cursor]
+cursor = "#38bdf8"
+text = "#0f172a"
+`;
+  atomicWriteFileSync(cfgPath, toml, 0o600);
+
+  const extSessionId = makeUuid();
+  const agentToken = issueAgentToken(liveRoom.id, liveAgent.id, liveAgent.name, extSessionId);
+  const protectedEnv = {
+    NATERO_CTL_URL: `http://127.0.0.1:${ctlPort}`,
+    NATERO_AGENT_TOKEN: agentToken,
+    NATERO_ROOM_ID: liveRoom.id,
+    NATERO_ROOM_NAME: liveRoom.name,
+    NATERO_AGENT_ID: liveAgent.id,
+    NATERO_AGENT_NAME: liveAgent.name,
+    NATERO_AGENT_ROLE: liveAgent.role,
+    NATERO_MEMORY_MODE: liveAgent.memory_mode || 'read-write',
+    ...(promptFile ? { NATERO_SYSTEM_PROMPT_FILE: promptFile } : {}),
+    ...(provider === 'gemini' && promptFile ? { GEMINI_SYSTEM_MD: promptFile } : {}),
+    ...mcpPrep.extraEnv,
+  };
+
+  // Strict hijack prevention: user env vars sanitized AND spread BEFORE protected keys
+  const childEnv = buildCleanChildEnv(liveAgent.env_vars || {}, protectedEnv);
+
+  const resolvedCmd0 = resolveBinary(cmd[0]) || cmd[0];
+  const proc = spawn(
+    alacrittyBin,
+    [
+      '--config-file',
+      cfgPath,
+      '--working-directory',
+      cwd,
+      '--title',
+      `Natero · ${liveAgent.name}`,
+      '-e',
+      resolvedCmd0,
+      ...cmd.slice(1),
+    ],
+    {
+      cwd,
+      env: childEnv,
+      detached: false,
+      stdio: 'ignore',
+    }
+  );
+
+  const extSession = {
+    id: extSessionId,
+    proc,
+    pid: proc.pid,
+    ctlToken: agentToken,
+    status: 'external',
+    roomId: liveRoom.id,
+    provider,
+    cmdBin: alacrittyBin,
+    agyLogFile,
+    agyLogOffset: 0,
+    agyLogRemainder: '',
+    agyLogLastSessionId: null,
+    buffer: [],
+    bufferBytes: 0,
+    maxBufferBytes: 64 * 1024,
+    seq: 0,
+    startedAt: Date.now(),
+    resumed: !!resumeSessionId,
+    sessionId: resumeSessionId,
+    mcpConnected: false,
+    isExternal: true,
+    stopping: false,
+    killTimer: null,
+    captureInterval: null,
+    captureTimers: [],
+    captureNow: null,
+  };
+
+  ptySessions.set(liveAgent.id, extSession);
+  emitPtyState(liveAgent.id, extSession);
+  scheduleSessionCapture(extSession, liveRoom, liveAgent, cwd, preAgyMap);
+
+  proc.on('error', (err) => {
+    clearSessionTimers(extSession);
+    revokeAgentToken(extSession.ctlToken);
+    if (ptySessions.get(liveAgent.id) !== extSession) return;
+    extSession.status = 'failed';
+    emitPtyState(liveAgent.id, extSession, { code: 127, error: err.message });
+  });
+
+  proc.on('close', (code) => {
+    clearSessionTimers(extSession);
+    if (extSession.captureNow) {
+      try {
+        extSession.captureNow();
+      } catch {}
+    }
+    revokeAgentToken(extSession.ctlToken);
+    if (ptySessions.get(liveAgent.id) !== extSession) return;
+    if (extSession.status === 'external') {
+      extSession.status = code === 0 ? 'finished' : 'failed';
+      emitPtyState(liveAgent.id, extSession, { code });
+    }
+  });
+
+  return {
+    ok: true,
+    pid: proc.pid,
+    status: 'external',
+    resumed: !!resumeSessionId,
+    sessionId: resumeSessionId,
+    checkpoint,
+  };
+});
+
+function cleanupAllSessions() {
+  for (const id of Array.from(ptySessions.keys())) {
+    const s = ptySessions.get(id);
+    if (s && !s.stopping) {
+      stopAgentPty(id, { silent: true, immediate: true });
+    }
+  }
+  ptySessions.clear();
+  agentSessionTokens.clear();
+  headlessTestToken = null;
+  if (ctlServer) {
+    try {
+      ctlServer.close();
+    } catch {}
+    ctlServer = null;
+  }
+}
+
+app.whenReady().then(async () => {
+  await startOrchestrationServer();
+  if (process.env.NATERO_HEADLESS_CTL_TEST === '1') {
+    headlessTestToken = crypto.randomBytes(32).toString('hex');
+    process.stdout.write(
+      JSON.stringify({
+        ctlUrl: `http://127.0.0.1:${ctlPort}`,
+        ctlToken: headlessTestToken,
+        dataDir: DATA_DIR,
+      }) + '\n'
+    );
+    return;
+  }
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('before-quit', () => {
+  cleanupAllSessions();
+});
+
+app.on('window-all-closed', () => {
+  cleanupAllSessions();
+  if (process.platform !== 'darwin') app.quit();
+});

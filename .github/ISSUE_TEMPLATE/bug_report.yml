@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a reproducible defect in Natero (Desktop, Headless VPS, MCP, or PTY).
+title: "fix(scope): "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Do **not** paste secrets, API keys, tokens, or raw passwords. For security vulnerabilities,
+        use the private reporting channel in `SECURITY.md`.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Desktop UI / Terminal
+        - Electron Main / IPC / State
+        - MCP / Orchestration CLI
+        - PTY / Auto-Resume / Alacritty
+        - Self-Hosted VPS / Docker / Tailscale
+        - Website / Docs
+        - CI / Build / Packaging
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Natero Version & OS
+      placeholder: "v0.0.1 — Ubuntu 24.04 x64 / Windows 11 / macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction Steps
+      description: Clear numbered steps to reproduce.
+      placeholder: |
+        1. Open ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted Logs / Evidence
+      render: text

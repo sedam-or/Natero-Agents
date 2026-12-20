@@ -1,0 +1,159 @@
+name: PR Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  commitlint:
+    name: Conventional Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Validate commit headers (Conventional Commits)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const re = /^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|security|revert|rfc)(\([a-z0-9._-]+\))?!?: .{3,100}$/;
+            const out = execFileSync("git", ["log", "--format=%H%x1f%s", `${process.env.BASE_SHA}..${process.env.HEAD_SHA}`], { encoding: "utf8" }).trim();
+            if (!out) process.exit(0);
+            const bad = [];
+            for (const line of out.split("\n")) {
+              const [sha, subj] = line.split("\x1f");
+              if (subj.startsWith("Merge ")) continue;
+              if (!re.test(subj)) bad.push(`${sha.slice(0, 8)} ${subj}`);
+            }
+            if (bad.length) {
+              console.error("Invalid Conventional Commit headers:\n" + bad.join("\n"));
+              process.exit(1);
+            }
+            console.log("All PR commit headers valid.");
+          '
+
+  policy-and-license:
+    name: Rebrand, Install-Scripts & Apache-2.0 License
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Verify install scripts & npmjs sha512 integrity
+        run: node scripts/verify-install-scripts.mjs --lockfile desktop/package-lock.json
+      - name: Verify Apache-2.0 dependency license compatibility
+        run: node scripts/license-gate.mjs --lockfile desktop/package-lock.json
+      - name: Verify zero unapproved legacy brand identifiers
+        run: node scripts/rebrand-audit.mjs
+
+  syntax-python:
+    name: Python Syntax Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Byte-compile Python helpers
+        run: |
+          python3 -m py_compile desktop/electron/pty-host.py desktop/electron/natero-ctl
+          if [ -f desktop/build/render_natero.py ]; then
+            python3 -m py_compile desktop/build/render_natero.py
+          fi
+
+  desktop-check-and-build:
+    name: Typecheck, Electron Syntax & Renderer Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install dependencies (scripts disabled)
+        run: npm ci --ignore-scripts
+      - name: TypeScript strict check
+        run: npx tsc --noEmit
+      - name: Electron & MCP JS syntax check
+        run: |
+          node -c electron/main.cjs
+          node -c electron/preload.cjs
+          node -c electron/natero-mcp.cjs
+      - name: Build renderer bundle
+        run: npm run build:renderer
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: renderer-dist
+          path: desktop/dist
+          retention-days: 3
+
+  pr-gate-summary:
+    name: pr-gate-summary
+    if: always()
+    needs: [commitlint, policy-and-license, syntax-python, desktop-check-and-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require all upstream checks to succeed
+        run: |
+          echo "commitlint=${{ needs.commitlint.result }}"
+          echo "policy-and-license=${{ needs.policy-and-license.result }}"
+          echo "syntax-python=${{ needs.syntax-python.result }}"
+          echo "desktop-check-and-build=${{ needs.desktop-check-and-build.result }}"
+          for r in \
+            "${{ needs.commitlint.result }}" \
+            "${{ needs.policy-and-license.result }}" \
+            "${{ needs.syntax-python.result }}" \
+            "${{ needs.desktop-check-and-build.result }}"; do
+            if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
+              echo "PR gate failed due to upstream status: $r"
+              exit 1
+            fi
+          done
+          if [ "${{ needs.policy-and-license.result }}" != "success" ] || \
+             [ "${{ needs.syntax-python.result }}" != "success" ] || \
+             [ "${{ needs.desktop-check-and-build.result }}" != "success" ]; then
+            echo "Mandatory PR gate job was skipped or failed."
+            exit 1
+          fi

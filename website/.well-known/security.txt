@@ -1,0 +1,6 @@
+Contact: mailto:security@natero.web.id
+Contact: https://github.com/sedam-or/Natero-Agents/security/advisories/new
+Expires: 2027-12-20T00:00:00.000Z
+Preferred-Languages: en, id
+Canonical: https://natero.web.id/.well-known/security.txt
+Policy: https://natero.web.id/security.html

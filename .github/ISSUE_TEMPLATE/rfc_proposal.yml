@@ -1,0 +1,38 @@
+name: RFC Proposal
+description: Architectural or cross-cutting design proposal (ADR/STRIDE required).
+title: "rfc(scope): "
+labels: ["rfc"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context & Drivers
+      description: Why do we need this decision now?
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options Considered & Trade-offs
+      description: Compare at least 2 options including "do nothing" or simplest alternative.
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Proposed Decision
+    validations:
+      required: true
+  - type: textarea
+    id: stride
+    attributes:
+      label: Security, License (Apache-2.0) & Blast-Radius Review
+      description: Cover STRIDE risks, Turbo-Mode containment, and dependency licensing.
+    validations:
+      required: true
+  - type: textarea
+    id: rollout
+    attributes:
+      label: Rollout, Metrics & Rollback Plan
+    validations:
+      required: true
