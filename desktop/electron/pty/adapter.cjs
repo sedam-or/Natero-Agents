@@ -96,26 +96,55 @@ function createPtyAdapter({
         env,
         useConpty: platform === 'win32',
       });
+      let exited = false;
+      let killing = false;
+      let disposed = false;
+      const onExitDisposable =
+        typeof term.onExit === 'function'
+          ? term.onExit(() => {
+              exited = true;
+              sessions.delete(sessionId);
+            })
+          : null;
       const entry = {
         kind: 'node-pty',
         term,
         pid: term.pid,
         write: (data) => {
+          if (exited || killing || disposed) return false;
           term.write(String(data));
           return true;
         },
         resize: (c, r) => {
+          if (exited || killing || disposed) return false;
           term.resize(
             Math.max(10, Math.min(500, Math.round(Number(c) || 120))),
             Math.max(4, Math.min(500, Math.round(Number(r) || 34)))
           );
           return true;
         },
+        // Idempotent single-shot kill guard: prevents Windows ConPTY double-free STATUS_HEAP_CORRUPTION (0xc0000374)
         kill: () => {
-          term.kill();
+          if (exited || killing || disposed) return false;
+          killing = true;
+          disposed = true;
           sessions.delete(sessionId);
+          try {
+            if (onExitDisposable && typeof onExitDisposable.dispose === 'function') {
+              onExitDisposable.dispose();
+            }
+          } catch (disposeErr) {
+            console.warn(`[Natero] node-pty onExit dispose warning: ${disposeErr.message}`);
+          }
+          try {
+            term.kill();
+          } catch (killErr) {
+            console.warn(`[Natero] node-pty kill warning: ${killErr.message}`);
+            return false;
+          }
           return true;
         },
+        getState: () => ({ exited, killing, disposed }),
       };
       sessions.set(sessionId, entry);
       return ok(entry);
@@ -161,10 +190,24 @@ function createPtyAdapter({
     return backendRes.ok ? backendRes.value.kind : 'unavailable';
   }
 
+  function disposeAllSessions() {
+    let stopped = 0;
+    for (const id of Array.from(sessions.keys())) {
+      const entry = sessions.get(id);
+      if (entry && typeof entry.kill === 'function') {
+        entry.kill();
+        stopped += 1;
+      }
+    }
+    sessions.clear();
+    return stopped;
+  }
+
   return {
     spawnSession,
     getSession,
     listSessionIds,
+    disposeAllSessions,
     backendKind,
   };
 }

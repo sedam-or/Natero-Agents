@@ -55,6 +55,11 @@ jobs:
         run: |
           node node_modules/electron/install.js
           npm run build:renderer
+      - name: Run Windows runtime smoke tests (win-x64)
+        if: matrix.platform == 'win-x64'
+        working-directory: desktop
+        shell: bash
+        run: node --test tests/os-profile.test.cjs tests/m5-windows-office.test.cjs
       - name: Package installer (${{ matrix.platform }})
         working-directory: desktop
         shell: bash

@@ -1,6 +1,18 @@
 'use strict';
 
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, powerSaveBlocker } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  WebContentsView,
+  ipcMain,
+  dialog,
+  shell,
+  powerSaveBlocker,
+  Menu,
+  nativeTheme,
+  screen,
+  crashReporter,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -27,7 +39,16 @@ const {
   buildPlatformPath,
 } = require('./platform/paths.cjs');
 const { getOsProfile } = require('./platform/os-profile.cjs');
-const { safeWriteChildStdin } = require('./pty/adapter.cjs');
+const {
+  resolveDefaultShell,
+  buildPlatformWindowOptions,
+  buildTitleBarOverlay,
+  buildExternalTerminalPopout,
+  parseWslDistros,
+  getWindowsInstallQuickstarts,
+} = require('./platform/win32-shell.cjs');
+const { safeWriteChildStdin, tryLoadNodePty } = require('./pty/adapter.cjs');
+const { createWin32PtyBridge } = require('./pty/win32-bridge.cjs');
 const { CLI_CATALOG, diagnoseCliStart } = require('./cli/catalog.cjs');
 const { buildMultiAccountSpawnEnv, buildSshCommand, createPowerSaveController } = require('./cli/runtime.cjs');
 const { SECRET_BROKERS } = require('./security/secret-broker.cjs');
@@ -37,6 +58,36 @@ const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
 const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
 const m3 = require('./m3/index.cjs');
 const m4 = require('./m4/index.cjs');
+const officeSm = require('./m5/office-state-machine.cjs');
+const qaRunners = require('./m5/qa-runners.cjs');
+
+const WINDOW_STATE_PATH = path.join(resolveDataDir(), 'window-state.json');
+
+if (process.platform === 'win32' && app && typeof app.setAppUserModelId === 'function') {
+  app.setAppUserModelId('id.web.natero.desktop');
+}
+
+if (app && typeof app.requestSingleInstanceLock === 'function' && process.env.NATERO_HEADLESS_CTL_TEST !== '1') {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  } else {
+    app.on('second-instance', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+      }
+    });
+  }
+}
+
+if (crashReporter && typeof crashReporter.start === 'function' && process.env.NATERO_HEADLESS_CTL_TEST !== '1') {
+  try {
+    crashReporter.start({ uploadToServer: false });
+  } catch (crErr) {
+    console.warn(`[Natero] crashReporter init skipped: ${crErr.message}`);
+  }
+}
 
 const powerSaveCtrl = createPowerSaveController(powerSaveBlocker);
 
@@ -452,7 +503,7 @@ function detectClis() {
     copilot: 'copilot',
     goose: 'goose',
     qwen: 'qwen',
-    shell: 'bash',
+    shell: resolveDefaultShell({ platform: process.platform, env: process.env, resolveBinary }).bin,
   };
   const out = {};
   for (const [id, bin] of Object.entries(providers)) {
@@ -1377,8 +1428,8 @@ function buildInteractiveCmd(room, agent, opts) {
     }
     case 'shell':
     default: {
-      const bin = resolveBinary('bash') || '/bin/bash';
-      return [bin, '-l', ...extraOpts];
+      const def = resolveDefaultShell({ platform: process.platform, env: process.env, resolveBinary });
+      return [def.bin, ...def.args, ...extraOpts];
     }
   }
 }
@@ -1721,14 +1772,34 @@ function startAgentPty(room, agent, opts = {}) {
 
   // Strict hijack prevention: user env vars sanitized AND spread BEFORE protected keys
   const childEnv = buildCleanChildEnv(liveAgent.env_vars || {}, protectedEnv);
-  const pythonBin = resolveBinary('python3') || '/usr/bin/python3';
-  const hostScript = path.join(getElectronDir(), 'pty-host.py');
+  if (process.platform === 'win32') {
+    const ctlDir = getElectronDir();
+    const curPath = childEnv.PATH || childEnv.Path || '';
+    childEnv.PATH = curPath ? `${ctlDir};${curPath}` : ctlDir;
+    childEnv.Path = childEnv.PATH;
+    childEnv.NATERO_NODE_BIN = resolveBinary('node') || process.execPath;
+  }
 
-  const child = spawn(pythonBin, ['-u', hostScript, '--stdin-init'], {
-    cwd,
-    env: childEnv,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  let child;
+  if (process.platform === 'win32') {
+    const nativePtyRes = tryLoadNodePty();
+    child = createWin32PtyBridge({
+      cmd,
+      cwd,
+      env: childEnv,
+      cols,
+      rows,
+      nodePtyModule: nativePtyRes.ok ? nativePtyRes.value : null,
+    });
+  } else {
+    const pythonBin = resolveBinary('python3') || '/usr/bin/python3';
+    const hostScript = path.join(getElectronDir(), 'pty-host.py');
+    child = spawn(pythonBin, ['-u', hostScript, '--stdin-init'], {
+      cwd,
+      env: childEnv,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  }
   if (child.stdin) {
     child.stdin.on('error', () => {});
   }
@@ -2849,15 +2920,58 @@ function handleIpc(channel, handler) {
   });
 }
 
+function loadWindowState() {
+  try {
+    if (fs.existsSync(WINDOW_STATE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(WINDOW_STATE_PATH, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    }
+  } catch (err) {
+    console.warn(`[Natero] Failed reading window-state.json: ${err.message}`);
+  }
+  return null;
+}
+
+function saveWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const isMaximized = win.isMaximized();
+    const bounds = isMaximized ? win.getNormalBounds() : win.getBounds();
+    fs.mkdirSync(path.dirname(WINDOW_STATE_PATH), { recursive: true });
+    const tmp = `${WINDOW_STATE_PATH}.tmp`;
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, isMaximized }),
+      'utf8'
+    );
+    fs.renameSync(tmp, WINDOW_STATE_PATH);
+  } catch (err) {
+    console.warn(`[Natero] Failed persisting window-state.json: ${err.message}`);
+  }
+}
+
 function createWindow() {
+  const workArea =
+    screen && typeof screen.getPrimaryDisplay === 'function'
+      ? screen.getPrimaryDisplay().workArea
+      : undefined;
+  const savedBounds = loadWindowState();
+  const isDark = nativeTheme && typeof nativeTheme.shouldUseDarkColors === 'boolean'
+    ? nativeTheme.shouldUseDarkColors
+    : false;
+  const winOpts = buildPlatformWindowOptions({
+    platform: process.platform,
+    isDark,
+    workArea,
+    savedBounds,
+    iconPngPath: path.join(__dirname, '..', 'build', 'icon.png'),
+    iconIcoPath: path.join(__dirname, '..', 'build', 'icon.ico'),
+  });
+  const shouldMaximize = winOpts._isMaximized;
+  delete winOpts._isMaximized;
+
   mainWindow = new BrowserWindow({
-    width: 1460,
-    height: 920,
-    minWidth: 960,
-    minHeight: 680,
-    backgroundColor: '#eef4ff',
-    title: 'Natero',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    ...winOpts,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -2867,7 +2981,36 @@ function createWindow() {
     },
   });
 
+  if (shouldMaximize && typeof mainWindow.maximize === 'function') {
+    mainWindow.maximize();
+  }
+  if (Menu && typeof Menu.setApplicationMenu === 'function') {
+    Menu.setApplicationMenu(null);
+  }
   mainWindow.setMenuBarVisibility(false);
+
+  if (process.platform === 'win32' && nativeTheme && typeof nativeTheme.on === 'function') {
+    const syncOverlay = () => {
+      if (mainWindow && !mainWindow.isDestroyed() && typeof mainWindow.setTitleBarOverlay === 'function') {
+        mainWindow.setTitleBarOverlay(buildTitleBarOverlay(nativeTheme.shouldUseDarkColors));
+      }
+    };
+    nativeTheme.on('updated', syncOverlay);
+    mainWindow.once('closed', () => {
+      if (typeof nativeTheme.removeListener === 'function') {
+        nativeTheme.removeListener('updated', syncOverlay);
+      }
+    });
+  }
+
+  let saveBoundsTimer = null;
+  const scheduleBoundsSave = () => {
+    if (saveBoundsTimer) clearTimeout(saveBoundsTimer);
+    saveBoundsTimer = setTimeout(() => saveWindowState(mainWindow), 300);
+  };
+  mainWindow.on('resize', scheduleBoundsSave);
+  mainWindow.on('move', scheduleBoundsSave);
+  mainWindow.on('close', () => saveWindowState(mainWindow));
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isSafeExternalUrl(url)) {
@@ -3681,6 +3824,87 @@ handleIpc('m4:evaluateRunaway', (_e, payload) => m4.evaluateRunawayProcesses(pay
 handleIpc('m4:checkEvidenceGaps', (_e, payload) => m4.checkEvidenceGaps(payload || {}));
 handleIpc('m4:searchProject', (_e, payload) => m4.searchProjectRecords(payload || {}));
 handleIpc('platform:osProfile', () => getOsProfile());
+handleIpc('theme:syncNative', (_e, mode) => {
+  const safeMode = mode === 'dark' || mode === 'light' || mode === 'system' ? mode : 'system';
+  if (nativeTheme) {
+    nativeTheme.themeSource = safeMode;
+  }
+  const isDark = safeMode === 'dark' || (safeMode === 'system' && nativeTheme && nativeTheme.shouldUseDarkColors);
+  if (
+    process.platform === 'win32' &&
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    typeof mainWindow.setTitleBarOverlay === 'function'
+  ) {
+    mainWindow.setTitleBarOverlay(buildTitleBarOverlay(Boolean(isDark)));
+  }
+  return { ok: true, mode: safeMode, isDark: Boolean(isDark) };
+});
+handleIpc('platform:detectWsl', () => {
+  if (process.platform !== 'win32') return { available: false, distros: [] };
+  const wslBin = resolveBinary('wsl.exe') || resolveBinary('wsl');
+  if (!wslBin) return { available: false, distros: [] };
+  try {
+    const out = execFileSync(wslBin, ['-l', '-q'], { timeout: 3000, windowsHide: true });
+    return { available: true, distros: parseWslDistros(out) };
+  } catch (err) {
+    return { available: true, distros: [], error: err.message };
+  }
+});
+handleIpc('platform:openExternalTerminal', (_e, payload) => {
+  const rawCwd = payload && typeof payload.cwd === 'string' ? payload.cwd.trim() : '';
+  const safeCwd = rawCwd && fs.existsSync(rawCwd) ? rawCwd : undefined;
+  const title = payload && typeof payload.title === 'string' ? payload.title : 'Natero';
+  const pop = buildExternalTerminalPopout({ platform: process.platform, cwd: safeCwd || '', title, resolveBinary });
+  if (!pop) return { ok: false, error: 'No supported external terminal found in PATH' };
+  const spawnOpts = { cwd: safeCwd, detached: true, stdio: 'ignore', shell: false };
+  try {
+    let child;
+    switch (pop.kind) {
+      case 'windows-terminal':
+        child = spawn('wt.exe', pop.args, spawnOpts);
+        break;
+      case 'pwsh':
+        child = spawn('pwsh.exe', pop.args, spawnOpts);
+        break;
+      case 'powershell':
+        child = spawn('powershell.exe', pop.args, spawnOpts);
+        break;
+      case 'alacritty':
+        child = spawn('alacritty', pop.args, spawnOpts);
+        break;
+      default:
+        return { ok: false, error: `Unsupported terminal kind: ${pop.kind}` };
+    }
+    child.unref();
+    return { ok: true, kind: pop.kind, bin: pop.bin };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+handleIpc('m5:officeCatalog', () => ({
+  themes: officeSm.OFFICE_THEMES,
+  roles: officeSm.ROLE_IDENTITIES,
+  budgets: {
+    maxStaticTris: officeSm.MAX_STATIC_TRIS,
+    maxRoleRigTris: officeSm.MAX_ROLE_RIG_TRIS,
+    maxAtlasPx: officeSm.MAX_ATLAS_PX,
+    maxDrawCalls: officeSm.MAX_DRAW_CALLS,
+    maxGlbBytes: officeSm.MAX_GLB_BYTES,
+  },
+}));
+handleIpc('m5:validateGlb', (_e, bytes) => {
+  const buf = Buffer.isBuffer(bytes)
+    ? bytes
+    : bytes instanceof Uint8Array
+      ? Buffer.from(bytes)
+      : Buffer.alloc(0);
+  return officeSm.validateCustomGlb(buf);
+});
+handleIpc('m5:qaRunners', () => qaRunners.createRunnerCatalog({ resolveBinary }));
+handleIpc('m5:authorizeCdp', (_e, payload) => qaRunners.authorizeChromeCdpSession(payload || {}));
+handleIpc('m5:authorizePublish', (_e, payload) => qaRunners.authorizeLiveSitePublish(payload || {}));
+handleIpc('m5:windowsQuickstarts', () => getWindowsInstallQuickstarts());
 handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
 
 function cleanupAllSessions() {
