@@ -21,4 +21,4 @@ Concise threat-to-control matrix for Natero's local-first desktop studio and sel
 
 ## Reporting a Vulnerability
 
-See [security.html](../../website/security.html) or report privately via [GitHub Security Advisories](https://github.com/sedam-or/Natero-Agents/security/advisories/new). SLA: **48h triage / 7d update / 90d coordinated disclosure**.
+See [SECURITY.md](../../SECURITY.md) or report privately via [GitHub Security Advisories](https://github.com/sedam-or/Natero-Agents/security/advisories/new). SLA: **48h triage / 7d update / 90d coordinated disclosure**.

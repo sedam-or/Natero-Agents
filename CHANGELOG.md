@@ -11,6 +11,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.4.0] - 2026-12-20
+
+### Added
+
+- **Anti-Yes-Man Diversity & Anti-Context-Rot (`#19`, `#20`, `#22`):**
+  - `desktop/electron/m4/model-diversity.cjs`: enforces `authorProvider !== reviewerProvider`, Red-Team/Devil's Advocate gate, sycophancy & dissent scoring.
+  - `desktop/electron/m4/anti-rot.cjs`: per-role token budgets (`75%` warn / `90%` handoff), fresh-context reviewer spec, compaction-rot detector, and circular-delegation cycle refusal.
+  - `desktop/electron/m4/decision-ledger.cjs`: append-only SHA-256 hash-chained Decision Ledger with tamper detection (`verifyLedgerIntegrity`) and multi-filter query.
+  - `desktop/tests/m4-anti-bias.test.cjs`: deterministic eval harness (`100%` line coverage across `desktop/electron/m4/*`).
+- **Review Ops, Observability & Windows Diagnostics (`#55`, `#56`, `#101`):**
+  - `desktop/electron/m4/review-ops.cjs`: conversation-linked commit trailers, Conventional Commit validator, undo checkpoint spec, CI failure routing envelope, strict Mermaid sanitizer, and artifacts validator.
+  - `desktop/electron/m4/observability.cjs`: terminal turn parser, token/cost burn tracker, human-confirmed runaway-process policy, evidence-gap guard, project search, and `diagnoseWindowsOnboarding`.
+  - Wired `16` `handleIpc('m4:...')` handlers in `desktop/electron/main.cjs` and `window.nateroAPI.m4.*` in `desktop/electron/preload.cjs`.
+- **Disagreement Diff, Decision Ledger UI & Windows Onboarding (`#21`, `#101`):**
+  - Added `DisagreementLedgerDrawer.tsx` (side-by-side author vs reviewer, Devil's Advocate badge, SHA-256 chain verification pill) and `WindowsOnboardingBanner.tsx` (compact 3-step setup guide when `0` AI CLIs detected).
+  - Added `docs/reference/windows-authenticode-evaluation.md`.
+- **Public-Repo Boundary Gate (`#97`):**
+  - Added `scripts/public-boundary-audit.mjs` wired into `.github/workflows/pr-gate.yml` rejecting private paths, non-doc public IPv4 literals, hardcoded `/home/<user>/` paths, and personal Gmail addresses.
+
+### Changed
+
+- **Private Repository Split (`#95`, `#96`):** Moved `website/` (`natero.web.id` source) to private `sedam-or/natero-web` and moved `brand/BRAND_GUIDELINES.md`, `brand/logo/`, `desktop/build/render_natero.py`, `docs/explanation/business-brand-research.md`, and `docs/how-to/design-partner-intake.md` to private `sedam-or/natero-internal`. Removed those paths from public `HEAD` while retaining minimal compiled runtime assets (`desktop/build/icon.png`, `desktop/public/natero-{logo,mascot}.png`, `brand/design-tokens.json`, `brand/tokens.css`).
+- Updated `.github/workflows/docs-gate.yml`, `.github/workflows/pr-gate.yml`, and `scripts/m3-static-checks.mjs` for the split layout.
+- Lowered `BrowserWindow` `minWidth` from `1080` to `960` and bumped `desktop/package.json`, `desktop/electron/natero-mcp.cjs`, and `.release-please-manifest.json` to **`0.4.0`**.
+- Added `tests/m4-anti-bias.test.cjs` to `desktop/package.json` `test` and `test:coverage`.
+
+### Security
+
+- **PII & Infrastructure Redaction (`#94`):** Replaced real VPS IPv4, custom SSH port default (now fails closed in `infra/harden-vps.sh`), keyfile name, and personal Gmail addresses (`CODE_OF_CONDUCT.md`, `SECURITY.md`, `TRADEMARK.md`, `desktop/package.json`) with documentation placeholders and `@natero.web.id` role addresses. *(History purge via `git filter-repo` remains tracked separately in `#98`.)*
+
+### Fixed
+
+- **Windows Release `SHA256SUMS` Normalization (`#99`):** Renamed space-containing release asset filenames to dots **before** generating and verifying `SHA256SUMS` in `.github/workflows/release-pipeline.yml`.
+- **Windows 11 QA Harness & `1024×768` Layout (`#100`, `#101`):** Added a 20s startup poll loop for NSIS portable extraction in `scripts/qa/windows-vmware/run-win-qa.ps1`, removed `rtc.startTime = "0"` in `scripts/qa/windows-vmware/create-win11-vm.sh`, added `@media (max-width: 1120px)` responsive header rules fixing `Open Project Folder` clipping at `1024×768`, and removed the duplicate 2D hero SVG beside `natero-mascot.png`.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

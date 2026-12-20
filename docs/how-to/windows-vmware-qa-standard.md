@@ -97,14 +97,17 @@ Once Windows 11 Pro finishes first boot and `qa-report.json` completes for your 
 | Clean state | `vmrun revertToSnapshot ... clean-baseline` | Fresh image every job |
 | Release gate | Pre-GA desktop smoke checklist | Required CI gate on every PR and tag |
 
-## 6. Known Findings & Proposed M4 Issues
+**CI Release Checksums & Smoke Standard (`v0.4.0+`):**
 
-During `v0.3.0` artifact verification (`gh release download v0.3.0` + `gh attestation verify`), one **real release-pipeline bug** was caught immediately:
+- `.github/workflows/release-pipeline.yml` normalizes spaces to dots in `artifacts/` **before** generating `SHA256SUMS` and asserts `sha256sum -c SHA256SUMS` prior to signing.
+- `run-win-qa.ps1` polls up to **20 seconds** for NSIS portable self-extractors to spawn child `Natero.exe` before starting the 15-second stability countdown.
+- `create-win11-vm.sh` omits `rtc.startTime = "0"` so guest Windows clocks reflect real host UTC time (preventing TLS/cert and log timestamp drift).
+- When running `windows-latest` release canary smoke checks, invoke `pwsh scripts/qa/windows-vmware/run-win-qa.ps1 -WorkDir "$RUNNER_TEMP\natero-qa" -Version "<ver>" -SkipUninstall` in addition to the full local VMware GUI pass (required pre-GA).
 
-- **Bug found (`SHA256SUMS` filename drift):** GitHub Releases renames spaces to dots on upload (`Natero.Setup.0.3.0.exe` and `Natero.0.3.0.exe`), while `SHA256SUMS` lists spaces (`Natero Setup 0.3.0.exe` and `Natero 0.3.0.exe`), breaking naive `sha256sum -c SHA256SUMS`. Digests themselves match 100% and SLSA v1 attestation passed.
+## 6. Known Findings & Resolution Status
 
-Proposed Milestone M4 issues:
+During `v0.3.0` artifact verification (`gh release download v0.3.0` + `gh attestation verify`), one **real release-pipeline bug** and two harness defects were caught:
 
-- **`M4-WIN-01`** (`fix(release): normalize Windows NSIS/portable artifact names so SHA256SUMS matches GitHub Releases`) — Labels: `bug`, `area:ci-cd`, `os:windows`, `P1-high`. Set `artifactName` without spaces (e.g., `Natero-Setup-${version}.${ext}` / `Natero-${version}.${ext}`) in `desktop/package.json` or release workflow and assert `sha256sum -c` passes against downloaded GitHub assets.
-- **`M4-WIN-02`** (`test(windows): wire automated Windows 11 NSIS + portable smoke suite into CI & VMware QA standard`) — Labels: `chore`, `area:ci-cd`, `os:windows`, `P1-high`. Run `run-win-qa.ps1` (with `-SkipUninstall` optional) inside `windows-latest` release canary and standardize VMware `clean-baseline` screenshot review before GA tags.
-- **`M4-WIN-03`** (`feat(windows): Authenticode signing evaluation & clean ConPTY/missing-runtime onboarding`) — Labels: `feat`, `security`, `os:windows`, `P2-medium`. Document/evaluate Windows code signing (eliminating SmartScreen warnings) and verify ConPTY + space-in-username + missing-`python3` diagnostic cards inside the clean Win11 VM.
+- **Resolved (`#99` — `SHA256SUMS` filename drift):** GitHub Releases replaces spaces with dots on upload (`Natero.Setup.0.3.0.exe` and `Natero.0.3.0.exe`). Fixed in `.github/workflows/release-pipeline.yml` by normalizing spaces to dots before running `sha256sum`.
+- **Resolved (`#100` — portable poll & guest RTC):** Fixed `run-win-qa.ps1` with a 20-second child-process startup poll loop and removed `rtc.startTime = "0"` from `create-win11-vm.sh`.
+- **Evaluated (`#101` — Authenticode signing):** See [Windows Authenticode Signing Evaluation](../reference/windows-authenticode-evaluation.md).

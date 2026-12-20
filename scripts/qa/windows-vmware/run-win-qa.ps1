@@ -144,21 +144,37 @@ function Invoke-ProcessStabilityCheck {
   }
   $checkStart = Get-Date
   $proc = Start-Process -FilePath $ExePath -PassThru
-  Start-Sleep -Seconds 3
-  $alive = 0
-  for ($i = 3; $i -le $WaitSec; $i += 3) {
+  # NSIS portable self-extractors unpack into %TEMP% before spawning the child Natero.exe,
+  # so poll up to 20s for Natero to appear before starting the stability countdown.
+  $spawnDeadline = (Get-Date).AddSeconds(20)
+  $running = @()
+  while ((Get-Date) -lt $spawnDeadline) {
     $running = @(Get-Process -Name "Natero" -ErrorAction SilentlyContinue)
-    if ($running.Count -eq 0) {
-      $res.error = "Natero exited prematurely before ${i}s"
-      break
+    if ($running.Count -gt 0) { break }
+    Start-Sleep -Seconds 1
+  }
+  if ($running.Count -eq 0) {
+    $res.error = "Natero process did not appear within 20s startup poll"
+  }
+  $alive = 0
+  $shotAt = [math]::Min(9, $WaitSec)
+  $shotTaken = $false
+  if ($running.Count -gt 0) {
+    for ($i = 3; $i -le $WaitSec; $i += 3) {
+      Start-Sleep -Seconds 3
+      $running = @(Get-Process -Name "Natero" -ErrorAction SilentlyContinue)
+      if ($running.Count -eq 0) {
+        $res.error = "Natero exited prematurely before ${i}s"
+        break
+      }
+      $alive = $i
+      $res.pids = @($running | Select-Object -ExpandProperty Id)
+      $res.memoryMB = [math]::Round((($running | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1)
+      if (-not $shotTaken -and $i -ge $shotAt) {
+        $res.screenshot = Save-Screenshot -FileName $ShotName
+        $shotTaken = $true
+      }
     }
-    $alive = $i
-    $res.pids = @($running | Select-Object -ExpandProperty Id)
-    $res.memoryMB = [math]::Round((($running | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1)
-    if ($i -eq [math]::Min(9, $WaitSec)) {
-      $res.screenshot = Save-Screenshot -FileName $ShotName
-    }
-    Start-Sleep -Seconds 3
   }
   $res.aliveSeconds = $alive
 

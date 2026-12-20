@@ -5,14 +5,12 @@ on:
     paths:
       - "**/*.md"
       - "docs/**"
-      - "website/**"
       - ".github/workflows/docs-gate.yml"
   push:
     branches: [main, staging, dev]
     paths:
       - "**/*.md"
       - "docs/**"
-      - "website/**"
 
 permissions: {}
 
@@ -66,5 +64,5 @@ jobs:
             --exclude-path app
             --exclude-path capture
             --exclude-path investigation.cany
-            './**/*.md' './website/**/*.html'
+            './**/*.md'
           fail: true
