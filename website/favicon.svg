@@ -1,6 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Natero">
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="#0e1322"/>
-  <rect x="6" y="6" width="52" height="52" rx="12" fill="none" stroke="#818cf8" stroke-width="2.5" stroke-opacity="0.9"/>
-  <path d="M20 46V18L44 46V26" fill="none" stroke="#38bdf8" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="44" cy="17.5" r="5" fill="#fbbf24"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="natero-mark-title">
+  <title id="natero-mark-title">Natero</title>
+  <defs>
+    <linearGradient id="nt-tile-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131e33"/>
+      <stop offset="55%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#070a12"/>
+    </linearGradient>
+    <linearGradient id="nt-rim" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.55"/>
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#ff4d2a" stop-opacity="0.48"/>
+    </linearGradient>
+    <linearGradient id="nt-left-pillar" x1="22" y1="24" x2="40" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dce8f8"/>
+    </linearGradient>
+    <linearGradient id="nt-right-pillar" x1="88" y1="38.5" x2="106" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="nt-slash" x1="34" y1="24" x2="91" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="50%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="nt-spark" x1="83.5" y1="14" x2="110.5" y2="41" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff8a65"/>
+      <stop offset="48%" stop-color="#ff4d2a"/>
+      <stop offset="100%" stop-color="#d93211"/>
+    </linearGradient>
+    <radialGradient id="nt-ambient-cobalt" cx="26%" cy="22%" r="60%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nt-ambient-coral" cx="84%" cy="20%" r="42%">
+      <stop offset="0%" stop-color="#ff4d2a" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#ff4d2a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Deep Carbon Precision Squircle -->
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#nt-tile-bg)"/>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#nt-ambient-cobalt)"/>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#nt-ambient-coral)"/>
+  <rect x="3" y="3" width="122" height="122" rx="27" fill="none" stroke="url(#nt-rim)" stroke-width="2"/>
+
+  <!-- Left Monolith Blade (exact 2:1 uniform kerf, chamfered heel) -->
+  <path d="M22 24 H29 L40 46 V104 H29 L22 97 Z" fill="url(#nt-left-pillar)"/>
+
+  <!-- Central Kinetic Velocity Slash (exact 2:1 slope) -->
+  <path d="M34 24 H51 L91 104 H74 Z" fill="url(#nt-slash)"/>
+
+  <!-- Right Rising Monolith Blade (spark-parallel top cut, exact 2:1 kerf) -->
+  <path d="M88 56.5 L106 38.5 V104 H96 L88 88 Z" fill="url(#nt-right-pillar)"/>
+
+  <!-- Signal Coral Diamond Spark (upper-right shipping apex) -->
+  <path d="M97 14 L110.5 27.5 L97 41 L83.5 27.5 Z" fill="url(#nt-spark)"/>
 </svg>

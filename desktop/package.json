@@ -1,6 +1,6 @@
 {
   "name": "natero",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
   "homepage": "https://natero.web.id",
   "repository": {
@@ -17,8 +17,8 @@
     "dev:renderer": "vite",
     "build:renderer": "vite build",
     "start": "electron .",
-    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs",
+    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs",
     "test:e2e": "node --test tests/e2e-smoke.test.cjs",
     "build:appimage": "vite build && electron-builder --linux AppImage --x64"
   },
