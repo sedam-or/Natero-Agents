@@ -174,6 +174,22 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    const api = window.nateroAPI;
+    if (api && typeof api.osProfile === 'function') {
+      api
+        .osProfile()
+        .then((p) => {
+          if (p && typeof p.id === 'string') {
+            document.documentElement.setAttribute('data-os', p.id);
+          }
+        })
+        .catch((err) => {
+          console.warn('[natero] osProfile failed:', err);
+        });
+    }
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem('natero-quiet-focus', quietFocus ? 'true' : 'false');
     } catch {}
