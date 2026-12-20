@@ -98,7 +98,6 @@
       ],
       "icon": "build/icon.ico",
       "requestedExecutionLevel": "asInvoker",
-      "publisherName": "Natero",
       "artifactName": "Natero.${version}.${ext}"
     },
     "nsis": {
