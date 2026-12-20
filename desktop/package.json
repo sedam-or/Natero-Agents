@@ -1,6 +1,6 @@
 {
   "name": "natero",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
   "main": "electron/main.cjs",
   "author": "Natero",
@@ -9,6 +9,8 @@
     "dev:renderer": "vite",
     "build:renderer": "vite build",
     "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/*.test.cjs",
     "build:appimage": "vite build && electron-builder --linux AppImage --x64"
   },
   "dependencies": {
@@ -24,7 +26,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^34.3.0",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0"
   },
@@ -58,7 +60,9 @@
       "icon": "build/icon.png",
       "artifactName": "Natero-${version}-x86_64.AppImage",
       "desktop": {
-        "Name": "Natero"
+        "entry": {
+          "Name": "Natero"
+        }
       }
     }
   }

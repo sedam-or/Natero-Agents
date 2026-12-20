@@ -7,6 +7,8 @@ review_interval_days: 90
 # How-To: Build & Release the Natero Android Companion (`.apk` & Google Play)
 
 > **Architecture note:** Natero Desktop is 100% standalone and local-first. **Self-Hosted VPS Mode** is strictly optional; the Android Companion is a thin remote client connecting exclusively over your private Tailscale tailnet (`*.ts.net`) to your own VPS.
+>
+> **Full UI, Menu, User Journey & Compliance Spec:** See [`docs/reference/android-companion-spec.md`](../reference/android-companion-spec.md) for the complete `S01`–`S14` screen inventory, 5-tab navigation architecture, `UJ-01`–`UJ-10` journeys (happy path → worst case), OWASP MASVS v2 mapping, and SLOs.
 
 This guide summarizes the release workflow for the **Capacitor**-based Android Companion wrapping `desktop/remote-web`.
 

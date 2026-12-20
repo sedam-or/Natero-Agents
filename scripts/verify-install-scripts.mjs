@@ -10,6 +10,7 @@ import path from 'node:path';
 
 const ALLOWED_INSTALL_SCRIPTS = new Set([
   'node_modules/electron',
+  'node_modules/electron-winstaller', // reviewed 23-line select-7z-arch.js (local vendor copy only)
   'node_modules/esbuild',
   'node_modules/fsevents',
 ]);

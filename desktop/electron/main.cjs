@@ -51,9 +51,41 @@ const STATE_BACKUP_COUNT = 3;
 const DEFAULT_DAILY_DELEGATION_CAP = 500;
 const DELEGATION_ALERT_RATIO = 0.8;
 
+const {
+  isPlainObject,
+  validateRoomId,
+  parseIdempotencyKey,
+  validateControlBody,
+} = require('./core/validation.cjs');
+const {
+  PARENT_STRIP_ENV_KEYS,
+  PARENT_STRIP_ENV_PREFIXES,
+  stripAppImageMountPaths,
+  sanitizeAgentEnvVars,
+  timingSafeStringEqual,
+  isAllowedHostHeader,
+  isStrictHttpUrl,
+  normalizeBrowserUrl,
+  isSafeExternalUrl: isSafeExternalUrlGuard,
+  isAllowedAppOrigin: isAllowedAppOriginGuard,
+  resolveValidWorkspacePath,
+} = require('./security/guards.cjs');
+const { createIdempotencyStore } = require('./security/idempotency.cjs');
+const {
+  ensureDir,
+  atomicWriteFileSync,
+  createStateStore,
+} = require('./state/store.cjs');
+const {
+  resolveControlEndpoint,
+  ensureSecureSocketDir,
+  cleanupControlSocket,
+} = require('./transport/endpoint.cjs');
+
 let mainWindow = null;
 let ctlServer = null;
-let ctlPort = 0;
+let ctlEndpoint = null;
+const ctlIdempotency = createIdempotencyStore({ ttlMs: 10 * 60 * 1000, maxEntries: 500 });
 
 /**
  * Per-agent scoped ephemeral bearer tokens (never written to project files or argv).
@@ -63,69 +95,10 @@ const agentSessionTokens = new Map();
 let headlessTestToken = null;
 
 /**
- * Corruption lock: if state.json fails JSON/schema validation, preserve it as .corrupt.<ts>
- * and refuse all subsequent writes until the user repairs or restores a backup.
+ * State corruption lock is encapsulated inside stateStore (./state/store.cjs).
  */
-let stateCorruptedLocked = false;
-let lastCorruptBackupPath = null;
-let lastStateError = null;
 
-const PARENT_STRIP_ENV_KEYS = new Set([
-  'APPDIR',
-  'APPIMAGE',
-  'ARGV0',
-  'OWD',
-  'REDIRECT_APPIMAGE',
-  'TARGET_APPIMAGE',
-  'APPIMAGE_SILENT_INSTALL',
-  'ELECTRON_RUN_AS_NODE',
-  'NODE_OPTIONS',
-  'NODE_PATH',
-  'PYTHONHOME',
-  'PYTHONPATH',
-  'LD_PRELOAD',
-  'LD_AUDIT',
-  'CHROME_DESKTOP',
-  'ORIGINAL_XDG_CURRENT_DESKTOP',
-]);
-
-const PARENT_STRIP_ENV_PREFIXES = [
-  'DYLD_',
-  'PYTHON',
-  'ELECTRON_',
-  'NATERO_',
-  'MELVIRO_',
-  'AGENTSROOM_',
-];
-
-const BLOCKED_AGENT_ENV_EXACT = new Set([
-  'PATH',
-  'HOME',
-  'SHELL',
-  'USER',
-  'LOGNAME',
-  'NODE_OPTIONS',
-  'NODE_PATH',
-  'TERM',
-  'COLORTERM',
-  'OPENCODE_CONFIG',
-  'GEMINI_SYSTEM_MD',
-  'CODEX_HOME',
-  'XDG_DATA_HOME',
-  'XDG_CONFIG_HOME',
-]);
-
-const BLOCKED_AGENT_ENV_PREFIXES = [
-  'LD_',
-  'DYLD_',
-  'PYTHON',
-  'ELECTRON_',
-  'NATERO_',
-  'MELVIRO_',
-  'AGENTSROOM_',
-  'APPIMAGE',
-  'APPDIR',
-];
+// Shared constants/guards imported from ./security/guards.cjs, ./state/store.cjs, ./core/validation.cjs, ./transport/endpoint.cjs
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPENCODE_SESSION_RE = /\bses_[A-Za-z0-9_-]{4,128}\b/;
@@ -149,20 +122,7 @@ function getElectronDir() {
   return dir;
 }
 
-/**
- * Filter out temporary AppImage mount directories (e.g. /tmp/.mount_*) from PATH / LD_LIBRARY_PATH.
- */
-function stripAppImageMountPaths(pathStr, keepDir) {
-  if (!pathStr) return '';
-  return pathStr
-    .split(':')
-    .filter((entry) => {
-      if (!entry) return false;
-      if (keepDir && entry === keepDir) return true;
-      return !entry.startsWith('/tmp/.mount_');
-    })
-    .join(':');
-}
+// stripAppImageMountPaths imported from ./security/guards.cjs
 
 /**
  * Build an enriched PATH so desktop-launched AppImage still finds ~/.local/bin, nvm node bins, cargo, etc.
@@ -204,26 +164,7 @@ function buildRichPath() {
 
 const RICH_PATH = buildRichPath();
 
-function isBlockedAgentEnvKey(key) {
-  if (!key || typeof key !== 'string') return true;
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return true;
-  const upper = key.toUpperCase();
-  if (BLOCKED_AGENT_ENV_EXACT.has(upper)) return true;
-  return BLOCKED_AGENT_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix));
-}
-
-function sanitizeAgentEnvVars(rawEnv) {
-  const safe = {};
-  if (!rawEnv || typeof rawEnv !== 'object' || Array.isArray(rawEnv)) return safe;
-  for (const [k, v] of Object.entries(rawEnv)) {
-    if (isBlockedAgentEnvKey(k)) continue;
-    if (v === undefined || v === null) continue;
-    const str = String(v);
-    if (str.includes('\0')) continue;
-    safe[k] = str;
-  }
-  return safe;
-}
+// isBlockedAgentEnvKey & sanitizeAgentEnvVars imported from ./security/guards.cjs
 
 /**
  * Build a clean environment for child PTY processes free from AppImage / Electron contamination.
@@ -261,19 +202,7 @@ function buildCleanChildEnv(userEnv = {}, protectedEnv = {}) {
   return clean;
 }
 
-/**
- * Scoped token helpers using constant-time comparison.
- */
-function timingSafeStringEqual(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) {
-    crypto.timingSafeEqual(bufA, bufA);
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
-}
+// timingSafeStringEqual imported from ./security/guards.cjs
 
 function issueAgentToken(roomId, agentId, agentName, sessionId) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -323,8 +252,19 @@ function authenticateRequest(authHeader) {
  */
 const ptySessions = new Map();
 
-function ensureDir(dir, mode = 0o755) {
-  fs.mkdirSync(dir, { recursive: true, mode });
+const stateStore = createStateStore({
+  dataDir: DATA_DIR,
+  statePath: STATE_PATH,
+  legacyCandidates: LEGACY_STATE_CANDIDATES,
+  backupCount: STATE_BACKUP_COUNT,
+});
+
+function loadState() {
+  return stateStore.loadState();
+}
+
+function saveState(state) {
+  return stateStore.saveState(state);
 }
 
 function nowIso() {
@@ -355,162 +295,7 @@ function safeAgentFileStem(agent) {
   return `${nameSlug}-${idHash}`;
 }
 
-function fsyncDir(dirPath) {
-  let fd = null;
-  try {
-    fd = fs.openSync(dirPath, 'r');
-    fs.fsyncSync(fd);
-  } catch {
-    // Some platforms/filesystems (e.g. Windows or virtual mounts) reject directory fsync
-  } finally {
-    if (fd !== null) {
-      try {
-        fs.closeSync(fd);
-      } catch {}
-    }
-  }
-}
-
-function writeAllSync(fd, buf) {
-  let offset = 0;
-  while (offset < buf.length) {
-    const written = fs.writeSync(fd, buf, offset, buf.length - offset);
-    if (written <= 0) {
-      throw new Error('Short write while persisting file');
-    }
-    offset += written;
-  }
-}
-
-function atomicWriteFileSync(targetPath, content, mode = 0o600) {
-  const dir = path.dirname(targetPath);
-  ensureDir(dir, 0o700);
-  const tmp = `${targetPath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
-  let fd = null;
-  try {
-    fd = fs.openSync(tmp, 'w', mode);
-    writeAllSync(fd, buf);
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    fd = null;
-    fs.renameSync(tmp, targetPath);
-    fsyncDir(dir);
-  } catch (err) {
-    if (fd !== null) {
-      try {
-        fs.closeSync(fd);
-      } catch {}
-    }
-    try {
-      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
-    } catch {}
-    throw err;
-  }
-}
-
-function parseAndValidateState(raw) {
-  const parsed = JSON.parse(raw);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.rooms)) {
-    throw new Error('Invalid state schema: expected object with rooms array');
-  }
-  return parsed;
-}
-
-function preserveCorruptStateFile(rawContent, reason) {
-  const stamp = nowIso().replace(/[:.]/g, '-');
-  const corruptPath = `${STATE_PATH}.corrupt.${stamp}`;
-  try {
-    atomicWriteFileSync(corruptPath, rawContent, 0o600);
-    lastCorruptBackupPath = corruptPath;
-  } catch {
-    lastCorruptBackupPath = STATE_PATH;
-  }
-  stateCorruptedLocked = true;
-  lastStateError = `State file is corrupted (${reason}). Saved copy to ${lastCorruptBackupPath}; automatic writes are blocked to prevent data loss.`;
-  console.error(`[Natero] ${lastStateError}`);
-  return new Error(lastStateError);
-}
-
-function migrateLegacyStateIfNeeded() {
-  if (process.env.NATERO_DATA_DIR || fs.existsSync(STATE_PATH)) return false;
-  for (const candidate of LEGACY_STATE_CANDIDATES) {
-    try {
-      if (!fs.existsSync(candidate)) continue;
-      const raw = fs.readFileSync(candidate, 'utf8');
-      parseAndValidateState(raw);
-      atomicWriteFileSync(STATE_PATH, raw, 0o600);
-      console.log(`[Natero] Migrated state (non-destructive copy) from ${candidate} to ${STATE_PATH}`);
-      return true;
-    } catch (err) {
-      console.warn(`[Natero] Skipping legacy state migration from ${candidate}: ${err.message}`);
-    }
-  }
-  return false;
-}
-
-function rotateStateBackups() {
-  if (!fs.existsSync(STATE_PATH)) return;
-  const raw = fs.readFileSync(STATE_PATH, 'utf8');
-  try {
-    parseAndValidateState(raw);
-  } catch (err) {
-    throw preserveCorruptStateFile(raw, err.message);
-  }
-
-  for (let i = STATE_BACKUP_COUNT; i >= 2; i -= 1) {
-    const src = `${STATE_PATH}.bak.${i - 1}`;
-    const dst = `${STATE_PATH}.bak.${i}`;
-    try {
-      if (fs.existsSync(src)) {
-        fs.renameSync(src, dst);
-      }
-    } catch {}
-  }
-  atomicWriteFileSync(`${STATE_PATH}.bak.1`, raw, 0o600);
-}
-
-function loadState() {
-  if (stateCorruptedLocked) {
-    throw new Error(lastStateError || `State file is corrupted and locked (backup: ${lastCorruptBackupPath})`);
-  }
-  ensureDir(DATA_DIR, 0o700);
-  if (!fs.existsSync(STATE_PATH)) {
-    migrateLegacyStateIfNeeded();
-  }
-  if (!fs.existsSync(STATE_PATH)) {
-    const empty = { version: 1, active_room_id: null, rooms: [] };
-    saveState(empty);
-    return empty;
-  }
-  const raw = fs.readFileSync(STATE_PATH, 'utf8');
-  try {
-    return parseAndValidateState(raw);
-  } catch (err) {
-    throw preserveCorruptStateFile(raw, err.message);
-  }
-}
-
-/**
- * Durable atomic state write:
- *   1. refuse writes if state.json is corruption-locked
- *   2. validate outgoing schema
- *   3. rotate rolling .bak.1 .. .bak.3 from last known good file
- *   4. atomic temp write + fsync + close + rename + parent dir fsync
- */
-function saveState(state) {
-  if (stateCorruptedLocked) {
-    throw new Error(lastStateError || `State writes blocked due to corruption (backup: ${lastCorruptBackupPath})`);
-  }
-  if (!state || typeof state !== 'object' || Array.isArray(state) || !Array.isArray(state.rooms)) {
-    throw new Error('Invalid state payload: expected object with rooms array');
-  }
-  ensureDir(DATA_DIR, 0o700);
-  rotateStateBackups();
-  const serialized = JSON.stringify(state, null, 2);
-  atomicWriteFileSync(STATE_PATH, serialized, 0o600);
-  return true;
-}
+// Durable atomic state helpers moved to ./state/store.cjs and workspace guard to ./security/guards.cjs
 
 function sendToRenderer(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -553,23 +338,7 @@ function persistAgentSessionId(roomId, agentId, sessionId) {
   }
 }
 
-/**
- * Fail-closed workspace validation — NEVER fall back to $HOME or DATA_DIR.
- */
-function resolveValidWorkspacePath(room) {
-  if (!room || typeof room.workspace_path !== 'string' || !room.workspace_path.trim()) {
-    return null;
-  }
-  const resolved = path.resolve(room.workspace_path.trim());
-  try {
-    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
-      return null;
-    }
-    return resolved;
-  } catch {
-    return null;
-  }
-}
+// resolveValidWorkspacePath imported from ./security/guards.cjs
 
 function materializeMemory(room) {
   const ws = resolveValidWorkspacePath(room);
@@ -1012,7 +781,7 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
   if (provider === 'codex') {
     const tomlStr = (s) => JSON.stringify(String(s));
     const forwardedVars = [
-      'NATERO_CTL_URL',
+      'NATERO_CTL_SOCKET',
       'NATERO_AGENT_TOKEN',
       'NATERO_ROOM_ID',
       'NATERO_AGENT_ID',
@@ -1931,7 +1700,7 @@ function startAgentPty(room, agent, opts = {}) {
   const agentToken = issueAgentToken(liveRoom.id, liveAgent.id, liveAgent.name, sessionObjId);
 
   const protectedEnv = {
-    NATERO_CTL_URL: `http://127.0.0.1:${ctlPort}`,
+    NATERO_CTL_SOCKET: ctlEndpoint ? ctlEndpoint.socketPath : '',
     NATERO_AGENT_TOKEN: agentToken,
     NATERO_ROOM_ID: liveRoom.id,
     NATERO_ROOM_NAME: liveRoom.name,
@@ -2336,15 +2105,24 @@ function findAgentInRoom(room, ref) {
 function startOrchestrationServer() {
   return new Promise((resolve) => {
     ctlServer = http.createServer((req, res) => {
+      let idemCompositeKey = null;
+      let idemCompleted = false;
       const sendJson = (code, obj) => {
+        if (idemCompositeKey && !idemCompleted) {
+          idemCompleted = true;
+          if (code >= 500) {
+            ctlIdempotency.abort(idemCompositeKey);
+          } else {
+            ctlIdempotency.complete(idemCompositeKey, code, obj);
+          }
+        }
         if (res.writableEnded) return;
         res.writeHead(code, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(obj));
       };
 
-      // DNS-rebinding protection: strict Host allowlist matching the bound loopback port
-      const host = String(req.headers.host || '').toLowerCase();
-      if (host !== `127.0.0.1:${ctlPort}` && host !== `localhost:${ctlPort}`) {
+      // Strict Host allowlist for Unix Domain Socket / Windows Named Pipe requests
+      if (!isAllowedHostHeader(req.headers.host || '', { isSocket: true })) {
         return sendJson(403, { error: 'Forbidden Host header' });
       }
 
@@ -2352,6 +2130,33 @@ function startOrchestrationServer() {
       if (!sessionAuth) {
         return sendJson(401, { error: 'Unauthorized' });
       }
+
+      const idemCheck = parseIdempotencyKey(req.headers['idempotency-key']);
+      if (!idemCheck.ok) {
+        return sendJson(400, { error: idemCheck.error.message });
+      }
+      const isMutating =
+        req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' || req.method === 'DELETE';
+      const candidateIdemKey =
+        isMutating && idemCheck.value
+          ? `${sessionAuth.isHeadlessTest ? 'headless' : sessionAuth.agentId}:${req.method}:${req.url || '/'}:${idemCheck.value}`
+          : null;
+      if (candidateIdemKey) {
+        const beginRes = ctlIdempotency.begin(candidateIdemKey);
+        if (beginRes.state === 'in_flight') {
+          return sendJson(409, { error: 'Duplicate request with same Idempotency-Key is still in flight' });
+        }
+        if (beginRes.state === 'replayed') {
+          res.writeHead(beginRes.statusCode, {
+            'Content-Type': 'application/json',
+            'X-Idempotent-Replay': 'true',
+          });
+          res.end(JSON.stringify(beginRes.payload));
+          return;
+        }
+        idemCompositeKey = candidateIdemKey;
+      }
+      const sendTrackedJson = sendJson;
 
       // Enforce 1 MiB body cap (both Content-Length pre-check and streaming byte counter)
       const declaredLen = Number(req.headers['content-length'] || 0);
@@ -2389,14 +2194,11 @@ function startOrchestrationServer() {
         if (tooLarge || res.writableEnded) return;
         try {
           const rawBody = chunks.length ? Buffer.concat(chunks).toString('utf8') : '';
-          let body = {};
-          if (rawBody.trim()) {
-            try {
-              body = JSON.parse(rawBody);
-            } catch {
-              return sendJson(400, { error: 'Invalid JSON body' });
-            }
+          const bodyResult = validateControlBody(rawBody);
+          if (!bodyResult.ok) {
+            return sendTrackedJson(400, { error: bodyResult.error.message });
           }
+          const body = bodyResult.value;
 
           let urlObj;
           let roomId;
@@ -2404,13 +2206,16 @@ function startOrchestrationServer() {
           try {
             const rawUrl = req.url || '/';
             if (rawUrl.includes('\0')) throw new Error('Null byte in URI');
-            urlObj = new URL(rawUrl, `http://127.0.0.1:${ctlPort}`);
+            urlObj = new URL(rawUrl, 'http://localhost');
             const m = urlObj.pathname.match(/^\/api\/rooms\/([^/]+)(\/.*)$/);
-            if (!m) return sendJson(404, { error: 'Not found' });
-            roomId = decodeURIComponent(m[1]);
+            if (!m) return sendTrackedJson(404, { error: 'Not found' });
+            const decodedRoom = decodeURIComponent(m[1]);
+            const roomCheck = validateRoomId(decodedRoom);
+            if (!roomCheck.ok) return sendTrackedJson(400, { error: roomCheck.error.message });
+            roomId = roomCheck.value;
             rest = m[2];
           } catch {
-            return sendJson(400, { error: 'Malformed URI' });
+            return sendTrackedJson(400, { error: 'Malformed URI' });
           }
 
           let state;
@@ -3004,39 +2809,30 @@ function startOrchestrationServer() {
       });
     });
 
-    ctlServer.listen(0, '127.0.0.1', () => {
-      const addr = ctlServer.address();
-      ctlPort = typeof addr === 'object' && addr ? addr.port : 0;
-      resolve(ctlPort);
+    ctlEndpoint = resolveControlEndpoint({ runtimeDir: RUNTIME_DIR });
+    if (ctlEndpoint.kind === 'unix') {
+      ensureSecureSocketDir(ctlEndpoint);
+      cleanupControlSocket(ctlEndpoint);
+    }
+    ctlServer.listen(ctlEndpoint.socketPath, () => {
+      if (ctlEndpoint.kind === 'unix') {
+        try {
+          fs.chmodSync(ctlEndpoint.socketPath, 0o600);
+        } catch (err) {
+          console.warn(`[Natero] Could not chmod socket ${ctlEndpoint.socketPath}: ${err.message}`);
+        }
+      }
+      resolve(ctlEndpoint.socketPath);
     });
   });
 }
 
 function isSafeExternalUrl(urlStr) {
-  try {
-    const parsed = new URL(urlStr);
-    return parsed.protocol === 'https:' && !!parsed.hostname;
-  } catch {
-    return false;
-  }
+  return isSafeExternalUrlGuard(urlStr);
 }
 
 function isAllowedAppOrigin(urlStr) {
-  if (!urlStr || typeof urlStr !== 'string') return false;
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) {
-    try {
-      if (new URL(urlStr).origin === new URL(devUrl).origin) return true;
-    } catch {}
-  }
-  try {
-    const parsed = new URL(urlStr);
-    if (parsed.protocol === 'file:') {
-      const filePath = path.resolve(fileURLToPath(parsed));
-      return filePath === DIST_INDEX || filePath.startsWith(DIST_DIR + path.sep);
-    }
-  } catch {}
-  return false;
+  return isAllowedAppOriginGuard(urlStr, DIST_DIR, DIST_INDEX);
 }
 
 function verifySenderFrame(event) {
@@ -3342,7 +3138,7 @@ text = "#0f172a"
   const extSessionId = makeUuid();
   const agentToken = issueAgentToken(liveRoom.id, liveAgent.id, liveAgent.name, extSessionId);
   const protectedEnv = {
-    NATERO_CTL_URL: `http://127.0.0.1:${ctlPort}`,
+    NATERO_CTL_SOCKET: ctlEndpoint ? ctlEndpoint.socketPath : '',
     NATERO_AGENT_TOKEN: agentToken,
     NATERO_ROOM_ID: liveRoom.id,
     NATERO_ROOM_NAME: liveRoom.name,
@@ -3470,46 +3266,7 @@ let browserState = {
   visible: false,
 };
 
-function isStrictHttpUrl(rawUrl) {
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
-  try {
-    const parsed = new URL(rawUrl.trim());
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
-  } catch {
-    return false;
-  }
-}
-
-function normalizeBrowserUrl(rawUrl) {
-  if (typeof rawUrl !== 'string') {
-    return { ok: false, error: 'URL must be a string.' };
-  }
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return { ok: false, error: 'Please enter a URL.' };
-  }
-  if (/[\x00-\x1f\x7f]/.test(trimmed)) {
-    return { ok: false, error: 'URL contains invalid control characters.' };
-  }
-
-  let candidate = trimmed;
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
-    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(trimmed);
-    candidate = `${isLocal ? 'http' : 'https'}://${trimmed}`;
-  }
-
-  let parsed;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return { ok: false, error: `Invalid URL: ${trimmed}` };
-  }
-
-  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
-    return { ok: false, error: 'Only http:// and https:// URLs are allowed in the inline browser.' };
-  }
-  return { ok: true, url: parsed.toString() };
-}
+// isStrictHttpUrl & normalizeBrowserUrl imported from ./security/guards.cjs
 
 function clampBrowserBounds(raw) {
   const clamp = (v) => Math.max(0, Math.min(16384, Math.round(Number(v) || 0)));
@@ -3850,6 +3607,8 @@ function cleanupAllSessions() {
     } catch {}
     ctlServer = null;
   }
+  cleanupControlSocket(ctlEndpoint);
+  ctlEndpoint = null;
 }
 
 app.whenReady().then(async () => {
@@ -3858,7 +3617,7 @@ app.whenReady().then(async () => {
     headlessTestToken = crypto.randomBytes(32).toString('hex');
     process.stdout.write(
       JSON.stringify({
-        ctlUrl: `http://127.0.0.1:${ctlPort}`,
+        ctlSocket: ctlEndpoint ? ctlEndpoint.socketPath : null,
         ctlToken: headlessTestToken,
         dataDir: DATA_DIR,
       }) + '\n'

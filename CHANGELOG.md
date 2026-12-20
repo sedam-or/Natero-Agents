@@ -7,9 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Cross-platform PTY backend and Windows (`.exe`) / macOS (`.dmg`) release builds.
+- Cross-platform PTY backend (`node-pty` ConPTY + forkpty) and Electron 45 security upgrade.
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
+
+## [0.1.1] - 2026-12-20
+
+### Added
+
+- **Hexagonal DDD Core Decomposition (`desktop/electron/`)**: extracted zero-dependency `core/result.cjs` (`Result<T,E>`), `core/validation.cjs`, `security/guards.cjs`, `security/idempotency.cjs`, `state/store.cjs` (async FIFO mutex + atomic `fsync` + `.bak.1..3` + `.corrupt.<ts>` lock), and `transport/endpoint.cjs`.
+- **Unix Domain Socket (`0600`) & Windows Named Pipe Transport**: replaced loopback TCP HTTP control server with `NATERO_CTL_SOCKET` inside a `0700` runtime dir (zero open localhost port), plus `Idempotency-Key` deduplication (`409` in-flight, `X-Idempotent-Replay: true`) across `main.cjs`, `natero-mcp.cjs`, and `natero-ctl`.
+- **Unit Test Coverage & Bundle Budget Gates**: added `desktop/tests/core-security.test.cjs` (`node --test --experimental-test-coverage`: `93%` lines, `84%` branches, `94%` funcs) and `scripts/check-bundle-budget.mjs` (`JS <= 800 KiB`, `CSS <= 80 KiB`).
+- **Enterprise Android Companion Spec (`docs/reference/android-companion-spec.md`)**: complete `S01`–`S14` screen inventory, 5-tab navigation menu, `UJ-01`–`UJ-10` journeys (happy path → worst case), OWASP MASVS v2 compliance, and SLOs reflected across Milestones M6/M7 (`#39`–`#43`).
+- **Global Compliance & Secure Software Engineering Matrix (`docs/security/compliance-matrix.md`)**: explicit mappings to NIST SSDF v1.1, OWASP ASVS/SAMM/Top 10/MASVS v2, CWE Top 25, SLSA v1.0 L3, OpenSSF Scorecard, ISO/IEC 27001:2022, SOC 2 Type II, CIS v8/Docker, GDPR, and UU PDP No. 27/2022.
+- **Automated Versioning (`release-please.yml`)**: added `.github/release-please-config.json` and `.release-please-manifest.json`.
+
+### Changed
+
+- Upgraded `electron-builder` from `25.1.8` to `26.18.0` and ran safe `npm audit fix` (reduced devDependencies by 90 packages; eliminated critical `tar <=8.0.1` CVE; `0` runtime High+ CVEs; `0` critical CVEs; synced root package license metadata to `Apache-2.0`).
+- Updated all CI/CD workflows to **`actions/checkout@v7.0.1`** (`3d3c42e5aac5ba805825da76410c181273ba90b1`) to support this repository's SHA-256 Git object format natively; upgraded all action SHAs to verified latest releases.
+- Expanded `security-gate.yml` with **CodeQL `actions`**, **Semgrep SAST (OWASP Top 10 / CWE)**, **Trivy critical/high SARIF split**, **CycloneDX SBOM**, and **OpenSSF Scorecard** (`publish_results: false` for SHA-256 compatibility).
+- Expanded `pr-gate.yml` with **Ruff** Python static/security checks, unit coverage gates, and renderer bundle budget enforcement.
+- Updated `release-pipeline.yml` to extract matching `CHANGELOG.md` sections into GitHub Release notes alongside Cosign verification commands.
+
+### Fixed
+
+- **SHA-256 Git CI checkout failure**: fixed `fatal: mismatched algorithms: client sha1; server sha256` across all workflows.
+- **`normalizeBrowserUrl('localhost:5173')` scheme bug**: bare `localhost:<port>` / `127.0.0.1:<port>` URLs now normalize to `http://` instead of being misclassified as a custom URL scheme.
+- **Narrow window tab wrap**: `.tabs` now stays on a single clean horizontal row with hidden overflow scrolling at `~930px` width.
 
 ## [0.1.0] - 2026-12-20
 

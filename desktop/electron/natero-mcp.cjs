@@ -12,6 +12,7 @@ const readline = require('readline');
 const http = require('http');
 const https = require('https');
 
+const CTL_SOCKET = (process.env.NATERO_CTL_SOCKET || '').trim();
 const CTL_URL = (process.env.NATERO_CTL_URL || '').replace(/\/+$/, '');
 const AGENT_TOKEN = process.env.NATERO_AGENT_TOKEN || '';
 const ROOM_ID = process.env.NATERO_ROOM_ID || '';
@@ -288,44 +289,66 @@ function replyError(id, code, message) {
   writeMsg({ jsonrpc: '2.0', id, error: { code, message } });
 }
 
-function httpRequest(method, apiPath, payload, timeoutMs = 25000) {
+function httpRequest(method, apiPath, payload, timeoutMs = 25000, idempotencyKey = null) {
   return new Promise((resolve, reject) => {
-    if (!CTL_URL || !AGENT_TOKEN) {
-      reject(new Error('NATERO_CTL_URL or NATERO_AGENT_TOKEN is not configured in this session.'));
-      return;
-    }
-
-    let urlObj;
-    try {
-      urlObj = new URL(CTL_URL + apiPath);
-    } catch (err) {
-      reject(new Error(`Invalid NATERO_CTL_URL: ${err.message}`));
-      return;
-    }
-
-    if (
-      (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') ||
-      !LOOPBACK_HOSTS.has(urlObj.hostname.toLowerCase())
-    ) {
-      reject(new Error('Refusing to send Natero agent token to non-loopback endpoint.'));
+    if ((!CTL_SOCKET && !CTL_URL) || !AGENT_TOKEN) {
+      reject(
+        new Error('NATERO_CTL_SOCKET/NATERO_CTL_URL or NATERO_AGENT_TOKEN is not configured in this session.')
+      );
       return;
     }
 
     const bodyStr = payload !== undefined ? JSON.stringify(payload) : null;
-    const lib = urlObj.protocol === 'https:' ? https : http;
-    const req = lib.request(
-      {
+    const headers = {
+      Authorization: `Bearer ${AGENT_TOKEN}`,
+      'Content-Type': 'application/json',
+      ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
+      ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : {}),
+    };
+
+    let lib = http;
+    let requestOpts;
+
+    if (CTL_SOCKET) {
+      requestOpts = {
+        socketPath: CTL_SOCKET,
+        path: apiPath,
+        method,
+        timeout: timeoutMs,
+        headers: {
+          Host: 'localhost',
+          ...headers,
+        },
+      };
+    } else {
+      let urlObj;
+      try {
+        urlObj = new URL(CTL_URL + apiPath);
+      } catch (err) {
+        reject(new Error(`Invalid NATERO_CTL_URL: ${err.message}`));
+        return;
+      }
+
+      if (
+        (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') ||
+        !LOOPBACK_HOSTS.has(urlObj.hostname.toLowerCase())
+      ) {
+        reject(new Error('Refusing to send Natero agent token to non-loopback endpoint.'));
+        return;
+      }
+      lib = urlObj.protocol === 'https:' ? https : http;
+      requestOpts = {
         hostname: urlObj.hostname,
         port: urlObj.port,
         path: urlObj.pathname + urlObj.search,
         method,
         timeout: timeoutMs,
-        headers: {
-          Authorization: `Bearer ${AGENT_TOKEN}`,
-          'Content-Type': 'application/json',
-          ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
-        },
-      },
+        headers,
+      };
+    }
+
+    const req = lib.request(
+      requestOpts,
       (res) => {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
@@ -360,7 +383,7 @@ function httpRequest(method, apiPath, payload, timeoutMs = 25000) {
 
 let helloSent = false;
 function firePresenceBeacon() {
-  if (helloSent || !ROOM_ID || !CTL_URL || !AGENT_TOKEN) return;
+  if (helloSent || !ROOM_ID || (!CTL_SOCKET && !CTL_URL) || !AGENT_TOKEN) return;
   helloSent = true;
   httpRequest(
     'POST',
@@ -572,7 +595,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '0.1.0',
+          version: '0.1.1',
         },
       });
       return;
