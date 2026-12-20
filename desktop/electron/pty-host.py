@@ -23,6 +23,7 @@ Protocol (NDJSON over stdin/stdout):
 """
 
 import base64
+import contextlib
 import ctypes
 import errno
 import fcntl
@@ -46,21 +47,17 @@ def enable_parent_death_sig(sig_num: int = signal.SIGTERM) -> None:
     """Ask Linux kernel to deliver sig_num if parent Electron process dies unexpectedly."""
     if sys.platform != "linux":
         return
-    try:
+    with contextlib.suppress(Exception):
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
         libc.prctl(PR_SET_PDEATHSIG, sig_num, 0, 0, 0)
-    except Exception:
-        pass
 
 
 def set_winsize(fd: int, rows: int, cols: int) -> None:
     rows = max(4, min(500, int(rows)))
     cols = max(10, min(500, int(cols)))
     winsize = struct.pack("HHHH", rows, cols, 0, 0)
-    try:
+    with contextlib.suppress(OSError):
         fcntl.ioctl(fd, termios.TIOCSWINSZ, winsize)
-    except OSError:
-        pass
 
 
 def write_all(fd: int, data: bytes) -> None:
@@ -91,21 +88,17 @@ def close_inherited_fds(keep_max: int = 2) -> None:
     fds = []
     try:
         for entry in os.listdir("/proc/self/fd"):
-            try:
+            with contextlib.suppress(ValueError):
                 fd = int(entry)
                 if fd > keep_max:
                     fds.append(fd)
-            except ValueError:
-                pass
     except OSError:
         os.closerange(keep_max + 1, 4096)
         return
 
     for fd in fds:
-        try:
+        with contextlib.suppress(OSError):
             os.close(fd)
-        except OSError:
-            pass
 
 
 def reset_child_signals() -> None:
@@ -123,10 +116,8 @@ def reset_child_signals() -> None:
     ):
         sig = getattr(signal, sig_name, None)
         if sig is not None:
-            try:
+            with contextlib.suppress(OSError, ValueError):
                 signal.signal(sig, signal.SIG_DFL)
-            except (OSError, ValueError):
-                pass
 
 
 def read_stdin_init() -> dict:
@@ -153,21 +144,17 @@ def signal_child_group(pid: int, sig_num: int) -> None:
     try:
         os.killpg(pid, sig_num)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, sig_num)
-        except OSError:
-            pass
 
 
 def signal_pty_foreground_winch(master_fd: int, pid: int) -> None:
     signaled = False
-    try:
+    with contextlib.suppress(OSError):
         fg_pgrp = os.tcgetpgrp(master_fd)
         if fg_pgrp > 0:
             os.killpg(fg_pgrp, signal.SIGWINCH)
             signaled = True
-    except OSError:
-        pass
     if not signaled:
         signal_child_group(pid, signal.SIGWINCH)
 
@@ -212,10 +199,8 @@ def main() -> int:
         try:
             os.close(master_fd)
             os.setsid()
-            try:
+            with contextlib.suppress(OSError):
                 fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
-            except OSError:
-                pass
             os.dup2(slave_fd, 0)
             os.dup2(slave_fd, 1)
             os.dup2(slave_fd, 2)
@@ -223,18 +208,14 @@ def main() -> int:
                 os.close(slave_fd)
             close_inherited_fds(2)
             reset_child_signals()
-            try:
+            with contextlib.suppress(OSError):
                 os.chdir(cwd)
-            except OSError:
-                pass
             # Intentional PTY exec: cmd/env are built by main.cjs buildCleanChildEnv() (env denylist, shell:false).
             # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
             os.execvpe(cmd[0], cmd, env)
         except OSError as exc:
-            try:
+            with contextlib.suppress(OSError):
                 os.write(2, f"Failed to exec {cmd[0]}: {exc}\r\n".encode("utf-8", errors="replace"))
-            except OSError:
-                pass
             os._exit(127)
 
     # Parent PTY bridge loop
@@ -400,10 +381,8 @@ def main() -> int:
                 break
     finally:
         # Close master_fd first so kernel delivers SIGHUP to controlling terminal foreground pgrp (e.g. bash -l)
-        try:
+        with contextlib.suppress(OSError):
             os.close(master_fd)
-        except OSError:
-            pass
         if not reap_child():
             signal_child_group(pid, signal.SIGHUP)
             signal_child_group(pid, signal.SIGTERM)

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:;" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>Natero Companion</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Natero Companion</h1>
+      <p id="conn-badge" class="badge">Demo Mode (Read-Only)</p>
+    </div>
+    <button id="btn-mode" type="button" class="btn">Connect Tailscale</button>
+  </header>
+
+  <main class="container">
+    <section class="card" aria-label="Lock-screen summary">
+      <h2>Fleet Digest</h2>
+      <p id="digest-line" class="digest">3/7 live · 1 pending approval · $0.42</p>
+      <div id="agent-chips" class="chips"></div>
+    </section>
+
+    <section class="card" aria-label="Live terminal output">
+      <h2>Live Terminal Stream</h2>
+      <pre id="terminal-log" class="terminal" aria-live="polite"></pre>
+    </section>
+
+    <section class="card" aria-label="Gated CEO Copilot">
+      <h2>CEO Copilot Prompt</h2>
+      <p class="hint">Write actions require a paired Tailscale session and short-lived step-up token.</p>
+      <form id="prompt-form" class="stack">
+        <input id="prompt-input" type="text" placeholder="Ask CEO Copilot to review or delegate..." maxlength="4000" required />
+        <button id="btn-send" type="submit" class="btn btn-primary">Send Gated Prompt</button>
+      </form>
+      <p id="prompt-status" class="status"></p>
+    </section>
+
+    <section id="pair-panel" class="card hidden" aria-label="Tailscale QR Pairing">
+      <h2>Tailscale Pairing</h2>
+      <p class="hint">Paste a one-time <code>natero://pair?host=*.ts.net&amp;code=...</code> URI generated in Natero Desktop.</p>
+      <form id="pair-form" class="stack">
+        <input id="pair-uri" type="text" placeholder="natero://pair?host=node.tailnet.ts.net&code=..." required />
+        <button type="submit" class="btn btn-primary">Redeem Pairing Code</button>
+      </form>
+      <p id="pair-status" class="status"></p>
+    </section>
+  </main>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

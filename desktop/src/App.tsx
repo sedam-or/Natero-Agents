@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Box,
   Brain,
   ChevronDown,
   Code2,
@@ -15,8 +16,10 @@ import {
   Globe,
   Kanban,
   Layers,
+  MonitorPlay,
   Scale,
   Shield,
+  Smartphone,
   Mail,
   Moon,
   PanelLeftClose,
@@ -75,6 +78,9 @@ import {
   INITIAL_REVIEWS,
   LedgerDecisionEntry,
 } from './components/DisagreementLedgerDrawer';
+import { VirtualOfficePane } from './components/VirtualOfficePane';
+import { QaRunnersDrawer } from './components/QaRunnersDrawer';
+import { M6RemoteDrawer } from './components/M6RemoteDrawer';
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
@@ -142,6 +148,9 @@ export default function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [officeOpen, setOfficeOpen] = useState(false);
+  const [qaOpen, setQaOpen] = useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
   const [reviews, setReviews] = useState<DiversityReviewItem[]>(INITIAL_REVIEWS);
   const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
   const [activeWing, setActiveWing] = useState<WingId>('ceo');
@@ -171,6 +180,9 @@ export default function App() {
     try {
       localStorage.setItem('natero-theme', theme);
     } catch {}
+    window.nateroAPI?.syncNativeTheme?.(theme).catch((err) => {
+      console.warn('[natero] syncNativeTheme unavailable:', err);
+    });
   }, [theme]);
 
   useEffect(() => {
@@ -901,7 +913,7 @@ export default function App() {
             <input
               ref={agentSearchRef}
               className="search-input"
-              placeholder="Filter agents, roles, CLIs... (Ctrl+K)"
+              placeholder="Filter agents... (Ctrl+K)"
               value={agentSearch}
               onChange={(e) => setAgentSearch(e.target.value)}
             />
@@ -1253,6 +1265,36 @@ export default function App() {
             >
               <Scale size={13} color="var(--signal-coral)" aria-hidden={true} />
               <span className="m3-topbar-label">Ledger</span>
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
+              onClick={() => setOfficeOpen(true)}
+              title="3D Virtual Office (Blender Themes & 2D Isometric Fallback)"
+              aria-label="Open Virtual Office"
+            >
+              <Box size={13} color="var(--accent)" aria-hidden={true} />
+              <span className="m3-topbar-label">Office</span>
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
+              onClick={() => setQaOpen(true)}
+              title="QA Runners (Playwright, Opt-In Chrome CDP, Mobile, Desktop E2E, Publish Gate)"
+              aria-label="Open QA Runners"
+            >
+              <MonitorPlay size={13} color="var(--brand-cyan)" aria-hidden={true} />
+              <span className="m3-topbar-label">QA</span>
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
+              onClick={() => setRemoteOpen(true)}
+              title="Tailscale Remote, Android Companion, Jira QA & Loophole Auditor"
+              aria-label="Open Remote and QA Hub"
+            >
+              <Smartphone size={13} color="var(--accent)" aria-hidden={true} />
+              <span className="m3-topbar-label">Remote</span>
             </button>
             <button
               type="button"
@@ -1646,7 +1688,7 @@ export default function App() {
                 !wingsOpen &&
                 !handoffOpen &&
                 !setupOpen &&
-                !ledgerOpen
+                !ledgerOpen && !officeOpen && !qaOpen && !remoteOpen
               }
               onNotify={notify}
             />
@@ -1772,6 +1814,30 @@ export default function App() {
           notify(`Recorded ${verdict} decision in ledger (${hash})`);
         }}
         onClose={() => setLedgerOpen(false)}
+      />
+
+      <VirtualOfficePane
+        open={officeOpen}
+        agents={activeRoom.agents}
+        statusByAgent={statusByAgent}
+        onNotify={notify}
+        onClose={() => setOfficeOpen(false)}
+      />
+
+      <QaRunnersDrawer
+        open={qaOpen}
+        onNotify={notify}
+        onClose={() => setQaOpen(false)}
+      />
+
+      <M6RemoteDrawer
+        open={remoteOpen}
+        workspacePath={activeRoom.workspace_path}
+        projectName={activeRoom.name}
+        agents={activeRoom.agents}
+        statusByAgent={statusByAgent}
+        onNotify={notify}
+        onClose={() => setRemoteOpen(false)}
       />
 
       {delegationToast && (

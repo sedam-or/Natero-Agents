@@ -1,0 +1,29 @@
+{
+  "id": "12-design-system-studio",
+  "name": "Design System Studio",
+  "category": "engineering",
+  "description": "WCAG AA contrast auditing, UI token consistency, and responsive component craft.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Engineering Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

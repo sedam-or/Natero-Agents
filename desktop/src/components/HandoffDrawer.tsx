@@ -49,7 +49,7 @@ export const INITIAL_HANDOFF_CONTRACTS: HandoffContractItem[] = [
     idempotencyKey: 'demo-handoff-02',
     sourceWing: 'growth',
     targetWing: 'design',
-    scope: 'read:brand/design-tokens.json, draft:landing-hero-copy',
+    scope: 'read:design-tokens, draft:landing-hero-copy',
     summary: 'Draft v2.0 landing hero card matching Electric Cobalt + Signal Coral tokens.',
     riskScore: 34,
     riskLevel: 'warning',

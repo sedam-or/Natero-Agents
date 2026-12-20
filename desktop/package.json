@@ -1,6 +1,6 @@
 {
   "name": "natero",
-  "version": "0.4.1",
+  "version": "1.0.0",
   "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
   "homepage": "https://natero.web.id",
   "repository": {
@@ -17,8 +17,8 @@
     "dev:renderer": "vite",
     "build:renderer": "vite build",
     "start": "electron .",
-    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs",
+    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs tests/m5-windows-office.test.cjs tests/m6-remote-qa.test.cjs tests/m7-ga-acceptance.test.cjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs tests/m5-windows-office.test.cjs",
     "test:e2e": "node --test tests/e2e-smoke.test.cjs",
     "build:appimage": "vite build && electron-builder --linux AppImage --x64",
     "build:win": "vite build && electron-builder --win nsis portable --x64"
@@ -40,6 +40,10 @@
     "typescript": "^5.7.3",
     "vite": "^6.1.0"
   },
+  "overrides": {
+    "tar": "8.0.2",
+    "semver": "7.8.6"
+  },
   "build": {
     "appId": "id.web.natero.desktop",
     "productName": "Natero",
@@ -55,6 +59,8 @@
     "asarUnpack": [
       "electron/pty-host.py",
       "electron/natero-ctl",
+      "electron/natero-ctl.cjs",
+      "electron/natero-ctl.cmd",
       "electron/natero-mcp.cjs"
     ],
     "linux": {
@@ -90,17 +96,28 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "publisherName": "Natero",
       "artifactName": "Natero.${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Natero",
+      "differentialPackage": true,
       "artifactName": "Natero.Setup.${version}.${ext}"
     },
     "portable": {
-      "artifactName": "Natero.${version}.${ext}"
+      "artifactName": "Natero.${version}.${ext}",
+      "unpackDirName": "natero-portable"
     }
   }
 }

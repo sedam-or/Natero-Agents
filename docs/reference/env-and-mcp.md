@@ -1,55 +1,83 @@
----
-owner: "@sedam-or"
-last_reviewed: "2026-12-20"
-review_interval_days: 90
----
+# 📖 Reference: Environment Variables, `natero-ctl` & MCP
 
-# Reference: Environment Variables & MCP Tools
+Exact runtime contract injected into every agent terminal spawned by **Natero**.
 
-Exact runtime contracts for Natero's local control layer and MCP integration.
+**Navigation:** [Docs Home](../index.md) · [← Linux & Windows Guide](../guides/platform-linux-windows.md) · **Next:** [Troubleshooting →](../troubleshooting.md)
 
-## Runtime Environment Variables
+## 1. Protected Environment Variables
 
-Natero injects protected variables into each agent PTY **after** applying user `env_vars`. User overrides matching the denylist are rejected.
+User-supplied `env_vars` can **never** override protected runtime keys. Natero strips unsafe loader keys and applies protected variables last.
 
-| Variable | Scope | Description |
-| --- | --- | --- |
-| `NATERO_AGENT_TOKEN` | Per-agent PTY | Ephemeral scoped token verified via `crypto.timingSafeEqual`. Never written into `<cwd>/.agents/mcp_config.json`. |
-| `NATERO_PROJECT_ID` | Per-agent PTY | Active project identifier. |
-| `NATERO_ROOM_ID` / `NATERO_WORKSPACE_ID` | Per-agent PTY | Active workspace/room identifier for ACL scoping. |
-| `NATERO_AGENT_ID` | Per-agent PTY | Calling agent UUID. |
-| `NATERO_CTL_URL` | Per-agent PTY | Local loopback/socket control endpoint. |
-| `NATERO_HEADLESS_CTL_TEST` | CI / test only | Set to `1` to enable headless control-server smoke testing. |
-| `XDG_DATA_HOME` | Linux host | Overrides base path for `$XDG_DATA_HOME/natero/state.json`. |
+### Runtime Keys Injected by Natero
 
-### Blocked `env_vars` Denylist
+| Variable | Description |
+| --- | --- |
+| `NATERO_CTL_SOCKET` | Private local IPC socket path (Unix Domain Socket on Linux, Named Pipe `\\.\pipe\natero-*` on Windows) |
+| `NATERO_CTL_URL` | Optional loopback-only HTTP fallback (`127.0.0.1` / `localhost` / `::1`) |
+| `NATERO_AGENT_TOKEN` | Ephemeral per-session Bearer token (**never** written into workspace `.agents/mcp_config.json`) |
+| `NATERO_ROOM_ID` / `NATERO_ROOM_NAME` | Active project identifier and display name |
+| `NATERO_AGENT_ID` / `NATERO_AGENT_NAME` / `NATERO_AGENT_ROLE` | Active agent identity metadata |
+| `NATERO_MEMORY_MODE` | `read-write` or `read-only` |
+| `NATERO_SYSTEM_PROMPT` / `NATERO_SYSTEM_PROMPT_FILE` | Composed role prompt and file path for long prompts |
+| `NATERO_CAPABILITIES` | Comma-separated capability grants |
+| `NATERO_NODE_BIN` | Node.js runtime path used by `natero-ctl.cmd` on Windows |
 
-The following keys and prefixes are stripped from custom user `env_vars`:
+### Blocked Override Keys
 
-- `LD_*`, `DYLD_*`
-- `NODE_OPTIONS`, `PYTHON*`, `ELECTRON_*`
-- `NATERO_*`, `MELVIRO_*`, `AGENTSROOM_*`
-- `PATH`, `HOME`
+- Dynamic loader & interpreter variables: `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `PYTHON*`, `ELECTRON_*`
+- Natero & legacy prefixes: `NATERO_*` (plus legacy compatibility prefixes stripped automatically)
+- System identity paths: `PATH`, `HOME`
 
-## Local Control & MCP Guardrails
+## 2. `natero-ctl` CLI Reference
 
-| Setting | Default | Notes |
-| --- | --- | --- |
-| HTTP `Host` allowlist | `127.0.0.1:<port>`, `localhost:<port>` | Rejects DNS-rebinding hosts. |
-| Request body cap | `1 MiB` | Returns `413 Payload Too Large` above cap. |
-| Invalid `roomId` | `404 Not Found` | Never falls back to `rooms[0]`. |
-| Daily delegation cap | `500 / day` | Warning at `80%`; blocks excess dispatches. |
-| File import cap | `5 MiB` | Enforced on text imports. |
-| `state.json` durability | Atomic + 3 `.bak` copies | Temp file → `fsync` → rename → dir `fsync`. |
+Pre-wired in `PATH` inside every Natero terminal (`natero-ctl` on Linux, `natero-ctl.cmd` on Windows — zero Python required on Windows).
 
-## Core MCP Tool Surface
+```bash
+# Agents
+natero-ctl agents list
+natero-ctl agents launch <agent> [--prompt "..."] [--restart] [--fresh]
+natero-ctl agents delegate <agent> "<composed prompt>"
+natero-ctl agents send <agent> "<message>"
+natero-ctl agents output <agent> [--lines 80]
+natero-ctl agents stop <agent>
+
+# Memory
+natero-ctl memory list
+natero-ctl memory save --key "<key>" --content "<value>"
+
+# Tasks (Kanban Backlog)
+natero-ctl tasks list
+natero-ctl tasks add --title "<title>" --description "<details>"
+
+# Agent Mail
+natero-ctl mail list
+natero-ctl mail send --to "<agent>" --subject "<subject>" --body "<body>"
+```
+
+Every mutating call (`POST`, `PATCH`, `PUT`, `DELETE`) attaches an `Idempotency-Key` header. On Windows Named Pipes, `natero-ctl.cmd` retries `ERROR_PIPE_BUSY` with exponential backoff and uses bounded `Content-Length` framing.
+
+## 3. Native `natero` MCP Server Tools
+
+Every compatible CLI receives the local `natero` MCP server automatically:
 
 | Tool | Purpose |
 | --- | --- |
-| `agents_list` | List agents registered in the caller's scoped workspace. |
-| `agents_delegate` | Dispatch a prompt/task to a target agent (subject to daily cap & checkpoint). |
-| `agents_send` | Send follow-up input to a running agent session. |
-| `agents_output` | Read bounded recent terminal output from a peer agent. |
-| `memory_read` / `memory_save` | Read or persist scoped agent/shared workspace memory notes. |
-| `tasks_list` / `tasks_update` | Inspect or update workspace backlog cards. |
-| `mail_send` / `mail_list` | Exchange structured inter-agent messages. |
+| `agents_list` | List sibling agents, roles, providers, and live statuses |
+| `agents_delegate` | Wake an idle or running sibling agent and execute a composed prompt immediately |
+| `agents_send` | Send a follow-up prompt to a running agent |
+| `agents_output` | Read recent terminal output lines from a sibling agent |
+| `agents_create` / `agents_update` / `agents_stop` | Manage project agents dynamically |
+| `memory_list` / `memory_save` | Read and persist shared or per-agent memory |
+| `tasks_list` / `tasks_add` / `tasks_move` | Inspect and update project Kanban tasks |
+| `mail_send` / `mail_list` | Send and read structured Agent Mail messages |
+
+## 4. Security Defaults
+
+- `BrowserWindow` runs with `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, and `webSecurity: true`.
+- Process spawning uses parameterized arguments (`shell: false`) across desktop and IPC helpers.
+- `state.json` writes are atomic (`tmp` + `fsync` + rename + rolling `.bak` backups); corrupted JSON locks automatic writes instead of overwriting data.
+- External URLs only open safe schemes (`https:` / `http:`); non-loopback `NATERO_CTL_URL` targets are rejected fail-closed.
+
+---
+
+**Navigation:** [Docs Home](../index.md) · [← Linux & Windows Guide](../guides/platform-linux-windows.md) · **Next:** [Troubleshooting →](../troubleshooting.md)
