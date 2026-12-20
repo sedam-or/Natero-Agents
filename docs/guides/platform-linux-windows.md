@@ -1,8 +1,10 @@
-# Guide: Linux & Windows Platform Guide
+# 🖥️ Guide: Linux & Windows Platform Guide
 
-Natero focuses on two native desktop targets: **Linux (`.AppImage`)** and **Windows 11/10 (`.exe`)**. Each target adapts its shell, IPC transport, window chrome, typography, scrollbars, and external terminal pop-out to match the host OS.
+Natero focuses on two native desktop targets: **🐧 Linux (`.AppImage`)** and **🪟 Windows 11/10 (`.exe`)**. Each target adapts its shell, IPC transport, window chrome, typography, scrollbars, and external terminal pop-out to match the host OS.
 
-**Navigation:** [Docs Home](../index.md) · [← Multi-Agent Workflows](./multi-agent-workflows.md) · **Next:** [CLI, Env & MCP Reference →](../reference/env-and-mcp.md)
+**Navigation:** [🏠 Docs Home](../index.md) · [← 🧩 Multi-Agent Workflows](./multi-agent-workflows.md) · **Next:** [📖 CLI, Env & MCP Reference →](../reference/env-and-mcp.md)
+
+![Natero Dark Mode Workspace](../assets/natero-workspace-dark.png)
 
 ## Platform Comparison
 

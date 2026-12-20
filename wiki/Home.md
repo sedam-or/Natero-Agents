@@ -1,8 +1,10 @@
-# Natero Wiki
+# 🚀 Natero Wiki
 
-Welcome to the **Natero** community wiki (**Apache-2.0**, local-first multi-agent desktop studio for **Linux `.AppImage`** and **Windows `.exe`**).
+Welcome to the **Natero** community wiki (**Apache-2.0**, local-first multi-agent desktop studio for **🐧 Linux `.AppImage`** and **🪟 Windows `.exe`**).
 
-## Start Here
+![Natero Live Desktop Demo](../docs/assets/natero-demo.gif)
+
+## 🗺️ Start Here
 
 - **[Getting Started](Getting-Started.md)** — Install Natero on Linux or Windows, verify checksums, and open your first project.
 - **[Full Documentation Hub](../docs/index.md)** — Tutorials, workflow guides, `natero-ctl` / MCP reference, troubleshooting, and FAQ.

@@ -1,4 +1,4 @@
-# Troubleshooting
+# 🛠️ Troubleshooting
 
 Fast fixes for common installation, CLI detection, terminal, and session issues on Linux and Windows.
 

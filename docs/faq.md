@@ -1,4 +1,4 @@
-# Frequently Asked Questions (FAQ)
+# ❓ Frequently Asked Questions (FAQ)
 
 **Navigation:** [Docs Home](./index.md) · [← Troubleshooting](./troubleshooting.md)
 
