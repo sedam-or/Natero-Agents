@@ -122,7 +122,7 @@ flowchart TD
 
 ### `UJ-06` — Adversarial Host / MITM / Non-`*.ts.net` QR Code (Worst Case)
 
-1. QR code or manual URL points to `http://185.137.122.67:8080`, `https://evil.example`, `javascript:...`, or a mismatched TLS cert.
+1. QR code or manual URL points to `http://203.0.113.10:8080`, `https://evil.example`, `javascript:...`, or a mismatched TLS cert.
 2. App fails closed immediately: `usesCleartextTraffic=false`, `allowMixedContent=false`, strict `*.ts.net` hostname regex + certificate check blocks request before transmitting any token.
 3. Security event logged locally in `S13 Diagnostics` (zero secret logged).
 

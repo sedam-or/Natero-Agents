@@ -17,25 +17,11 @@
   "logo": {
     "concept": "Kinetic Vector N — interlocking chamfered monolith blades with exact 2:1 velocity slash kerf and Signal Coral apex diamond spark",
     "assets": {
-      "markColor": "brand/logo/natero-mark.svg",
-      "markMono": "brand/logo/natero-mark-mono.svg",
-      "wordmark": "brand/logo/natero-wordmark.svg",
-      "lockupLight": "brand/logo/natero-lockup-light.svg",
-      "lockupDark": "brand/logo/natero-lockup-dark.svg",
-      "pngExports": [
-        "brand/logo/natero-mark-512.png",
-        "brand/logo/natero-mark-1024.png",
-        "brand/logo/natero-mark-mono-512.png",
-        "brand/logo/natero-mark-mono-1024.png",
-        "brand/logo/natero-lockup-light-1080.png",
-        "brand/logo/natero-lockup-dark-1080.png",
-        "brand/logo/natero-wordmark-1024.png"
-      ],
+      "mastersRepo": "https://github.com/sedam-or/natero-internal (private — brand-masters/)",
       "desktop3d": {
         "icon": "desktop/build/icon.png",
         "logo": "desktop/public/natero-logo.png",
-        "mascot": "desktop/public/natero-mascot.png",
-        "generator": "desktop/build/render_natero.py"
+        "mascot": "desktop/public/natero-mascot.png"
       }
     },
     "clearspaceRatio": 0.5,
