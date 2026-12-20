@@ -129,6 +129,13 @@ jobs:
           node -c electron/security/idempotency.cjs
           node -c electron/state/store.cjs
           node -c electron/transport/endpoint.cjs
+          node -c electron/platform/paths.cjs
+          node -c electron/pty/adapter.cjs
+          node -c electron/cli/catalog.cjs
+          node -c electron/network/proxy-and-db.cjs
+          node -c electron/security/secret-broker.cjs
+          node -c electron/security/prompt-injection.cjs
+          node -c electron/security/permission-policy.cjs
       - name: Run unit tests with coverage gates (lines>=85%, branches>=75%, funcs>=85%)
         run: npm run test:coverage
       - name: Build renderer bundle
