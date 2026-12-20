@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.1.3] - 2026-12-20
+
+### Fixed
+
+- Added `author.email` in `desktop/package.json` required by Debian (`.deb`) packager in the 3-OS Release Pipeline.
+- Moved `# nosemgrep` annotation directly above `os.execvpe` in `desktop/electron/pty-host.py` so Semgrep matches it on the target line.
+
 ## [0.1.2] - 2026-12-20
 
 ### Fixed

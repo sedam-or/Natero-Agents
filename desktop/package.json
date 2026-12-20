@@ -1,6 +1,6 @@
 {
   "name": "natero",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
   "homepage": "https://natero.web.id",
   "repository": {
@@ -8,7 +8,10 @@
     "url": "https://github.com/sedam-or/Natero-Agents.git"
   },
   "main": "electron/main.cjs",
-  "author": "Natero",
+  "author": {
+    "name": "Natero",
+    "email": "bang.juan.radagelo@gmail.com"
+  },
   "license": "Apache-2.0",
   "scripts": {
     "dev:renderer": "vite",

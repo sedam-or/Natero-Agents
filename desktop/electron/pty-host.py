@@ -227,8 +227,8 @@ def main() -> int:
                 os.chdir(cwd)
             except OSError:
                 pass
+            # Intentional PTY exec: cmd/env are built by main.cjs buildCleanChildEnv() (env denylist, shell:false).
             # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
-            # Intentional PTY exec: cmd/env are constructed by main.cjs buildCleanChildEnv() with env denylist and shell:false.
             os.execvpe(cmd[0], cmd, env)
         except OSError as exc:
             try:
