@@ -7,7 +7,6 @@
 /desktop/package-lock.json           @sedam-or
 /desktop/build/                      @sedam-or
 /.github/                            @sedam-or
-/infra/                              @sedam-or
 /scripts/                            @sedam-or
 /renovate.json                       @sedam-or
 /SECURITY.md                         @sedam-or

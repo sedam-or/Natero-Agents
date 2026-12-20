@@ -107,7 +107,7 @@ Natero supports **Turbo Mode** (skipping repetitive interactive prompts inside s
 
 ## Optional Self-Hosted Remote Access
 
-Need always-on remote execution? [`infra/`](infra/) provides rootless Docker Compose, Tailscale-only HTTPS (`tailscale serve`), seccomp sandboxing, and Kubernetes/GitOps (K3s + Argo CD + Kyverno + External Secrets Operator + OpenTelemetry) templates with **zero publicly exposed ports**. See [`infra/README.md`](infra/README.md) and [`infra/gitops/README.md`](infra/gitops/README.md).
+Need to keep your team organized across projects? See [Multi-Agent Workflows](docs/guides/multi-agent-workflows.md) for wings, handoffs, cross-model reviews, Virtual Office, and QA Runners.
 
 ---
 
@@ -175,23 +175,26 @@ No. Natero runs locally on your machine using your own installed CLIs and API su
 
 Natero enforces `authorProvider !== reviewerProvider` reviews with fresh-context reviewers, tracks per-role token budgets (`75%` warning, `90%` handoff), flags circular delegation and sycophancy patterns, and records decisions in a SHA-256 hash-chained Decision Ledger.
 
-### How does Natero handle secrets and untrusted tickets?
+### How does Natero handle secrets and untrusted input?
 
-Credentials are injected at launch through zero-read secret broker adapters (Infisical, Doppler, 1Password, AWS Secrets Manager, HashiCorp Vault, Bitwarden, OpenBao, or Akeyless) rather than plaintext config files. External tickets and comments from Jira, Linear, GitHub, Figma, or email are wrapped in untrusted-data envelopes and quarantined on high injection risk.
+Credentials are injected at launch through zero-read secret broker adapters (Infisical, Doppler, 1Password, AWS Secrets Manager, HashiCorp Vault, Bitwarden, OpenBao, or Akeyless) rather than plaintext config files. External tickets and comments are wrapped in untrusted-data envelopes and quarantined on high injection risk.
 
-### Can Natero be self-hosted behind a private VPN?
+### How are releases managed?
 
-Yes. Optional Docker Compose and K3s/Argo CD manifests in [`infra/`](infra/) expose Natero strictly inside a private Tailscale tailnet with zero public ports.
+Daily fixes, docs improvements, and incremental changelog notes stay strictly on **`dev`** and **`staging`**. The **`main`** branch is reserved exclusively for **major, meaningful releases** with curated human-readable changelogs.
 
 ---
 
 ## Documentation
 
-- [Getting Started & Tutorials](docs/tutorials/)
-- [How-To Guides](docs/how-to/)
-- [Reference Documentation](docs/reference/)
-- [Security & Compliance Matrix](docs/security/compliance-matrix.md)
-- [Release History](CHANGELOG.md)
+- [Documentation Home](docs/index.md)
+- [Getting Started (Linux & Windows)](docs/getting-started.md)
+- [Your First Multi-Agent Project](docs/tutorials/01-first-multi-agent-project.md)
+- [Multi-Agent Workflows](docs/guides/multi-agent-workflows.md)
+- [Linux & Windows Platform Guide](docs/guides/platform-linux-windows.md)
+- [CLI, Env & MCP Reference](docs/reference/env-and-mcp.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [FAQ](docs/faq.md)
 
 ## Contributing & Security
 

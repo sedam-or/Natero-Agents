@@ -49,7 +49,7 @@ const {
   createCommsAdapterPort,
 } = mcpPorts;
 
-const EXAMPLE_MANIFEST_PATH = path.resolve(__dirname, '../../infra/mcp/natero-connectors.example.json');
+const EXAMPLE_MANIFEST_PATH = path.resolve(__dirname, 'fixtures/natero-connectors.example.json');
 // Construct synthetic secret literals dynamically so static secret scanners stay clean.
 const FAKE_GH_TOKEN = 'gh' + 'p_' + 'A1b2C3d4E5f6G7h8I9j0K1l2';
 const FAKE_SLACK_TOKEN = 'xo' + 'xb-' + '1234567890-abcdef1234';
