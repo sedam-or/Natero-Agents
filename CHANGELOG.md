@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.2.0] - 2026-12-20
+
+### Added
+
+- **Cross-Platform Parity Foundation (`#10`, `#11`):** Added `desktop/electron/platform/paths.cjs` (Linux XDG, macOS App Support, Windows `%APPDATA%`, Homebrew/Scoop/Chocolatey/nvm PATH, `PATHEXT` binary resolver, shell fallback) and `desktop/electron/pty/adapter.cjs` (optional `node-pty` ConPTY/forkpty + `python-pty-host` adapter with `exitCode` stdin guard).
+- **26-CLI Hub (`#47`), 8 Zero-Read Secret Brokers (`#48`), Network/DB Guards (`#49`), Injection & Selective Permission Policy (`#50`):** Complete Hexagonal DDD backend modules + unit test suite (`desktop/tests/m2-foundation.test.cjs`).
+- **Security & CLI Hub UI (`M2ControlPanel.tsx`):** Frosted-glass topbar modal (`Shield` icon) with interactive CLI Hub/Diagnostics, live Turbo Policy tester, 8-broker Zero-Read overview, Prompt-Injection Scanner, and Read-Only SQL Guard.
+- **Automated E2E Smoke Suite (`#13`):** Added `desktop/tests/e2e-smoke.test.cjs` testing headless Electron 42 fresh init, UDS `0600`, auth/Host fail-closed, `Idempotency-Key` replay, corrupt `state.json` `503` lockout, and clean shutdown.
+- **Linux `.deb` Release Target:** Added `deb` alongside `AppImage` under `linux.target` in `desktop/package.json`.
+
+### Changed
+
+- **Upgraded Electron `34.5.8` → `42.11.16`:** Eliminated 45+ Dependabot high/medium/low advisories in a single controlled PR.
+- **Environment Isolation & Wiki:** Separated `dev`, `staging`, and `main` (`production`) branches + GitHub Deployment Environments + active Ruleset `natero-env-protection`, removed `.github/dependabot.yml` (alerts stay enabled, zero branch spam), and prepared enterprise Wiki pages in `wiki/`.
+
+### Security
+
+- Fixed 4 HIGH CodeQL alerts (`js/file-system-race` TOCTOU via `O_NOFOLLOW` + `fstatSync(fd)` and `js/insecure-temporary-file`), pinned Docker base images to `@sha256` OCI digests, pinned Ruff Action (`v4.1.0` SHA), and scoped OpenSSF Scorecard to `main`/schedule.
+
 ## [0.1.4] - 2026-12-20
 
 ### Fixed
