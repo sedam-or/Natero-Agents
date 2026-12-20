@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Migrate from Conductor to Natero — Local-First, Apache-2.0</title>
+    <meta
+      name="description"
+      content="Factual 3-step guide to move your local Git repositories, worktrees, and AI CLIs from Conductor to Natero on Linux, macOS, and Windows under Apache-2.0."
+    />
+    <link rel="canonical" href="https://natero.web.id/migrate-conductor.html" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand-link" href="./index.html" aria-label="Natero home">
+          <img class="brand-lockup lockup-light" src="./assets/natero-lockup-light.svg" alt="Natero" width="128" height="30" />
+          <img class="brand-lockup lockup-dark" src="./assets/natero-lockup-dark.svg" alt="Natero" width="128" height="30" />
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="./index.html#workspaces">Workspaces</a>
+          <a href="./index.html#pricing">Pricing</a>
+          <a href="./migrate-conductor.html" aria-current="page">Migrate</a>
+          <a href="https://docs.natero.web.id/">Docs</a>
+          <a href="./security.html">Trust</a>
+        </nav>
+        <div class="header-actions">
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme" aria-pressed="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+          </button>
+          <a class="btn btn-primary btn-sm" href="https://github.com/sedam-or/Natero-Agents/releases" data-os-download="nav">Download</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- Zero mascot on factual migration documentation -->
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow">Factual Migration Guide · Apache-2.0</span>
+            <h1>Keep your parallel CLI workflow local forever.</h1>
+            <p>
+              Following Conductor’s reported acquisition by Meta in November 2026 and the announced wind-down of hosted services, teams looking for a vendor-independent home can move local Git repositories and existing CLI subscriptions into Natero in 3 steps.
+            </p>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Dimension</th>
+                  <th>Conductor <em>(pre-transition public profile)</em></th>
+                  <th>Natero (Apache-2.0)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>License &amp; continuity</td>
+                  <td>Proprietary commercial ADE; acquisition sunset risk</td>
+                  <td><strong>Apache-2.0</strong> + non-relicensing pledge; self-hostable forever</td>
+                </tr>
+                <tr>
+                  <td>OS support</td>
+                  <td>macOS-first</td>
+                  <td><strong>Linux, macOS, and Windows</strong></td>
+                </tr>
+                <tr>
+                  <td>Supported CLIs</td>
+                  <td>Claude Code, Codex (BYOK)</td>
+                  <td><strong>Claude Code, Codex, Gemini, OpenCode, Aider, Antigravity, Kiro, Copilot, Goose, Qwen + any shell</strong></td>
+                </tr>
+                <tr>
+                  <td>Parallel isolation</td>
+                  <td>Git worktrees + cloud microVMs</td>
+                  <td>Local git worktrees + isolated Multi-Workspace wings + optional Tailscale VPS / K3s + Argo CD</td>
+                </tr>
+                <tr>
+                  <td>Review model</td>
+                  <td>Parallel coding sessions</td>
+                  <td>Cross-model <strong>Anti-Yes-Man</strong> critique + Decision Ledger + CEO Copilot digest</td>
+                </tr>
+                <tr>
+                  <td>Price</td>
+                  <td>Reported ~$50/mo Pro / ~$60/user/mo Teams <em>(verify archived terms)</em></td>
+                  <td><strong>$0 forever</strong> for Natero Core (optional Team/Enterprise add-ons planned post-M7)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-compact">
+        <div class="container">
+          <div class="section-head">
+            <h2>Migrate in 3 Steps</h2>
+            <p>Zero repository rewrites, zero cloud imports, zero destructive changes to existing git history.</p>
+          </div>
+          <div class="steps-grid">
+            <article class="glass-card">
+              <span class="step-num">01</span>
+              <h3>Export &amp; Check Local Repos</h3>
+              <p>Commit or stash any active worktree branches cleanly inside your existing local repo folders. No hosted backend export is required for code stored in Git.</p>
+            </article>
+            <article class="glass-card">
+              <span class="step-num">02</span>
+              <h3>Install Natero &amp; Detect CLIs</h3>
+              <p>Download the signed installer from GitHub Releases and point Natero at your repo folder. Your existing <span class="mono">claude</span>, <span class="mono">codex</span>, and other CLI logins are auto-detected.</p>
+            </article>
+            <article class="glass-card">
+              <span class="step-num step-num-spark">03</span>
+              <h3>Launch Workspaces &amp; Verify</h3>
+              <p>Pick a starter preset (Dev + QA or Board pack), confirm pre-task git checkpoints are active, and resume parallel runs with Alacritty pop-out anytime.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="cta-band">
+            <h2>No lock-in. Ever.</h2>
+            <p>Every prompt, branch, memory file, and workspace config stays plain and inspectable on disk.</p>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="https://github.com/sedam-or/Natero-Agents/releases" data-os-download="footer-cta">Download Natero Free</a>
+              <a class="btn btn-secondary" href="./security.html">Review Security Controls</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Natero Contributors · Third-party product names belong to their respective owners.</span>
+          <span><a href="./index.html">Back to natero.web.id</a> · <a href="./security.html">Trust Center</a> · <a href="./privacy.html">Privacy Policy</a></span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

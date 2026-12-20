@@ -1,0 +1,112 @@
+# INTENTIONAL TEST FIXTURES for `kyverno test infra/gitops/policies/` (NOT deployed to cluster).
+# Negative fixtures intentionally violate tags/securityContext/hostPath to prove policies fail closed.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: natero-core-compliant
+  namespace: natero-system
+spec:
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: core
+      image: "ghcr.io/sedam-or/natero-core:0.3.0"
+      securityContext:
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: natero-bad-untagged
+  namespace: natero-sandboxes
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: worker
+      image: "ghcr.io/sedam-or/natero-sandbox"
+      securityContext:
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: natero-bad-latest
+  namespace: natero-sandboxes
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: worker
+      image: "ghcr.io/sedam-or/natero-sandbox:latest"
+      securityContext:
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: natero-bad-root-writable
+  namespace: natero-sandboxes
+spec:
+  securityContext:
+    runAsNonRoot: false
+  containers:
+    - name: worker
+      image: "ghcr.io/sedam-or/natero-sandbox:0.3.0"
+      securityContext:
+        runAsNonRoot: false
+        readOnlyRootFilesystem: false
+        allowPrivilegeEscalation: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: natero-bad-hostpath
+  namespace: natero-sandboxes
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: worker
+      image: "ghcr.io/sedam-or/natero-sandbox:0.3.0"
+      securityContext:
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: host-escape
+          mountPath: /host
+  volumes:
+    - name: host-escape
+      hostPath:
+        path: /etc

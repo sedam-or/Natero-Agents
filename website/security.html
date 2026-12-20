@@ -6,7 +6,7 @@
     <title>Trust &amp; Security — Natero</title>
     <meta
       name="description"
-      content="Natero security posture: Turbo Mode compensating controls, STRIDE threat summary, Apache-2.0 licensing, trademark policy, and vulnerability disclosure SLA."
+      content="Natero security baseline: NIST SSDF, OWASP ASVS/SAMM, SLSA L3, K3s + Argo CD GitOps, zero-read secret broker, Turbo Mode compensating controls, Apache-2.0 & CVD SLA."
     />
     <link rel="canonical" href="https://natero.web.id/security.html" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -19,12 +19,13 @@
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand-link" href="./index.html" aria-label="Natero home">
-          <img class="brand-mark" src="./favicon.svg" alt="" width="32" height="32" />
-          <span>Natero</span>
+          <img class="brand-lockup lockup-light" src="./assets/natero-lockup-light.svg" alt="Natero" width="128" height="30" />
+          <img class="brand-lockup lockup-dark" src="./assets/natero-lockup-dark.svg" alt="Natero" width="128" height="30" />
         </a>
         <nav class="site-nav" aria-label="Primary">
-          <a href="./index.html#features">Features</a>
+          <a href="./index.html#workspaces">Workspaces</a>
           <a href="./index.html#pricing">Pricing</a>
+          <a href="./migrate-conductor.html">Migrate</a>
           <a href="https://docs.natero.web.id/">Docs</a>
           <a href="./security.html" aria-current="page">Trust</a>
         </nav>
@@ -41,13 +42,13 @@
     </header>
 
     <main id="main">
-      <!-- Zero mascot on Trust/Security pages by brand policy -->
+      <!-- Zero mascot on Trust/Security pages by Brand Guidelines v2.0 -->
       <section class="section">
         <div class="container">
           <div class="section-head">
-            <span class="eyebrow">Trust &amp; Security Policy</span>
+            <span class="eyebrow">Trust &amp; Security Policy · Zero Mascot Surface</span>
             <h1>Trust, verified—not promised.</h1>
-            <p>Natero is local-first and Apache-2.0 licensed. Below is how Turbo Mode stays contained, how releases are verified, and how to report vulnerabilities.</p>
+            <p>Natero is local-first, Apache-2.0 licensed, and designed around <strong>NIST SSDF</strong>, <strong>OWASP ASVS / SAMM</strong>, and <strong>SLSA L3</strong> supply-chain verification.</p>
           </div>
 
           <div class="trust-grid">
@@ -61,11 +62,11 @@
               </ul>
             </article>
             <article class="glass-card">
-              <h3>License &amp; Brand Separation</h3>
+              <h3>License, Trademark &amp; Telemetry</h3>
               <ul class="contrast-list">
-                <li><span><strong>Source Code:</strong> Apache License 2.0 (<span class="mono">LICENSE</span> + <span class="mono">NOTICE</span>) — includes explicit patent grant.</span></li>
-                <li><span><strong>Brand Assets:</strong> Natero name, geometric N mark, and Natero Bot silhouette covered by <span class="mono">TRADEMARK.md</span>.</span></li>
-                <li><span><strong>Telemetry:</strong> Zero mandatory phone-home. Zero cookies or third-party trackers on <span class="mono">natero.web.id</span>.</span></li>
+                <li><span><strong>Source Code:</strong> Apache License 2.0 (<span class="mono">LICENSE</span> + <span class="mono">NOTICE</span>) — explicit patent grant &amp; non-relicensing pledge.</span></li>
+                <li><span><strong>Brand Assets:</strong> Natero name, Kinetic Vector N logo, and Natero Bot silhouette covered by <span class="mono">TRADEMARK.md</span>.</span></li>
+                <li><span><strong>Telemetry:</strong> Default-OFF opt-in anonymized counter only. Zero cookies or third-party trackers on <span class="mono">natero.web.id</span>.</span></li>
               </ul>
             </article>
           </div>
@@ -75,48 +76,53 @@
       <section class="section-compact">
         <div class="container">
           <div class="section-head">
-            <h2>Turbo Mode Compensating Controls</h2>
-            <p>Default Turbo Mode removes repetitive CLI prompts only inside strict architectural guardrails.</p>
+            <h2>Control Matrix (Local, GitOps &amp; MCP)</h2>
+            <p>Defense-in-depth across desktop autonomy, optional K3s + Argo CD GitOps, and external MCP integrations.</p>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Threat</th>
-                  <th>Risk</th>
-                  <th>Control Enforced</th>
+                  <th>Control Domain</th>
+                  <th>Standard / Framework</th>
+                  <th>Enforced Natero Mechanism</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td>Destructive agent edit</td>
-                  <td>High</td>
-                  <td>Lightweight git checkpoint ref before task dispatch + 1-click rollback.</td>
+                  <td>Destructive Turbo edits</td>
+                  <td>OWASP ASVS · Safe Defaults</td>
+                  <td>Pre-task git checkpoint ref, 1-click rollback, workspace-only mounts, and daily delegation caps (500/day, alert at 80%).</td>
                 </tr>
                 <tr>
-                  <td>Shared local API token leak</td>
-                  <td>Critical</td>
-                  <td>Per-agent ephemeral token checked via <span class="mono">timingSafeEqual</span>; zero tokens written into repo <span class="mono">.agents/</span>.</td>
+                  <td>Secrets &amp; connector tokens</td>
+                  <td>Zero-Read Secret Broker</td>
+                  <td><span class="mono">${SECRET_REF:...}</span> placeholders via OpenBao, Infisical, Vault, or 1Password; ephemeral timing-safe per-agent tokens; zero plaintext in <span class="mono">.agents/</span>.</td>
                 </tr>
                 <tr>
-                  <td>Malicious <span class="mono">env_vars</span> hijack</td>
-                  <td>Critical</td>
-                  <td>Denylist blocks <span class="mono">LD_*</span>, <span class="mono">DYLD_*</span>, <span class="mono">NODE_OPTIONS</span>, <span class="mono">PYTHON*</span>, <span class="mono">ELECTRON_*</span>, <span class="mono">NATERO_*</span>, <span class="mono">PATH</span>, <span class="mono">HOME</span>.</td>
+                  <td>Process &amp; Electron hardening</td>
+                  <td>OWASP ASVS · Least Privilege</td>
+                  <td><span class="mono">sandbox: true</span>, strict CSP, navigation/window-open denial, and env denylist blocking <span class="mono">LD_*</span>, <span class="mono">NODE_OPTIONS</span>, <span class="mono">ELECTRON_*</span>, <span class="mono">PATH</span>, and <span class="mono">HOME</span>.</td>
                 </tr>
                 <tr>
-                  <td>Corrupt state wipe</td>
-                  <td>High</td>
-                  <td>Temp write + <span class="mono">fsync</span> + atomic rename + 3 rolling backups; corrupt JSON never silently overwritten.</td>
+                  <td>External MCP prompt injection</td>
+                  <td>OWASP LLM01</td>
+                  <td>Delimited untrusted envelopes for Jira, Figma, Notion, Slack, and Sentry payloads; risk score <span class="mono">&gt;=30</span> warn, <span class="mono">&gt;=50</span> quarantine; read-only default.</td>
                 </tr>
                 <tr>
-                  <td>Public VPS exposure</td>
-                  <td>Critical</td>
-                  <td>Self-hosted remote runs exclusively on Tailscale tailnet (<span class="mono">100.64.0.0/10</span>); never public DNS or port 80/443.</td>
+                  <td>Optional K3s + Argo CD GitOps</td>
+                  <td>CIS K8s · Pull-Based GitOps</td>
+                  <td>Hardened K3s (<span class="mono">secrets-encryption: true</span>), scoped Argo CD <span class="mono">AppProject</span> (no <span class="mono">*</span> wildcards), Kyverno Enforce (no <span class="mono">:latest</span>, non-root, read-only rootfs, drop ALL), default-deny <span class="mono">NetworkPolicy</span>, private Tailscale <span class="mono">*.ts.net</span> only.</td>
                 </tr>
                 <tr>
-                  <td>Runaway delegation spend</td>
-                  <td>Medium</td>
-                  <td>Daily delegation cap enabled by default (alert at 80%, hard block at limit).</td>
+                  <td>Build &amp; supply chain</td>
+                  <td>NIST SSDF · SLSA L3</td>
+                  <td>40-char SHA-pinned GitHub Actions, <span class="mono">npm ci --ignore-scripts</span> allowlist, Apache-2.0 license gate, Gitleaks, CodeQL, Trivy, SPDX/CycloneDX SBOMs, keyless Cosign, and signed <span class="mono">SHA256SUMS</span>.</td>
+                </tr>
+                <tr>
+                  <td>State durability</td>
+                  <td>Reliability / DoS</td>
+                  <td>Temp write + <span class="mono">fsync</span> + atomic rename + 3 rolling backups; corrupt JSON quarantined without silent wipe.</td>
                 </tr>
               </tbody>
             </table>
@@ -128,10 +134,13 @@
         <div class="container">
           <div class="section-head">
             <h2>Verify Release Integrity</h2>
-            <p>Download binaries only from official <span class="mono">github.com/sedam-or/Natero-Agents/releases</span> or <span class="mono">releases.natero.web.id</span>.</p>
+            <p>Download binaries exclusively from <span class="mono">github.com/sedam-or/Natero-Agents/releases</span>.</p>
           </div>
           <pre class="code-block">sha256sum -c SHA256SUMS --ignore-missing
-# See docs: https://github.com/sedam-or/Natero-Agents/blob/main/docs/security/stride-summary.md</pre>
+# Architecture references in repo:
+#   docs/adrs/ADR-0002-enterprise-gitops-toolchain.md
+#   docs/reference/enterprise-toolchain.md
+#   docs/security/stride-summary.md</pre>
         </div>
       </section>
     </main>

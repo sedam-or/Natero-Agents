@@ -71,6 +71,8 @@ jobs:
         run: node scripts/license-gate.mjs --lockfile desktop/package-lock.json
       - name: Verify zero unapproved legacy brand identifiers
         run: node scripts/rebrand-audit.mjs
+      - name: Run M3 static checks (WCAG AA, SVG, GitOps, MCP, Grafana)
+        run: node scripts/m3-static-checks.mjs
 
   syntax-python:
     name: Python Syntax & Static Checks
