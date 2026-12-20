@@ -1,8 +1,10 @@
-# Guide: Multi-Agent Workflows
+# 🧩 Guide: Multi-Agent Workflows
 
 Use Natero's built-in orchestration views to coordinate larger teams, prevent single-model bias, visualize live activity, and gate risky actions behind human approval.
 
-**Navigation:** [Docs Home](../index.md) · [← First Multi-Agent Project](../tutorials/01-first-multi-agent-project.md) · **Next:** [Linux & Windows Platform Guide →](./platform-linux-windows.md)
+**Navigation:** [🏠 Docs Home](../index.md) · [← 🎓 First Multi-Agent Project](../tutorials/01-first-multi-agent-project.md) · **Next:** [🖥️ Linux & Windows Platform Guide →](./platform-linux-windows.md)
+
+![Natero Virtual Office](../assets/natero-virtual-office.png)
 
 ## Multi-Workspace Wings
 
@@ -28,7 +30,9 @@ Visualize every agent's real-time state across architectural wings (**CEO**, **D
 - Works reliably everywhere via the built-in **2D Isometric SVG Fallback**, with automatic LOD scaling for larger teams (`15`, `35`, `50+` agents).
 - Validate custom local `.glb` (glTF 2.0) scene files through the sandboxed header & URI checker before importing.
 
-## QA Runners & Safety Gates
+## 🧪 QA Runners & Safety Gates
+
+![Natero QA Runners & Safety Gates](../assets/natero-qa-runners.png)
 
 Open **QA** from the workspace top bar to inspect available test runners and enforce safety invariants:
 

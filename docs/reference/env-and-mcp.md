@@ -1,4 +1,4 @@
-# Reference: Environment Variables, `natero-ctl` & MCP
+# 📖 Reference: Environment Variables, `natero-ctl` & MCP
 
 Exact runtime contract injected into every agent terminal spawned by **Natero**.
 
