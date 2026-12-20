@@ -8,9 +8,13 @@ and our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Branching & Commit Workflow
 
-- **Trunk-based development:** Keep `main` always releasable. Branch off `main`
-  with short-lived names (`feat/<topic>`, `fix/<topic>`, `chore/<topic>`,
-  `docs/<topic>`, `security/<topic>`).
+- **Environment separation (`dev` → `staging` → `main`):**
+  - Branch off **`dev`** with short-lived names (`feat/<topic>`, `fix/<topic>`,
+    `chore/<topic>`, `docs/<topic>`, `security/<topic>`).
+  - Daily changes, documentation improvements, and incremental changelog updates
+    stay strictly in **`dev`** and **`staging`**.
+  - **`main`** is reserved exclusively for **major, meaningful releases** with
+    curated human-readable changelogs (never push routine minor edits straight to `main`).
 - **Conventional Commits:** Prefix commit messages and PR titles with a type:
   - `feat:` new user-facing capability
   - `fix:` bug fix
@@ -50,8 +54,8 @@ node scripts/verify-install-scripts.mjs
   - No plaintext secrets in `state.json` or project `.agents/mcp_config.json`.
   - Parameterized process spawns only (`shell: false`).
   - Keep `window.nateroAPI` clean (do not reintroduce legacy aliases).
-- Update `docs/`, `brand/design-tokens.json`, or `CHANGELOG.md` (`[Unreleased]`)
-  when behavior, tokens, or configuration change.
+- Update `docs/` when user-facing behavior or configuration changes.
+- Never reintroduce internal ADRs, infra manifests, private brand assets, personal names/emails, or local home paths into this public repository (`scripts/public-boundary-audit.mjs` enforces this in CI).
 - Verify light and dark themes remain WCAG 2.1 AA compliant (`>= 4.5:1` for normal text).
 
 ## Reporting Security Issues

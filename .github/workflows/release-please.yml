@@ -1,8 +1,9 @@
 name: Release Please
 
 on:
-  push:
-    branches: [main]
+  # Main is reserved for major, meaningful releases only.
+  # Trigger manually when cutting an intentional major release rather than on every minor commit.
+  workflow_dispatch:
 
 permissions: {}
 

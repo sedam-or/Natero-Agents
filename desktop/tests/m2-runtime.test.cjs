@@ -43,7 +43,7 @@ test('CLI runtime: isolated 0700 multi-account profiles, zero-lag SSH & powerSav
   const sshOk = buildSshCommand({
     host: 'vps.example.ts.net',
     user: 'natero',
-    port: 26100,
+    port: 2222,
     remoteCwd: "/srv/app's dir",
     remoteArgs: ['claude', '--resume'],
     identityFile: '/home/dev/.ssh/id_ed25519',
