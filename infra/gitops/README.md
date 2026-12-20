@@ -1,7 +1,7 @@
 # Natero Enterprise GitOps Starter (`K3s` + `Argo CD`)
 
 > **Optional Tier Only.** Natero Desktop is standalone and local-first, and `infra/docker-compose.prod.yml` is the recommended lightweight solo-VPS deployment. Use `infra/gitops/` when you need multi-node HA, pull-based GitOps drift healing, admission-time Cosign verification, RBAC, or regulated audit trails (recommended **>= 4 GiB RAM, 2+ vCPU**).
-
+>
 > **Zero Secrets Rule:** Never commit plaintext secrets, kubeconfigs, Tailscale auth keys, OpenBao root tokens, or raw credentials to Git. All image tags/digests marked `<PIN_...>` must be pinned before production sync.
 
 ## Directory Layout
@@ -20,9 +20,11 @@
 ## Bootstrap Runbook
 
 ### 0. Host Hardening First
+
 Run `infra/harden-vps.sh` first so UFW (`allow in on tailscale0`, deny WAN inbound) and Decision 3=C egress blocks (`169.254.169.254/32` **and** `TCP :25`, which standard K8s `NetworkPolicy` cannot express by port-deny alone) are active at the host kernel level.
 
 ### 1. Install Hardened K3s
+
 ```bash
 sudo install -d -m 0750 /etc/rancher/k3s /var/lib/rancher/k3s/server/logs
 sudo install -m 0600 infra/gitops/k3s/install-config.yaml /etc/rancher/k3s/config.yaml
@@ -31,9 +33,11 @@ sudo install -m 0600 infra/gitops/k3s/install-config.yaml /etc/rancher/k3s/confi
 curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.36.0+k3s1" sh -s - server
 sudo kubectl get nodes
 ```
+
 *(Verify CIS profile alignment with `kube-bench` and copy kubeconfig only via Tailscale SSH; never mount admin kubeconfig inside agent sandboxes.)*
 
 ### 2. Create Locked Namespaces (Pod Security Admission: `restricted`)
+
 ```bash
 for ns in natero-system natero-sandboxes argocd external-secrets kyverno monitoring tailscale; do
   kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
@@ -44,7 +48,9 @@ kubectl label namespace natero-system natero-sandboxes \
 ```
 
 ### 3. Install Tailscale Kubernetes Operator (Tailnet-Only Access)
+
 Create OAuth client credentials tagged `tag:k8s-operator` in Tailscale Admin, supply them interactively (never commit to Git), then install:
+
 ```bash
 helm repo add tailscale https://pkgs.tailscale.com/helmcharts && helm repo update
 helm upgrade --install tailscale-operator tailscale/tailscale-operator \
@@ -56,6 +62,7 @@ helm upgrade --install tailscale-operator tailscale/tailscale-operator \
 ```
 
 ### 4. Install Kyverno, ESO (`v1`), OpenBao & OTel Collector
+
 ```bash
 # Kyverno (chart 3.10.0 / app v1.20.0)
 helm repo add kyverno https://kyverno.github.io/kyverno/
@@ -73,16 +80,20 @@ helm upgrade --install otel-collector open-telemetry/opentelemetry-collector \
   --namespace monitoring --version 0.184.0 \
   -f infra/gitops/observability/otel-collector-values.yaml
 ```
+
 Apply baseline policies & secret contract (after provisioning OpenBao/Infisical and verifying `SecretStore` service URL):
+
 ```bash
 kubectl apply -f infra/gitops/observability/networkpolicy-allow-otel.yaml
 kubectl apply -f infra/gitops/policies/networkpolicy-default-deny.yaml
 kubectl apply -f infra/gitops/policies/kyverno-supply-chain.yaml
 kubectl apply -f infra/gitops/secrets/externalsecret-natero.yaml
 ```
+
 *Flip `verify-natero-image-signatures` in `kyverno-supply-chain.yaml` from `Audit` to `Enforce` immediately once CI publishes Cosign-signed GHCR/Harbor images.*
 
 ### 5. Install Argo CD (`v3.6.x`) & Register Natero App
+
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm && helm repo update
 helm upgrade --install argocd argo/argo-cd \
@@ -96,6 +107,7 @@ kubectl apply -f infra/gitops/argocd/application-natero.yaml
 ```
 
 ### 6. Verify Sync, Policy & Zero Public Exposure
+
 ```bash
 kubectl -n argocd get applications.argoproj.io natero-prod
 kubectl get clusterpolicy
@@ -104,6 +116,7 @@ ss -tulpn | grep -E ':(80|443|8080|9090|9464)\b' || echo "OK: zero public app po
 ```
 
 ## Day-2 Notes & Rollback
+
 - **Drift Self-Heal:** manual `kubectl` mutations in `natero-system` are automatically reverted by Argo CD (`selfHeal: true`).
 - **Rollback (`RTO <= 15m`):** revert the offending commit in Git (`git revert <sha>`) or pin `targetRevision` to the previous signed release tag — Argo CD reconciles cleanly without needing direct shell access.
 - **Enterprise Harbor option:** replace `ghcr.io/sedam-or/*` in `kyverno-supply-chain.yaml` and `appproject-natero.yaml` with your private Harbor hostname and add an ESO-synced pull secret.

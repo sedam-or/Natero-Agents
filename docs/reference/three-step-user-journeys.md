@@ -30,6 +30,7 @@ flowchart LR
 ```
 
 ### Universal Wizard Invariants
+
 - **Progress bar:** Always displays `Step 1 of 3`, `Step 2 of 3`, `Step 3 of 3` — never adds a stealth Step 4.
 - **Primary vs. Secondary CTA hierarchy:** Exactly **one** filled Electric Cobalt Primary CTA (`#1d4ed8` Light w/ `#ffffff` ink `6.70:1` · `#60a5fa` Dark accent / `#2563eb` fill, per `brand/design-tokens.json` v2.0.0) on the bottom-right and **at most one** outline Secondary CTA (plus quiet `Cancel` / `Back`).
 - **Zero-secret persistence:** Raw tokens are **never** written into `<workspace>/.agents/mcp_config.json`, CLI argv, or `state.json`. Every auth step resolves through `desktop/electron/security/secret-broker.cjs`, OS `safeStorage`, or OAuth 2.0 PKCE.

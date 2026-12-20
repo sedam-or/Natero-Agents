@@ -10,7 +10,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# ADR-0002: Optional Enterprise GitOps Toolchain (K3s + Argo CD) Alongside Solo Compose
+## ADR-0002: Optional Enterprise GitOps Toolchain (K3s + Argo CD) Alongside Solo Compose
 
 ## Context
 

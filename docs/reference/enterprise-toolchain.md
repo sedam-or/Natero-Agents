@@ -31,6 +31,7 @@ flowchart TD
 ```
 
 *Baseline host/cluster invariants (matching Decision 3=C and `infra/harden-vps.sh`):*
+
 - **Zero public application ports** (`80/443/6443` closed on WAN; reachable only on `tailscale0` / `*.ts.net`).
 - **Egress denylist:** unrestricted outbound for agent builds/APIs **except** cloud metadata (`169.254.169.254/32`) and outbound SMTP (`TCP :25`).
 - **Default Turbo Mode compensating controls:** every sandbox runs non-root, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccomp`, workspace-only mount, pre-task Git checkpoint ref, and daily delegation/token cap.

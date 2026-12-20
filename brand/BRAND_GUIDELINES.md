@@ -35,10 +35,12 @@ Concept: Two chamfered monolith pillars bridged by a **2:1 diagonal velocity sla
 | 3D Flagship Icon & Bot | `desktop/build/icon.png`, `desktop/public/natero-{logo,mascot}.png` | Desktop AppImage/installer & Launcher Hero (Blender 5.2.2) |
 
 ### Clearspace & Minimum Sizes
+
 - **Clearspace:** Minimum padding = **`0.5 ×` mark height** on all 4 sides.
 - **Minimum size:** Color mark **`16×16 px`**, Mono mark **`16×16 px`**, Horizontal lockup **`120 px` wide**.
 
 ### Logo Do / Don't
+
 - **DO** use `natero-lockup-dark.svg` on `#090d16`–`#162033` surfaces and `natero-lockup-light.svg` on `#f4f6fa`–`#ffffff`.
 - **DO** preserve the uniform `2:1` kerf cuts and apex diamond proportion.
 - **DO NOT** rotate, skew, stretch, drop-shadow heavily, or replace Signal Coral `#ff4d2a` with arbitrary rainbows.
@@ -52,6 +54,7 @@ Concept: Two chamfered monolith pillars bridged by a **2:1 diagonal velocity sla
 Every text/background pair is mathematically verified at **WCAG 2.1 AA (`>= 4.5:1`)** or **AAA (`>= 7:1`)**.
 
 ### Core Brand & Surfaces
+
 | Role | Light Glass (Default) | CR (`#fff` / `#f4f6fa`) | Obsidian Dark | CR (`#090d16` / `#162033`) |
 | --- | --- | --- | --- | --- |
 | Primary Ink | `#0a0f1e` | `19.09 / 17.65` (AAA) | `#f4f7fc` | `18.10 / 15.18` (AAA) |
