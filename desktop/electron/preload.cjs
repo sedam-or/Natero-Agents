@@ -20,6 +20,18 @@ const api = {
   ptyStatuses: () => ipcRenderer.invoke('pty:statuses'),
   detectAlacritty: () => ipcRenderer.invoke('terminal:detectAlacritty'),
   openAlacritty: (payload) => ipcRenderer.invoke('terminal:openAlacritty', payload),
+  browserSetVisible: (visible) => ipcRenderer.invoke('browser:setVisible', visible),
+  browserSetBounds: (bounds) => ipcRenderer.invoke('browser:setBounds', bounds),
+  browserNavigate: (url) => ipcRenderer.invoke('browser:navigate', url),
+  browserAction: (action) => ipcRenderer.invoke('browser:action', action),
+  browserClose: () => ipcRenderer.invoke('browser:close'),
+  onBrowserState: (cb) => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('browser:state', handler);
+    return () => ipcRenderer.removeListener('browser:state', handler);
+  },
+  detectIdes: () => ipcRenderer.invoke('ide:detect'),
+  openIde: (payload) => ipcRenderer.invoke('ide:open', payload),
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);

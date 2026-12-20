@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Brain,
+  ChevronDown,
+  Code2,
   Copy,
   Crown,
   Eye,
   FolderOpen,
   FolderPlus,
   GitBranch,
+  Globe,
   Infinity as InfinityIcon,
   Kanban,
   Mail,
@@ -29,6 +32,7 @@ import {
   AgentDelegationEvent,
   AgentRunStatus,
   AppState,
+  IdeOption,
   PROVIDER_PRESETS,
   Room,
   TaskItem,
@@ -44,9 +48,10 @@ import { MemoryVault } from './components/MemoryVault';
 import { BacklogBoard } from './components/BacklogBoard';
 import { MailInbox } from './components/MailInbox';
 import { NateroMascot } from './components/NateroMascot';
+import { InlineBrowserPane } from './components/InlineBrowserPane';
 
 type ScreenMode = 'projects' | 'workspace';
-type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail';
+type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
 
 export default function App() {
@@ -96,6 +101,16 @@ export default function App() {
     initial: false,
   });
   const [detectedClis, setDetectedClis] = useState<Record<string, string | null>>({});
+  const [detectedIdes, setDetectedIdes] = useState<IdeOption[]>([]);
+  const [defaultIdeId, setDefaultIdeId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('natero-default-ide') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [ideMenuOpen, setIdeMenuOpen] = useState(false);
+  const ideDropdownRef = useRef<HTMLDivElement | null>(null);
   const [statusByAgent, setStatusByAgent] = useState<Record<string, AgentRunStatus>>({});
   const [sessionMetaByAgent, setSessionMetaByAgent] = useState<Record<string, AgentSessionMeta>>({});
   const [delegationByAgent, setDelegationByAgent] = useState<Record<string, AgentDelegationEvent>>({});
@@ -132,6 +147,9 @@ export default function App() {
       setState(loaded);
     });
     window.nateroAPI.detectClis().then(setDetectedClis);
+    window.nateroAPI.detectIdes?.().then((list) => {
+      if (Array.isArray(list)) setDetectedIdes(list);
+    }).catch(() => {});
     window.nateroAPI.ptyStatuses().then(setStatusByAgent);
 
     const offState = window.nateroAPI.onPtyState((ev) => {
@@ -267,6 +285,64 @@ export default function App() {
     return activeRoom.agents.filter((a) => statusByAgent[a.id] === 'running').length;
   }, [activeRoom, statusByAgent]);
 
+  useEffect(() => {
+    if (!ideMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (!ideDropdownRef.current?.contains(e.target as Node)) {
+        setIdeMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIdeMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [ideMenuOpen]);
+
+  const installedIdes = useMemo(
+    () => detectedIdes.filter((i) => !!i.path),
+    [detectedIdes]
+  );
+
+  const selectedIde = useMemo(
+    () => installedIdes.find((i) => i.id === defaultIdeId) || installedIdes[0] || null,
+    [installedIdes, defaultIdeId]
+  );
+
+  const handleOpenIde = async (ideId?: string) => {
+    if (!activeRoom?.workspace_path) {
+      notify('No workspace path configured for this project.');
+      return;
+    }
+    const targetIde = (ideId ? installedIdes.find((i) => i.id === ideId) : selectedIde) || null;
+    if (!targetIde) {
+      notify('No supported IDE found in PATH (VS Code, Cursor, VSCodium, Windsurf, Zed, Antigravity).');
+      return;
+    }
+    if (!window.nateroAPI.openIde) {
+      notify('Open IDE is unavailable in this runtime.');
+      return;
+    }
+    setDefaultIdeId(targetIde.id);
+    try {
+      localStorage.setItem('natero-default-ide', targetIde.id);
+    } catch {}
+    setIdeMenuOpen(false);
+    const res = await window.nateroAPI.openIde({
+      ideId: targetIde.id,
+      workspacePath: activeRoom.workspace_path,
+    });
+    if (res && typeof res === 'object' && 'ok' in res && !res.ok) {
+      notify(`Failed to open ${targetIde.label}: ${res.error || 'unknown error'}`);
+      return;
+    }
+    notify(`Opening ${activeRoom.name} in ${targetIde.label}`);
+  };
+
   const unreadMailCount = useMemo(() => {
     if (!activeRoom) return 0;
     return activeRoom.mail.filter((m) => !m.read).length;
@@ -386,6 +462,9 @@ export default function App() {
       } else if (key === '5') {
         e.preventDefault();
         setActiveTab('mail');
+      } else if (key === '6') {
+        e.preventDefault();
+        setActiveTab('browser');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1032,6 +1111,14 @@ export default function App() {
                   {unreadMailCount > 0 ? unreadMailCount : activeRoom.mail.length}
                 </span>
               </button>
+              <button
+                type="button"
+                className={`tab-btn ${activeTab === 'browser' ? 'active' : ''}`}
+                onClick={() => setActiveTab('browser')}
+                title="Sandboxed Inline Browser (Ctrl+6)"
+              >
+                <Globe size={13} /> Browser
+              </button>
             </div>
           </div>
 
@@ -1066,6 +1153,59 @@ export default function App() {
                 onToggleQuietFocus={() => setQuietFocus(true)}
               />
             )}
+            <div className="ide-split-wrap" ref={ideDropdownRef}>
+              <button
+                type="button"
+                className={`ide-open-btn ${installedIdes.length > 1 ? 'has-caret' : ''}`}
+                onClick={() => void handleOpenIde()}
+                title={
+                  selectedIde
+                    ? `Open workspace in ${selectedIde.label}`
+                    : 'No supported IDE detected (VS Code, Cursor, VSCodium, Windsurf, Zed, Antigravity)'
+                }
+              >
+                <Code2 size={12} color="var(--accent)" />
+                <span className="ide-open-text">
+                  {selectedIde ? selectedIde.label : 'Open IDE'}
+                </span>
+              </button>
+              {installedIdes.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="ide-caret-btn"
+                    onClick={() => setIdeMenuOpen((o) => !o)}
+                    title="Choose default IDE"
+                    aria-label="Choose default IDE"
+                    aria-expanded={ideMenuOpen}
+                  >
+                    <ChevronDown size={12} />
+                  </button>
+                  {ideMenuOpen && (
+                    <div className="ide-dropdown-menu" role="menu">
+                      <div className="micro-label" style={{ padding: '4px 8px 6px' }}>
+                        Installed IDEs
+                      </div>
+                      {installedIdes.map((ide) => (
+                        <button
+                          key={ide.id}
+                          type="button"
+                          role="menuitem"
+                          className={`ide-dropdown-item ${selectedIde?.id === ide.id ? 'active' : ''}`}
+                          onClick={() => void handleOpenIde(ide.id)}
+                        >
+                          <Code2 size={12} />
+                          <span>{ide.label}</span>
+                          <span className="mono" style={{ marginLeft: 'auto', opacity: 0.65, fontSize: 10 }}>
+                            {ide.binary}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
             <button
               type="button"
               className="ws-pill"
@@ -1080,7 +1220,7 @@ export default function App() {
           </div>
         </header>
 
-        <div className={`stage ${activeTab === 'console' ? 'stage-flush' : ''}`}>
+        <div className={`stage ${activeTab === 'console' || activeTab === 'browser' ? 'stage-flush' : ''}`}>
           {activeTab === 'console' && (
             <ConsoleWorkspace
               room={activeRoom}
@@ -1369,6 +1509,13 @@ export default function App() {
               onRunAgentWithMail={(agent, subject, body) => {
                 handleWakeAgentWithPrompt(agent, `Agent Mail [${subject}]: ${body}`);
               }}
+            />
+          )}
+
+          {activeTab === 'browser' && (
+            <InlineBrowserPane
+              visible={activeTab === 'browser' && screen === 'workspace' && !wizardState.open && !ideMenuOpen}
+              onNotify={notify}
             />
           )}
         </div>

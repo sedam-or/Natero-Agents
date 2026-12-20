@@ -2559,6 +2559,226 @@ body,
   align-items: end;
 }
 
+/* ============================================================
+   Sandboxed Inline Browser (WebContentsView host) & Open IDE
+   ============================================================ */
+.browser-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+}
+
+.browser-toolbar {
+  background: var(--bg-surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-card);
+}
+
+.browser-nav-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.browser-url-form {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+}
+
+.browser-url-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.browser-url-input {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 28px 6px 30px;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.browser-url-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+
+.browser-right-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.browser-chip-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.browser-page-title {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-host {
+  flex: 1;
+  min-height: 220px;
+  border-radius: var(--radius-frame);
+  border: 1px solid var(--border-hi);
+  background: var(--bg-surface);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-card);
+}
+
+.browser-host.active {
+  background: #ffffff;
+}
+
+.browser-empty {
+  padding: 36px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+@keyframes ntSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin-icon {
+  animation: ntSpin 0.9s linear infinite;
+}
+
+/* Open IDE Split Button + Dropdown */
+.ide-split-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ide-open-btn,
+.ide-caret-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 130ms ease, color 130ms ease, background-color 130ms ease;
+}
+
+.ide-open-btn {
+  border-radius: 8px;
+}
+
+.ide-open-btn.has-caret {
+  border-radius: 8px 0 0 8px;
+  padding-right: 8px;
+}
+
+.ide-caret-btn {
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  padding: 5px 6px;
+}
+
+.ide-open-btn:hover,
+.ide-caret-btn:hover {
+  border-color: var(--border-hi);
+  color: var(--text-primary);
+  background: var(--bg-surface-2);
+}
+
+.ide-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 196px;
+  background: var(--bg-surface-2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-hi);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: var(--shadow-elevated);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ide-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ide-dropdown-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ide-dropdown-item.active {
+  background: var(--accent-dim);
+  color: var(--accent-hi);
+}
+
 /* Responsive adjustments for tiled & narrow desktop windows */
 @media (max-width: 1380px) {
   .topbar-project-crumb {
@@ -2567,10 +2787,12 @@ body,
 }
 
 @media (max-width: 1240px) {
-  .ws-pill-text {
+  .ws-pill-text,
+  .ide-open-text {
     display: none;
   }
-  .ws-pill {
+  .ws-pill,
+  .ide-open-btn {
     padding: 6px 8px;
   }
 }
@@ -2601,6 +2823,13 @@ body,
 }
 
 @media (max-width: 960px) {
+  .topbar {
+    padding: 6px 10px;
+    gap: 6px 8px;
+  }
+  .topbar-left {
+    flex: 1 1 280px;
+  }
   .tab-btn {
     padding: 4px 7px;
     font-size: 11.2px;
@@ -2614,6 +2843,9 @@ body,
   }
   .console-grid.multi {
     grid-template-columns: 1fr;
+  }
+  .browser-page-title {
+    display: none;
   }
 }
 

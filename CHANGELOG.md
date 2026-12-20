@@ -11,6 +11,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.1.0] - 2026-12-20
+
+### Added
+
+- **Sandboxed Inline Browser** (`Browser` tab, `Ctrl+6`, Electron
+  `WebContentsView` with `partition: 'persist:natero-browser'`, `sandbox: true`,
+  `contextIsolation: true`, `nodeIntegration: false`, `webSecurity: true`,
+  `allowRunningInsecureContent: false`, and `webviewTag: false`). Includes
+  frosted glass navigation controls, quick-preview chips (`localhost:3000`,
+  `localhost:5173`, `localhost:8080`, `natero.web.id`), external link action,
+  error banner, and automatic detachment when hidden or behind modals/tabs.
+- **Open IDE** topbar button (`ide:detect` and `ide:open` IPC handlers) with
+  auto-detection for **VS Code (`code`), Cursor (`cursor`), VSCodium (`codium`),
+  Windsurf (`windsurf`), Zed (`zed`), and Antigravity (`antigravity`)**,
+  remembering the user's preferred IDE in `localStorage['natero-default-ide']`.
+
+### Changed
+
+- Adopted dynamic **Semantic Versioning** for desktop releases and bumped
+  `desktop/package.json` and `desktop/electron/natero-mcp.cjs`
+  (`serverInfo.version`) from `0.0.1` to **`0.1.0`**.
+
+### Security
+
+- Enforced strict `http:` / `https:` URL allowlist on inline browser navigation,
+  redirects, and window-open handling (rejecting `file:`, `javascript:`,
+  `data:`, `chrome:`, and control characters) plus `verifySenderFrame` checks on
+  all browser and IDE IPC handlers.
+- Enforced strict `IDE_CATALOG` allowlist, parameterized `shell: false` spawns,
+  and fail-closed `workspace_path` validation for `ide:open`.
+
 ## [0.0.1] - 2026-12-20
 
 ### Added

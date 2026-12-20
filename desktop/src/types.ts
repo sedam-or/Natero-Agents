@@ -116,6 +116,32 @@ export interface AppState {
   rooms: Room[];
 }
 
+export interface BrowserStateEvent {
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  error: string | null;
+  visible: boolean;
+}
+
+export interface BrowserBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop' | 'openExternal';
+
+export interface IdeOption {
+  id: string;
+  label: string;
+  binary: string;
+  path: string | null;
+}
+
 export interface NateroAPI {
   loadState: () => Promise<AppState>;
   saveState: (state: AppState) => Promise<boolean>;
@@ -159,6 +185,14 @@ export interface NateroAPI {
   onPtyState: (cb: (payload: PtyStateEvent) => void) => () => void;
   onStateChanged: (cb: (state: AppState) => void) => () => void;
   onAgentDelegation?: (cb: (event: AgentDelegationEvent) => void) => () => void;
+  browserSetVisible?: (visible: boolean) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
+  browserSetBounds?: (bounds: BrowserBounds) => Promise<{ ok: boolean; error?: string }>;
+  browserNavigate?: (url: string) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  browserAction?: (action: BrowserAction) => Promise<{ ok: boolean; error?: string }>;
+  browserClose?: () => Promise<{ ok: boolean; error?: string }>;
+  onBrowserState?: (cb: (event: BrowserStateEvent) => void) => () => void;
+  detectIdes?: () => Promise<IdeOption[]>;
+  openIde?: (payload: { ideId: string; workspacePath: string }) => Promise<{ ok: boolean; error?: string; ide?: string }>;
 }
 
 declare global {

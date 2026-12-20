@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -3100,6 +3100,10 @@ function createWindow() {
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error(`[Natero] Renderer process gone: ${details.reason} (exitCode=${details.exitCode})`);
   });
+  mainWindow.on('closed', () => {
+    destroyBrowserView();
+    mainWindow = null;
+  });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -3442,7 +3446,395 @@ text = "#0f172a"
   };
 });
 
+// Sandboxed Inline Browser (single lazy WebContentsView)
+const IDE_CATALOG = [
+  { id: 'code', label: 'VS Code', binary: 'code' },
+  { id: 'cursor', label: 'Cursor', binary: 'cursor' },
+  { id: 'codium', label: 'VSCodium', binary: 'codium' },
+  { id: 'windsurf', label: 'Windsurf', binary: 'windsurf' },
+  { id: 'zed', label: 'Zed', binary: 'zed' },
+  { id: 'antigravity', label: 'Antigravity IDE', binary: 'antigravity' },
+];
+
+let browserView = null;
+let browserAttached = false;
+let browserVisible = false;
+let browserLastBounds = { x: 0, y: 0, width: 0, height: 0 };
+let browserState = {
+  url: '',
+  title: '',
+  loading: false,
+  canGoBack: false,
+  canGoForward: false,
+  error: null,
+  visible: false,
+};
+
+function isStrictHttpUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeBrowserUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') {
+    return { ok: false, error: 'URL must be a string.' };
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Please enter a URL.' };
+  }
+  if (/[\x00-\x1f\x7f]/.test(trimmed)) {
+    return { ok: false, error: 'URL contains invalid control characters.' };
+  }
+
+  let candidate = trimmed;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(trimmed);
+    candidate = `${isLocal ? 'http' : 'https'}://${trimmed}`;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return { ok: false, error: `Invalid URL: ${trimmed}` };
+  }
+
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+    return { ok: false, error: 'Only http:// and https:// URLs are allowed in the inline browser.' };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+function clampBrowserBounds(raw) {
+  const clamp = (v) => Math.max(0, Math.min(16384, Math.round(Number(v) || 0)));
+  return {
+    x: clamp(raw && raw.x),
+    y: clamp(raw && raw.y),
+    width: clamp(raw && raw.width),
+    height: clamp(raw && raw.height),
+  };
+}
+
+function emitBrowserState(patch = {}) {
+  browserState = { ...browserState, ...patch, visible: browserVisible };
+  sendToRenderer('browser:state', { ...browserState });
+}
+
+function syncBrowserNavFlags(wc) {
+  if (!wc || wc.isDestroyed()) {
+    return { canGoBack: false, canGoForward: false };
+  }
+  if (wc.navigationHistory && typeof wc.navigationHistory.canGoBack === 'function') {
+    return {
+      canGoBack: wc.navigationHistory.canGoBack(),
+      canGoForward: wc.navigationHistory.canGoForward(),
+    };
+  }
+  return {
+    canGoBack: typeof wc.canGoBack === 'function' ? wc.canGoBack() : false,
+    canGoForward: typeof wc.canGoForward === 'function' ? wc.canGoForward() : false,
+  };
+}
+
+function detachBrowserView() {
+  if (!browserView) {
+    browserAttached = false;
+    return;
+  }
+  try {
+    browserView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+  } catch {}
+  if (browserAttached && mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.contentView.removeChildView(browserView);
+    } catch {}
+  }
+  browserAttached = false;
+}
+
+function attachBrowserViewIfReady() {
+  if (!browserView || !browserVisible || !browserState.url) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (browserLastBounds.width <= 0 || browserLastBounds.height <= 0) {
+    detachBrowserView();
+    return;
+  }
+  if (!browserAttached) {
+    try {
+      mainWindow.contentView.addChildView(browserView);
+      browserAttached = true;
+    } catch (err) {
+      emitBrowserState({ error: `Failed to attach browser view: ${err.message}` });
+      return;
+    }
+  }
+  try {
+    browserView.setBounds(browserLastBounds);
+  } catch {}
+}
+
+function destroyBrowserView() {
+  detachBrowserView();
+  if (browserView) {
+    try {
+      if (browserView.webContents && !browserView.webContents.isDestroyed()) {
+        browserView.webContents.close();
+      }
+    } catch {}
+    browserView = null;
+  }
+  browserVisible = false;
+  browserLastBounds = { x: 0, y: 0, width: 0, height: 0 };
+  browserState = {
+    url: '',
+    title: '',
+    loading: false,
+    canGoBack: false,
+    canGoForward: false,
+    error: null,
+    visible: false,
+  };
+}
+
+function ensureBrowserView() {
+  if (browserView && browserView.webContents && !browserView.webContents.isDestroyed()) {
+    return browserView;
+  }
+  browserView = new WebContentsView({
+    webPreferences: {
+      partition: 'persist:natero-browser',
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+    },
+  });
+  try {
+    browserView.setBackgroundColor('#ffffff');
+  } catch {}
+
+  const wc = browserView.webContents;
+
+  wc.setWindowOpenHandler(({ url }) => {
+    if (isStrictHttpUrl(url)) {
+      wc.loadURL(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  wc.on('will-navigate', (event, url) => {
+    if (!isStrictHttpUrl(url)) {
+      event.preventDefault();
+      emitBrowserState({ error: 'Blocked navigation to non-HTTP(S) URL.' });
+    }
+  });
+
+  wc.on('will-redirect', (event, url) => {
+    if (!isStrictHttpUrl(url)) {
+      event.preventDefault();
+      emitBrowserState({ error: 'Blocked redirect to non-HTTP(S) URL.' });
+    }
+  });
+
+  wc.on('did-start-loading', () => {
+    emitBrowserState({ loading: true, error: null, ...syncBrowserNavFlags(wc) });
+  });
+
+  wc.on('did-stop-loading', () => {
+    emitBrowserState({
+      loading: false,
+      url: wc.getURL() || browserState.url,
+      title: wc.getTitle() || browserState.title,
+      ...syncBrowserNavFlags(wc),
+    });
+  });
+
+  wc.on('did-navigate', (_e, url) => {
+    emitBrowserState({
+      url: url || wc.getURL(),
+      title: wc.getTitle() || '',
+      error: null,
+      ...syncBrowserNavFlags(wc),
+    });
+  });
+
+  wc.on('did-navigate-in-page', (_e, url) => {
+    emitBrowserState({
+      url: url || wc.getURL(),
+      title: wc.getTitle() || browserState.title,
+      ...syncBrowserNavFlags(wc),
+    });
+  });
+
+  wc.on('page-title-updated', (_e, title) => {
+    emitBrowserState({ title: title || '' });
+  });
+
+  wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    emitBrowserState({
+      loading: false,
+      url: validatedURL || browserState.url,
+      error: errorDescription ? `Load failed (${errorCode}): ${errorDescription}` : `Load failed (${errorCode})`,
+      ...syncBrowserNavFlags(wc),
+    });
+  });
+
+  wc.on('render-process-gone', (_e, details) => {
+    emitBrowserState({
+      loading: false,
+      error: `Browser tab crashed (${details.reason}). Reload or navigate to recover.`,
+    });
+  });
+
+  return browserView;
+}
+
+handleIpc('browser:setVisible', (_e, visible) => {
+  browserVisible = !!visible;
+  if (browserVisible) {
+    attachBrowserViewIfReady();
+  } else {
+    detachBrowserView();
+  }
+  emitBrowserState({});
+  return { ok: true, ...browserState };
+});
+
+handleIpc('browser:setBounds', (_e, bounds) => {
+  browserLastBounds = clampBrowserBounds(bounds);
+  if (browserVisible) {
+    attachBrowserViewIfReady();
+  }
+  return { ok: true, bounds: browserLastBounds };
+});
+
+handleIpc('browser:navigate', (_e, rawUrl) => {
+  const checked = normalizeBrowserUrl(rawUrl);
+  if (!checked.ok) {
+    emitBrowserState({ error: checked.error, loading: false });
+    return { ok: false, error: checked.error };
+  }
+  const view = ensureBrowserView();
+  emitBrowserState({ url: checked.url, error: null, loading: true });
+  attachBrowserViewIfReady();
+  view.webContents.loadURL(checked.url).catch((err) => {
+    if (!err || err.code === 'ERR_ABORTED' || err.errno === -3) return;
+    emitBrowserState({
+      loading: false,
+      error: err.message || 'Navigation failed.',
+    });
+  });
+  return { ok: true, url: checked.url };
+});
+
+handleIpc('browser:action', (_e, action) => {
+  if (!browserView || !browserView.webContents || browserView.webContents.isDestroyed()) {
+    return { ok: false, error: 'Browser is not initialized.' };
+  }
+  const wc = browserView.webContents;
+  switch (action) {
+    case 'back':
+      if (wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack()) {
+        if (wc.navigationHistory && typeof wc.navigationHistory.goBack === 'function') {
+          wc.navigationHistory.goBack();
+        } else {
+          wc.goBack();
+        }
+      }
+      return { ok: true };
+    case 'forward':
+      if (wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward()) {
+        if (wc.navigationHistory && typeof wc.navigationHistory.goForward === 'function') {
+          wc.navigationHistory.goForward();
+        } else {
+          wc.goForward();
+        }
+      }
+      return { ok: true };
+    case 'reload':
+      if (!browserState.url) return { ok: false, error: 'No URL loaded.' };
+      emitBrowserState({ error: null, loading: true });
+      wc.reload();
+      return { ok: true };
+    case 'stop':
+      wc.stop();
+      emitBrowserState({ loading: false });
+      return { ok: true };
+    case 'openExternal': {
+      const target = wc.getURL() || browserState.url;
+      if (!isStrictHttpUrl(target)) {
+        return { ok: false, error: 'No valid http(s) URL to open externally.' };
+      }
+      shell.openExternal(target).catch(() => {});
+      return { ok: true, url: target };
+    }
+    default:
+      return { ok: false, error: `Unsupported browser action: ${String(action)}` };
+  }
+});
+
+handleIpc('browser:close', () => {
+  destroyBrowserView();
+  sendToRenderer('browser:state', { ...browserState });
+  return { ok: true };
+});
+
+// Open IDE Detection & Parameterized Launcher
+handleIpc('ide:detect', () => {
+  return IDE_CATALOG.map((ide) => ({
+    id: ide.id,
+    label: ide.label,
+    binary: ide.binary,
+    path: resolveBinary(ide.binary),
+  }));
+});
+
+handleIpc('ide:open', (_e, payload) => {
+  const ideId = payload && typeof payload.ideId === 'string' ? payload.ideId : '';
+  const spec = IDE_CATALOG.find((item) => item.id === ideId);
+  if (!spec) {
+    return { ok: false, error: `Unsupported IDE identifier: "${ideId}"` };
+  }
+  const binPath = resolveBinary(spec.binary);
+  if (!binPath) {
+    return { ok: false, error: `${spec.label} (${spec.binary}) not found in PATH.` };
+  }
+  const resolvedWs = resolveValidWorkspacePath({ workspace_path: payload && payload.workspacePath });
+  if (!resolvedWs) {
+    return {
+      ok: false,
+      error: 'Workspace path is missing or does not exist. Select a valid project folder first.',
+    };
+  }
+  try {
+    const proc = spawn(binPath, [resolvedWs], {
+      cwd: resolvedWs,
+      env: buildCleanChildEnv(),
+      shell: false,
+      detached: true,
+      stdio: 'ignore',
+    });
+    proc.on('error', (err) => {
+      console.error(`[Natero] Failed to launch ${spec.label}: ${err.message}`);
+    });
+    proc.unref();
+    return { ok: true, ideId: spec.id, label: spec.label, path: binPath, workspacePath: resolvedWs };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+
 function cleanupAllSessions() {
+  destroyBrowserView();
   for (const id of Array.from(ptySessions.keys())) {
     const s = ptySessions.get(id);
     if (s && !s.stopping) {

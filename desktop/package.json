@@ -1,6 +1,6 @@
 {
   "name": "natero",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
   "main": "electron/main.cjs",
   "author": "Natero",
