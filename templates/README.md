@@ -25,9 +25,9 @@ Welcome to the community starter template library (**Apache-2.0**)! Every templa
 2. Validate against [schema.json](./schema.json) — include at least 2 agents (1 with `"coordinator": true`).
 3. Run the automated check:
 
-```bash
-cd desktop && node --test tests/m7-ga-acceptance.test.cjs
-```
+   ```bash
+   cd desktop && node --test tests/m7-ga-acceptance.test.cjs
+   ```
 
 4. Open a Pull Request targeting **`dev`** with a Conventional Commit title (e.g., `docs(templates): add rust-cli-squad template`).
 
