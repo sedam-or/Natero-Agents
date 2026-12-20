@@ -22,18 +22,16 @@ const LEGACY_STATE_CANDIDATES = [
   path.join(os.homedir(), '.local', 'share', 'agentsroom-rs', 'state.json'),
 ];
 
+const {
+  resolveDataDir: resolvePlatformDataDir,
+  buildPlatformPath,
+} = require('./platform/paths.cjs');
+const { safeWriteChildStdin } = require('./pty/adapter.cjs');
+
 function resolveDataDir() {
-  if (process.env.NATERO_DATA_DIR && process.env.NATERO_DATA_DIR.trim()) {
-    return path.resolve(process.env.NATERO_DATA_DIR.trim());
-  }
-  if (process.platform === 'linux') {
-    const xdgDataHome =
-      process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
-        ? process.env.XDG_DATA_HOME
-        : path.join(os.homedir(), '.local', 'share');
-    return path.join(xdgDataHome, 'natero');
-  }
-  return app.getPath('userData');
+  return resolvePlatformDataDir({
+    electronUserData: app && typeof app.getPath === 'function' ? app.getPath('userData') : null,
+  });
 }
 
 const DATA_DIR = resolveDataDir();
@@ -127,38 +125,7 @@ function getElectronDir() {
  * Build an enriched PATH so desktop-launched AppImage still finds ~/.local/bin, nvm node bins, cargo, etc.
  */
 function buildRichPath() {
-  const home = os.homedir();
-  const electronDir = getElectronDir();
-  const extras = [
-    electronDir,
-    path.join(home, '.local', 'bin'),
-    path.join(home, '.cargo', 'bin'),
-    path.join(home, '.bun', 'bin'),
-    path.join(home, '.npm-global', 'bin'),
-    '/usr/local/bin',
-    '/usr/bin',
-    '/bin',
-  ];
-
-  // Include active nvm node bin directories if present
-  const nvmDir = path.join(home, '.nvm', 'versions', 'node');
-  try {
-    if (fs.existsSync(nvmDir)) {
-      const versions = fs.readdirSync(nvmDir).sort().reverse();
-      for (const v of versions) {
-        extras.push(path.join(nvmDir, v, 'bin'));
-      }
-    }
-  } catch {}
-
-  const existing = stripAppImageMountPaths(process.env.PATH || '', electronDir)
-    .split(':')
-    .filter(Boolean);
-  const merged = [];
-  for (const p of [...extras, ...existing]) {
-    if (p && !merged.includes(p)) merged.push(p);
-  }
-  return merged.join(':');
+  return buildPlatformPath({ electronDir: getElectronDir() });
 }
 
 const RICH_PATH = buildRichPath();
@@ -1976,19 +1943,7 @@ function startAgentPty(room, agent, opts = {}) {
   };
 }
 
-function safeWriteChildStdin(proc, payload) {
-  if (!proc || !proc.stdin) return false;
-  const stdin = proc.stdin;
-  if (proc.exitCode !== null || stdin.destroyed || stdin.writableEnded || !stdin.writable) {
-    return false;
-  }
-  try {
-    stdin.write(payload);
-    return true;
-  } catch {
-    return false;
-  }
-}
+// safeWriteChildStdin imported from ./pty/adapter.cjs
 
 function writeAgentPty(agentId, data) {
   const session = ptySessions.get(agentId);
