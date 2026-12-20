@@ -35,6 +35,7 @@ const { evaluateCommandPolicy, getPolicySummary } = require('./security/permissi
 const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
 const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
 const m3 = require('./m3/index.cjs');
+const m4 = require('./m4/index.cjs');
 
 const powerSaveCtrl = createPowerSaveController(powerSaveBlocker);
 
@@ -2851,7 +2852,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1460,
     height: 920,
-    minWidth: 1080,
+    minWidth: 960,
     minHeight: 680,
     backgroundColor: '#eef4ff',
     title: 'Natero',
@@ -3658,6 +3659,27 @@ handleIpc('m3:validateMediaUpload', (_e, payload) => {
   const buf = typeof p.base64 === 'string' ? Buffer.from(p.base64, 'base64') : p.buffer;
   return m3.validateMediaUpload({ fileName: p.fileName, mimeType: p.mimeType, buffer: buf, maxBytes: p.maxBytes });
 });
+
+// M4 Anti-Yes-Man, Anti-Rot, Decision Ledger, Review Ops, Observability & Windows Onboarding IPC
+handleIpc('m4:evaluateReviewGate', (_e, payload) => m4.evaluateReviewGate(payload || {}));
+handleIpc('m4:evaluateContextBudget', (_e, payload) => m4.evaluateContextBudget(payload || {}));
+handleIpc('m4:buildFreshReviewerSpec', (_e, payload) => m4.buildFreshReviewerSpec(payload || {}));
+handleIpc('m4:detectCompactionRot', (_e, payload) => m4.detectCompactionRot(payload || {}));
+handleIpc('m4:detectCircularDelegation', (_e, payload) => m4.detectCircularDelegation(payload || {}));
+handleIpc('m4:appendDecision', (_e, payload) => m4.appendDecisionEntry(payload || {}));
+handleIpc('m4:verifyLedger', (_e, ledger) => m4.verifyLedgerIntegrity(ledger));
+handleIpc('m4:queryLedger', (_e, payload) => {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  return m4.queryDecisionLedger(p.ledger, p.filters);
+});
+handleIpc('m4:formatCommitTrailer', (_e, payload) => m4.formatCommitWithTrailer(payload || {}));
+handleIpc('m4:validateCommitHeader', (_e, payload) => m4.validateConventionalCommit(payload || {}));
+handleIpc('m4:sanitizeMermaid', (_e, source) => m4.sanitizeMermaidDiagram(source));
+handleIpc('m4:trackTokenBurn', (_e, payload) => m4.trackTokenCostBurn(payload || {}));
+handleIpc('m4:evaluateRunaway', (_e, payload) => m4.evaluateRunawayProcesses(payload || {}));
+handleIpc('m4:checkEvidenceGaps', (_e, payload) => m4.checkEvidenceGaps(payload || {}));
+handleIpc('m4:searchProject', (_e, payload) => m4.searchProjectRecords(payload || {}));
+handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
 
 function cleanupAllSessions() {
   powerSaveCtrl.releaseAll();

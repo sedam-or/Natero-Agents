@@ -8,15 +8,15 @@
 #   5. Configure fail2ban (sshd jail) and unattended-upgrades.
 #
 # Usage:
-#   sudo DEPLOY_USER=natero SSH_PORT=26100 bash infra/harden-vps.sh
-#   sudo DEPLOY_USER=natero SSH_PORT=26100 bash infra/harden-vps.sh --lock-public-ssh   # ONLY after testing Tailscale SSH!
+#   sudo DEPLOY_USER=natero SSH_PORT=<SSH_PORT> bash infra/harden-vps.sh
+#   sudo DEPLOY_USER=natero SSH_PORT=<SSH_PORT> bash infra/harden-vps.sh --lock-public-ssh   # ONLY after testing Tailscale SSH!
 #
 # SECURITY: Never stores, accepts, or prints raw passwords.
 
 set -euo pipefail
 
 DEPLOY_USER="${DEPLOY_USER:-natero}"
-SSH_PORT="${SSH_PORT:-26100}"
+SSH_PORT="${SSH_PORT:-}"
 LOCK_PUBLIC_SSH=0
 DRY_RUN=0
 
@@ -48,8 +48,8 @@ if [[ "$DRY_RUN" -eq 0 && "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-if ! [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || (( SSH_PORT < 1 || SSH_PORT > 65535 )); then
-  echo "[harden-vps] ERROR: Invalid SSH_PORT='$SSH_PORT'." >&2
+if [[ -z "$SSH_PORT" ]] || ! [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || (( SSH_PORT < 1 || SSH_PORT > 65535 )); then
+  echo "[harden-vps] ERROR: Set a valid numeric SSH_PORT explicitly (e.g. SSH_PORT=2222)." >&2
   exit 1
 fi
 

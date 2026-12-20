@@ -139,10 +139,11 @@ via CI workflows in [`.github/workflows/`](.github/workflows/).
 | `desktop/` | Electron desktop studio, React renderer, PTY host, MCP bridge & CLI helper |
 | `brand/` | Single-source WCAG 2.1 AA design tokens (`brand/design-tokens.json`) |
 | `docs/` | Diátaxis documentation (tutorials, how-to, reference, explanation, ADRs, security) |
-| `infra/` | Rootless Docker + Tailscale self-hosting configs and VPS hardening runbook |
-| `website/` | Zero-dependency static site source for `natero.web.id` |
+| `infra/` | Sanitized rootless Docker + Tailscale self-hosting configs and VPS hardening runbook |
 | `scripts/` | CI audit and supply-chain verification scripts |
 | `.github/` | GitHub workflows, ruleset, issue/PR templates, and `CODEOWNERS` |
+
+> Website source (`natero.web.id`) and brand/strategy masters live in private repositories (`sedam-or/natero-web`, `sedam-or/natero-internal`) outside this Apache-2.0 core.
 
 ---
 

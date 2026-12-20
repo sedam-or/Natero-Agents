@@ -6,13 +6,12 @@ Natero (`sedam-or/Natero-Agents`, Apache-2.0, `natero.web.id`) — **Less Buildi
 
 - `desktop/electron/`: Electron main (`main.cjs`), preload (`preload.cjs`), POSIX PTY host (`pty-host.py`), MCP server (`natero-mcp.cjs`), CLI helper (`natero-ctl`).
 - `desktop/src/`: React 19 + TypeScript + Vite renderer (`window.nateroAPI` only).
-- `desktop/build/` & `desktop/public/`: Blender generator (`render_natero.py`) and rendered icon/logo/mascot PNGs.
-- `brand/`: Single source of truth for WCAG 2.1 AA tokens (`design-tokens.json`).
+- `desktop/build/` & `desktop/public/`: Compiled runtime icon/logo/mascot PNGs (Blender source generator lives in private `sedam-or/natero-internal`).
+- `brand/`: Single source of truth for public WCAG 2.1 AA UI tokens (`design-tokens.json`, `tokens.css`; logo/guideline masters live in private `sedam-or/natero-internal`).
 - `docs/`: Diátaxis docs with YAML frontmatter.
-- `website/`: Zero-dependency static site for `natero.web.id`.
-- `infra/`: Rootless Docker + Tailscale VPS configs (zero public ports).
-- `.github/` & `scripts/`: CI/CD workflows and supply-chain/rebrand audit scripts.
-- Excluded (never commit or reintroduce): `app/`, `*.AppImage`, `desktop/node_modules/`, `desktop/dist*`, `.agentsroom/`, `.melviro/`, `.natero/`.
+- `infra/`: Sanitized rootless Docker + Tailscale VPS configs (zero public ports, zero real IPs/ports).
+- `.github/` & `scripts/`: CI/CD workflows and supply-chain/rebrand/public-boundary audit scripts.
+- Excluded (never commit or reintroduce): `website/`, `brand/logo/`, `brand/BRAND_GUIDELINES.md`, `**/render_natero.py`, `docs/explanation/business-*.md`, `docs/how-to/design-partner-*.md`, `app/`, `*.AppImage`, `desktop/node_modules/`, `desktop/dist*`, `.agentsroom/`, `.melviro/`, `.natero/`.
 
 ## Naming & Rebrand Invariants
 
