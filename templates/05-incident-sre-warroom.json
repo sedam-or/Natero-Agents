@@ -1,0 +1,29 @@
+{
+  "id": "05-incident-sre-warroom",
+  "name": "Incident & SRE War Room",
+  "category": "operations",
+  "description": "Rapid incident triage, log investigation, rollback drill, and postmortem drafting.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Operations Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

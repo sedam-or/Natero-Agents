@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Natero Community Team Template",
+  "type": "object",
+  "required": ["id", "name", "category", "description", "version", "agents", "props"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "name": { "type": "string", "minLength": 3, "maxLength": 64 },
+    "category": { "type": "string", "enum": ["engineering", "security", "qa", "product", "growth", "operations"] },
+    "description": { "type": "string", "minLength": 10, "maxLength": 240 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "agents": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["role", "providerHint", "coordinator"],
+        "properties": {
+          "role": { "type": "string" },
+          "providerHint": { "type": "string" },
+          "coordinator": { "type": "boolean" }
+        }
+      }
+    },
+    "props": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

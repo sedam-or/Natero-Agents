@@ -30,10 +30,14 @@ flowchart LR
 
 - 🧩 [Multi-Agent Workflows](./guides/multi-agent-workflows.md) — Multi-workspace wings, handoff approvals, cross-model reviews, Virtual Office, and QA Runners.
 - 🖥️ [Linux & Windows Platform Guide](./guides/platform-linux-windows.md) — OS-native shells, Alacritty / Windows Terminal pop-outs, WSL2, and Light/Dark glass themes.
+- 🏢 [Team Cloud & Enterprise Architecture](./guides/enterprise-and-cloud.md) — Zero-knowledge sync boundary, Org Tailscale ACL/SSO, and SIEM audit schema.
+- ✅ [GA Release Readiness Checklist](./guides/ga-release-checklist.md) — STRIDE/ASVS verification, rollback GameDay (`MTTR <= 15m`), and launch gates.
+- 🧩 [Community Team Templates](../templates/README.md) — 12 ready-to-use multi-agent starter templates with schema validation.
 
 ### 📖 Look Up Exact Specs (Reference)
 
 - 📖 [Environment Variables, `natero-ctl` & MCP Reference](./reference/env-and-mcp.md) — Every injected `NATERO_*` variable, CLI subcommand, and MCP tool schema.
+- 🔒 [Privacy Policy & Play Data Safety](./privacy.md) — Zero-telemetry guarantee, GDPR/UU PDP posture, and Reviewer Demo Mode.
 
 ### 🛟 Get Unstuck
 

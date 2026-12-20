@@ -1,0 +1,29 @@
+{
+  "id": "09-api-contract-guild",
+  "name": "API Contract Guild",
+  "category": "engineering",
+  "description": "Schema-first REST/MCP design, server implementation, and negative boundary testing.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Engineering Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

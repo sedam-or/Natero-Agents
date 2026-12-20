@@ -1,0 +1,29 @@
+{
+  "id": "10-data-pipeline-ops",
+  "name": "Data Pipeline Ops",
+  "category": "operations",
+  "description": "Read-only SQL verification, schema migration planning, and pipeline observability.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Operations Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}
