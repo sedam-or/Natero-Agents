@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -28,10 +28,14 @@ const {
 } = require('./platform/paths.cjs');
 const { safeWriteChildStdin } = require('./pty/adapter.cjs');
 const { CLI_CATALOG, diagnoseCliStart } = require('./cli/catalog.cjs');
+const { buildMultiAccountSpawnEnv, buildSshCommand, createPowerSaveController } = require('./cli/runtime.cjs');
 const { SECRET_BROKERS } = require('./security/secret-broker.cjs');
 const { scanUntrustedText } = require('./security/prompt-injection.cjs');
 const { evaluateCommandPolicy, getPolicySummary } = require('./security/permission-policy.cjs');
 const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
+const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
+
+const powerSaveCtrl = createPowerSaveController(powerSaveBlocker);
 
 function resolveDataDir() {
   return resolvePlatformDataDir({
@@ -275,6 +279,11 @@ function sendToRenderer(channel, payload) {
 }
 
 function emitPtyState(agentId, session, extra = {}) {
+  let activeCount = 0;
+  for (const s of ptySessions.values()) {
+    if (s && s.status === 'running' && !s.stopping) activeCount += 1;
+  }
+  powerSaveCtrl.sync(activeCount);
   sendToRenderer('pty:state', {
     agentId,
     status: session.status,
@@ -1682,9 +1691,17 @@ function startAgentPty(room, agent, opts = {}) {
   const sessionObjId = makeUuid();
   const agentToken = issueAgentToken(liveRoom.id, liveAgent.id, liveAgent.name, sessionObjId);
 
+  const profileEnvRes = liveAgent.profile_id
+    ? buildMultiAccountSpawnEnv(provider, liveAgent.profile_id, DATA_DIR)
+    : { ok: true, value: {} };
+  if (!profileEnvRes.ok) {
+    return { ok: false, error: profileEnvRes.error.message };
+  }
+
   const protectedEnv = {
     NATERO_CTL_SOCKET: ctlEndpoint ? ctlEndpoint.socketPath : '',
     NATERO_AGENT_TOKEN: agentToken,
+    ...profileEnvRes.value,
     NATERO_ROOM_ID: liveRoom.id,
     NATERO_ROOM_NAME: liveRoom.name,
     NATERO_AGENT_ID: liveAgent.id,
@@ -3125,9 +3142,17 @@ text = "#0f172a"
 
   const extSessionId = makeUuid();
   const agentToken = issueAgentToken(liveRoom.id, liveAgent.id, liveAgent.name, extSessionId);
+  const profileEnvRes = liveAgent.profile_id
+    ? buildMultiAccountSpawnEnv(provider, liveAgent.profile_id, DATA_DIR)
+    : { ok: true, value: {} };
+  if (!profileEnvRes.ok) {
+    return { ok: false, error: profileEnvRes.error.message };
+  }
+
   const protectedEnv = {
     NATERO_CTL_SOCKET: ctlEndpoint ? ctlEndpoint.socketPath : '',
     NATERO_AGENT_TOKEN: agentToken,
+    ...profileEnvRes.value,
     NATERO_ROOM_ID: liveRoom.id,
     NATERO_ROOM_NAME: liveRoom.name,
     NATERO_AGENT_ID: liveAgent.id,
@@ -3604,7 +3629,12 @@ handleIpc('m2:validateSql', (_e, payload) => {
   return validateReadOnlySql(sql, { allowWrite });
 });
 
+handleIpc('m2:buildSshCommand', (_e, payload) => buildSshCommand(payload || {}));
+
+handleIpc('m2:validateDbTarget', (_e, payload) => validatePrivateDbTarget(payload || {}));
+
 function cleanupAllSessions() {
+  powerSaveCtrl.releaseAll();
   destroyBrowserView();
   for (const id of Array.from(ptySessions.keys())) {
     const s = ptySessions.get(id);
