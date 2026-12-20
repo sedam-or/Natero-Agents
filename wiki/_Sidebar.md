@@ -1,15 +1,15 @@
 ### Natero Wiki
 
-- [Home](Home)
-- [Getting Started](Getting-Started)
-- [Contributing & Release Policy](Contributing-and-Governance)
+- [Home](Home.md)
+- [Getting Started](Getting-Started.md)
+- [Contributing & Release Policy](Contributing-and-Governance.md)
 
 ### Documentation
 
-- [Docs Home](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/index.md)
-- [First Project Tutorial](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/tutorials/01-first-multi-agent-project.md)
-- [Multi-Agent Workflows](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/guides/multi-agent-workflows.md)
-- [Linux & Windows Guide](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/guides/platform-linux-windows.md)
-- [CLI, Env & MCP Reference](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/reference/env-and-mcp.md)
-- [Troubleshooting](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/troubleshooting.md)
-- [FAQ](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/faq.md)
+- [Docs Home](../docs/index.md)
+- [First Project Tutorial](../docs/tutorials/01-first-multi-agent-project.md)
+- [Multi-Agent Workflows](../docs/guides/multi-agent-workflows.md)
+- [Linux & Windows Guide](../docs/guides/platform-linux-windows.md)
+- [CLI, Env & MCP Reference](../docs/reference/env-and-mcp.md)
+- [Troubleshooting](../docs/troubleshooting.md)
+- [FAQ](../docs/faq.md)

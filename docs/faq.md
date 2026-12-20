@@ -1,6 +1,6 @@
 # Frequently Asked Questions (FAQ)
 
-**Navigation:** [Docs Home](../index.md) · [← Troubleshooting](./troubleshooting.md)
+**Navigation:** [Docs Home](./index.md) · [← Troubleshooting](./troubleshooting.md)
 
 ## General
 

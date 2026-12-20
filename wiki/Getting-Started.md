@@ -9,6 +9,6 @@
 
 For step-by-step instructions and troubleshooting, see:
 
-- [Getting Started Guide](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/getting-started.md)
-- [Your First Multi-Agent Project](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/tutorials/01-first-multi-agent-project.md)
-- [Troubleshooting](https://github.com/sedam-or/Natero-Agents/blob/dev/docs/troubleshooting.md)
+- [Getting Started Guide](../docs/getting-started.md)
+- [Your First Multi-Agent Project](../docs/tutorials/01-first-multi-agent-project.md)
+- [Troubleshooting](../docs/troubleshooting.md)

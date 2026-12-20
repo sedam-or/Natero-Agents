@@ -13,4 +13,4 @@ Keep this public Apache-2.0 repository strictly focused on **users and open-sour
 - Never commit personal names/emails, local home paths, server IPs, secrets, internal architecture diaries, or private operations configs.
 - Every PR must pass automated checks (`PR Gate`, `Docs Gate`, `Security Gate`, and `public-boundary-audit.mjs`).
 
-See [CONTRIBUTING.md](https://github.com/sedam-or/Natero-Agents/blob/dev/CONTRIBUTING.md) and [SECURITY.md](https://github.com/sedam-or/Natero-Agents/blob/dev/SECURITY.md) for full details.
+See [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md) for full details.

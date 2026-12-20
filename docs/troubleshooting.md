@@ -2,7 +2,7 @@
 
 Fast fixes for common installation, CLI detection, terminal, and session issues on Linux and Windows.
 
-**Navigation:** [Docs Home](../index.md) · [← CLI, Env & MCP Reference](./reference/env-and-mcp.md) · **Next:** [FAQ →](./faq.md)
+**Navigation:** [Docs Home](./index.md) · [← CLI, Env & MCP Reference](./reference/env-and-mcp.md) · **Next:** [FAQ →](./faq.md)
 
 ## Quick Symptom Matrix
 
@@ -28,4 +28,4 @@ When opening an issue on [GitHub Issues](https://github.com/sedam-or/Natero-Agen
 
 ---
 
-**Navigation:** [Docs Home](../index.md) · [← CLI, Env & MCP Reference](./reference/env-and-mcp.md) · **Next:** [FAQ →](./faq.md)
+**Navigation:** [Docs Home](./index.md) · [← CLI, Env & MCP Reference](./reference/env-and-mcp.md) · **Next:** [FAQ →](./faq.md)
