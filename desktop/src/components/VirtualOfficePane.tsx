@@ -11,6 +11,7 @@ import {
   createCharacters,
   renderVirtualOffice,
   stepCharacters,
+  triggerReportToBoss,
 } from '../office/virtualOfficeRenderer';
 
 interface Props {
@@ -133,9 +134,14 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
     setSelectedId(best ? best.id : null);
   };
 
-  const sendSelectedTo = (target: 'desk' | 'meeting' | 'coffee') => {
+  const sendSelectedTo = (target: 'desk' | 'meeting' | 'coffee' | 'boss') => {
     const ch = charsRef.current.find((c) => c.id === selectedId);
     if (!ch) return;
+    if (target === 'boss') {
+      triggerReportToBoss(ch);
+      onNotify?.(`${ch.name} heading upstairs to report to Boss...`);
+      return;
+    }
     if (target === 'desk') assignWaypoint(ch, ch.homeWaypoint);
     else if (target === 'meeting') assignWaypoint(ch, Math.random() < 0.5 ? WAYPOINTS.meeting1 : WAYPOINTS.meeting2);
     else assignWaypoint(ch, WAYPOINTS.coffee);
@@ -163,7 +169,7 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
 
   return (
     <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="2-Floor 3D Virtual Office" onClick={onClose}>
-      <div className="m5-modal-card" style={{ width: 'min(980px, 95vw)' }} onClick={(e) => e.stopPropagation()}>
+      <div className="m5-modal-card" style={{ width: 'min(1040px, 96vw)' }} onClick={(e) => e.stopPropagation()}>
         <div className="m5-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Box size={18} color="var(--accent)" aria-hidden={true} />
@@ -224,7 +230,7 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
           <canvas
             ref={canvasRef}
             onClick={handleCanvasClick}
-            style={{ width: '100%', height: 460, display: 'block', cursor: 'pointer' }}
+            style={{ width: '100%', height: 480, display: 'block', cursor: 'pointer' }}
             aria-label={`Interactive 2-floor isometric virtual office (${palette.label})`}
           />
         </div>
@@ -232,15 +238,18 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
         <div className="m5-office-foot" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <Activity size={13} color="var(--accent)" aria-hidden={true} />
-            {agents.filter((a) => statusByAgent[a.id] === 'running').length} live / {agents.length} agents · Walking between Floor 1 (Dev/QA/Lounge) &amp; Floor 2 (CEO/Meeting/Growth)
+            {agents.filter((a) => statusByAgent[a.id] === 'running').length} live / {agents.length} agents · A* collision pathfinding, stairwell, parking lot, sliding doors &amp; live chat bubbles
           </span>
           {selectedChar && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 12 }}>{selectedChar.name}</strong>
-              <span className="mini-chip">{selectedChar.role}</span>
+              <span className="mini-chip">{selectedChar.trait} · {selectedChar.role}</span>
               <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('desk')}>💻 Desk</button>
               <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('meeting')}><Users size={12} /> Meeting</button>
               <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('coffee')}><Coffee size={12} /> Coffee</button>
+              {!selectedChar.isBoss && (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => sendSelectedTo('boss')}>👔 Report to Boss</button>
+              )}
             </div>
           )}
         </div>
