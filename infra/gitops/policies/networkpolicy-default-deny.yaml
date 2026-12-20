@@ -1,0 +1,167 @@
+# Natero Default-Deny NetworkPolicies (natero-system & natero-sandboxes)
+# Decision 3=C Egress Note:
+# - Standard K8s NetworkPolicy blocks cloud metadata (169.254.169.254/32) via ipBlock.except.
+# - Standard K8s NetworkPolicy CANNOT express "allow all TCP ports EXCEPT port 25" natively.
+#   Block outbound TCP/25 at the host firewall via `infra/harden-vps.sh` (iptables/nftables)
+#   or adopt Cilium (`CiliumNetworkPolicy` L4 deny) when running multi-node eBPF networking.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: natero-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: natero-sandboxes
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: natero-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: natero-sandboxes
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: natero-core-access
+  namespace: natero-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: natero-core
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Private ingress from Tailscale Kubernetes Operator proxy only (zero public LoadBalancer)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+      ports:
+        - protocol: TCP
+          port: 9090
+    # Prometheus/VictoriaMetrics scrape endpoint from monitoring namespace only
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9464
+  egress:
+    # Export redacted telemetry to OpenTelemetry Collector
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opentelemetry-collector
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+    # Outbound API/LLM/Git egress excluding link-local cloud metadata (169.254.169.254/32)
+    # Note: natero-core consumes ESO-synced K8s Secrets only (no direct OpenBao pod egress).
+    # If direct dynamic-lease OpenBao reads are ever enabled, add an explicit TCP/8200 rule
+    # targeting the `security` namespace here.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: natero-sandbox-egress
+  namespace: natero-sandboxes
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: natero-sandbox
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # Emit logs/traces to OTel Collector only within cluster
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opentelemetry-collector
+      ports:
+        - protocol: TCP
+          port: 4317
+    # Decision 3=C: unrestricted public egress EXCEPT cloud metadata (169.254.169.254/32)
+    # and internal RFC1918 cluster/host networks. TCP/25 is blocked by host iptables/Cilium.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
