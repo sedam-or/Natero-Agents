@@ -32,6 +32,7 @@ const api = {
   },
   detectIdes: () => ipcRenderer.invoke('ide:detect'),
   openIde: (payload) => ipcRenderer.invoke('ide:open', payload),
+  osProfile: () => ipcRenderer.invoke('platform:osProfile'),
   m2CliCatalog: () => ipcRenderer.invoke('m2:cliCatalog'),
   m2DiagnoseCli: (providerId) => ipcRenderer.invoke('m2:diagnoseCli', providerId),
   m2SecretBrokers: () => ipcRenderer.invoke('m2:secretBrokers'),

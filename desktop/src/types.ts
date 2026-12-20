@@ -193,6 +193,7 @@ export interface NateroAPI {
   onBrowserState?: (cb: (event: BrowserStateEvent) => void) => () => void;
   detectIdes?: () => Promise<IdeOption[]>;
   openIde?: (payload: { ideId: string; workspacePath: string }) => Promise<{ ok: boolean; error?: string; ide?: string }>;
+  osProfile?: () => Promise<OsProfile>;
   m2CliCatalog?: () => Promise<CliCatalogItem[]>;
   m2DiagnoseCli?: (providerId: string) => Promise<CliDiagnosis>;
   m2SecretBrokers?: () => Promise<SecretBrokerItem[]>;
@@ -200,6 +201,26 @@ export interface NateroAPI {
   m2EvaluateCommand?: (payload: { command: string; turboEnabled?: boolean }) => Promise<PolicyEvaluation>;
   m2ScanUntrusted?: (text: string) => Promise<InjectionScanResult>;
   m2ValidateSql?: (payload: { sql: string; allowWrite?: boolean }) => Promise<SqlValidationResult>;
+}
+
+export interface OsProfile {
+  id: string;
+  label: string;
+  primaryTarget: 'AppImage' | 'exe' | 'source';
+  targets: string[];
+  ptyBackend: string;
+  defaultShell: string;
+  shellHint: string;
+  terminalPopout: string;
+  openProjectShortcut: string;
+  modKey: string;
+  windowFrame: string;
+  dataDirHint: string;
+  installGuide: string;
+  uninstallGuide: string;
+  fontFamily: string;
+  monoFamily: string;
+  primaryFocus: boolean;
 }
 
 export interface CliCatalogItem {
