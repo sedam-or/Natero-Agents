@@ -368,7 +368,6 @@ def main() -> int:
                 try:
                     in_chunk = os.read(STDIN_FD, 32768)
                     if not in_chunk:
-                        stdin_open = False
                         stop_requested = True
                         break
                     else:
@@ -378,7 +377,6 @@ def main() -> int:
                             handle_control_line(line)
                 except OSError as exc:
                     if exc.errno != errno.EAGAIN:
-                        stdin_open = False
                         stop_requested = True
                         break
 

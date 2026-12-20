@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   push:
-    branches: [main]
+    branches: [main, staging, dev]
 
 permissions: {}
 
@@ -92,9 +92,9 @@ jobs:
             python3 -m py_compile desktop/build/render_natero.py
           fi
       - name: Run Ruff lint (fatal syntax/security rules)
-        run: |
-          python3 -m pip install --quiet ruff
-          ruff check --select E9,F63,F7,F82,S102,S307,S602 desktop/electron/pty-host.py desktop/electron/natero-ctl
+        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+        with:
+          args: check --select E9,F63,F7,F82,S102,S307,S602 desktop/electron/pty-host.py desktop/electron/natero-ctl
 
   desktop-check-and-build:
     name: Typecheck, Unit Coverage, Budget & Renderer Build

@@ -8,7 +8,7 @@ on:
       - "website/**"
       - ".github/workflows/docs-gate.yml"
   push:
-    branches: [main]
+    branches: [main, staging, dev]
     paths:
       - "**/*.md"
       - "docs/**"

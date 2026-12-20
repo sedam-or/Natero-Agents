@@ -11,7 +11,6 @@ import {
   FolderPlus,
   GitBranch,
   Globe,
-  Infinity as InfinityIcon,
   Kanban,
   Mail,
   Moon,

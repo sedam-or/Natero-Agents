@@ -1,0 +1,57 @@
+name: Environment Promotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      promotion:
+        description: "Promotion path"
+        type: choice
+        required: true
+        options:
+          - "dev-to-staging"
+          - "staging-to-production"
+
+permissions: {}
+
+jobs:
+  promote-dev-to-staging:
+    name: Promote dev -> staging
+    if: inputs.promotion == 'dev-to-staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Fast-forward staging to verified dev
+        run: |
+          git fetch origin staging
+          git checkout staging
+          git merge --ff-only origin/dev
+          git push origin staging
+
+  promote-staging-to-production:
+    name: Promote staging -> main (production)
+    if: inputs.promotion == 'staging-to-production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Fast-forward main to verified staging
+        run: |
+          git fetch origin main
+          git checkout main
+          git merge --ff-only origin/staging
+          git push origin main

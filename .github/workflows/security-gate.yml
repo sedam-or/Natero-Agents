@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   push:
-    branches: [main]
+    branches: [main, staging, dev]
   schedule:
     - cron: "0 3 * * 1"
   workflow_dispatch:
@@ -73,7 +73,7 @@ jobs:
           python-version: "3.12"
       - name: Run Semgrep OSS (OWASP Top 10 & Security Audit)
         run: |
-          python3 -m pip install --quiet semgrep
+          python3 -m pip install --quiet --no-cache-dir semgrep==1.190.0
           semgrep scan \
             --config p/owasp-top-ten \
             --config p/security-audit \

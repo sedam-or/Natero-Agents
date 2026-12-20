@@ -247,13 +247,15 @@ test('transport endpoint resolves safe UDS paths & Windows named pipes', () => {
     assert.equal(posixEp.kind, 'unix');
     assert.equal(Buffer.byteLength(posixEp.socketPath, 'utf8') <= MAX_UNIX_SOCKET_PATH_BYTES, true);
     ensureSecureSocketDir(posixEp);
-    fs.writeFileSync(posixEp.socketPath, '');
+    fs.writeFileSync(posixEp.socketPath, '', { flag: 'wx', mode: 0o600 });
     cleanupControlSocket(posixEp);
     assert.equal(fs.existsSync(posixEp.socketPath), false);
 
     // Symlink dir must be rejected
+    const symTarget = path.join(tmpBase, 'target');
+    fs.mkdirSync(symTarget, { mode: 0o700 });
     const symDir = path.join(tmpBase, 'sym');
-    fs.symlinkSync(os.tmpdir(), symDir);
+    fs.symlinkSync(symTarget, symDir);
     assert.throws(
       () => ensureSecureSocketDir({ kind: 'unix', dir: symDir, socketPath: path.join(symDir, 'a.sock') }),
       /insecure socket directory/i

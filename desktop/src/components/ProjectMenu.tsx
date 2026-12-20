@@ -6,7 +6,6 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
-  Infinity as InfinityIcon,
   Moon,
   Search,
   Sparkles,

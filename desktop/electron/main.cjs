@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const http = require('http');
-const { URL, fileURLToPath } = require('url');
+const { URL } = require('url');
 const { spawn, execFile, execFileSync } = require('child_process');
 const { StringDecoder } = require('string_decoder');
 
@@ -52,7 +52,6 @@ const DEFAULT_DAILY_DELEGATION_CAP = 500;
 const DELEGATION_ALERT_RATIO = 0.8;
 
 const {
-  isPlainObject,
   validateRoomId,
   parseIdempotencyKey,
   validateControlBody,
@@ -523,22 +522,33 @@ function resolveGitExcludePath(workspaceDir) {
 }
 
 function ensureGitInfoExclude(workspaceDir, pattern) {
+  let fd = null;
   try {
     const excludePath = resolveGitExcludePath(workspaceDir);
     if (!excludePath) return false;
     ensureDir(path.dirname(excludePath), 0o700);
-    let content = '';
-    if (fs.existsSync(excludePath)) {
-      content = fs.readFileSync(excludePath, 'utf8');
-    }
+    const flags =
+      fs.constants.O_RDWR |
+      fs.constants.O_CREAT |
+      (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(excludePath, flags, 0o600);
+    const content = fs.readFileSync(fd, 'utf8');
     const lines = content.split(/\r?\n/).map((l) => l.trim());
     if (!lines.includes(pattern)) {
       const prefix = content && !content.endsWith('\n') ? '\n' : '';
-      fs.appendFileSync(excludePath, `${prefix}${pattern}\n`, 'utf8');
+      fs.writeSync(fd, `${prefix}${pattern}\n`, null, 'utf8');
     }
     return true;
   } catch {
     return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch (closeErr) {
+        console.warn(`[Natero] Failed closing exclude fd: ${closeErr.message}`);
+      }
+    }
   }
 }
 
@@ -972,7 +982,9 @@ function scanProcFdForAgyConversation(rootPid, claimedSet) {
 function readAgyLogIncremental(agyLogFile, session, claimedSet) {
   let fd = null;
   try {
-    const st = fs.statSync(agyLogFile);
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(agyLogFile, flags);
+    const st = fs.fstatSync(fd);
     if (st.size < (session.agyLogOffset || 0)) {
       session.agyLogOffset = 0;
       session.agyLogRemainder = '';
@@ -981,7 +993,6 @@ function readAgyLogIncremental(agyLogFile, session, claimedSet) {
     if (st.size > offset) {
       const toRead = Math.min(st.size - offset, MAX_AGY_LOG_CHUNK_BYTES);
       const buf = Buffer.alloc(toRead);
-      fd = fs.openSync(agyLogFile, 'r');
       const bytesRead = fs.readSync(fd, buf, 0, toRead, offset);
       fs.closeSync(fd);
       fd = null;
@@ -2804,7 +2815,8 @@ function startOrchestrationServer() {
 
           return sendJson(404, { error: 'Unknown endpoint' });
         } catch (err) {
-          sendJson(500, { error: err && err.message ? err.message : String(err) });
+          console.error('[Natero] Orchestration request error:', err && err.stack ? err.stack : err);
+          sendJson(500, { error: 'Internal server error' });
         }
       });
     });
@@ -2935,14 +2947,30 @@ handleIpc('dialog:importTextFile', async () => {
   });
   if (res.canceled || !res.filePaths[0]) return null;
   const target = res.filePaths[0];
-  const st = fs.statSync(target);
-  if (st.size > MAX_IMPORT_BYTES) {
-    throw new Error(`File exceeds 5 MB import limit (${st.size} bytes).`);
+  let fd = null;
+  try {
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(target, flags);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) {
+      throw new Error('Selected path is not a regular file.');
+    }
+    if (st.size > MAX_IMPORT_BYTES) {
+      throw new Error(`File exceeds 5 MB import limit (${st.size} bytes).`);
+    }
+    return {
+      path: target,
+      content: fs.readFileSync(fd, 'utf8'),
+    };
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch (closeErr) {
+        console.warn(`[Natero] Failed closing import fd: ${closeErr.message}`);
+      }
+    }
   }
-  return {
-    path: target,
-    content: fs.readFileSync(target, 'utf8'),
-  };
 });
 
 handleIpc('dialog:exportTextFile', async (_e, defaultName, content) => {
