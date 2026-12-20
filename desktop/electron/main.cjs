@@ -3852,12 +3852,30 @@ handleIpc('platform:detectWsl', () => {
   }
 });
 handleIpc('platform:openExternalTerminal', (_e, payload) => {
-  const cwd = payload && typeof payload.cwd === 'string' ? payload.cwd : '';
+  const rawCwd = payload && typeof payload.cwd === 'string' ? payload.cwd.trim() : '';
+  const safeCwd = rawCwd && fs.existsSync(rawCwd) ? rawCwd : undefined;
   const title = payload && typeof payload.title === 'string' ? payload.title : 'Natero';
-  const pop = buildExternalTerminalPopout({ platform: process.platform, cwd, title, resolveBinary });
+  const pop = buildExternalTerminalPopout({ platform: process.platform, cwd: safeCwd || '', title, resolveBinary });
   if (!pop) return { ok: false, error: 'No supported external terminal found in PATH' };
+  const spawnOpts = { cwd: safeCwd, detached: true, stdio: 'ignore', shell: false };
   try {
-    const child = spawn(pop.bin, pop.args, { cwd: cwd || undefined, detached: true, stdio: 'ignore', shell: false });
+    let child;
+    switch (pop.kind) {
+      case 'windows-terminal':
+        child = spawn('wt.exe', pop.args, spawnOpts);
+        break;
+      case 'pwsh':
+        child = spawn('pwsh.exe', pop.args, spawnOpts);
+        break;
+      case 'powershell':
+        child = spawn('powershell.exe', pop.args, spawnOpts);
+        break;
+      case 'alacritty':
+        child = spawn('alacritty', pop.args, spawnOpts);
+        break;
+      default:
+        return { ok: false, error: `Unsupported terminal kind: ${pop.kind}` };
+    }
     child.unref();
     return { ok: true, kind: pop.kind, bin: pop.bin };
   } catch (err) {

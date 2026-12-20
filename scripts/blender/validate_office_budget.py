@@ -6,7 +6,6 @@ import argparse
 import json
 import os
 import struct
-import sys
 
 MAX_STATIC_TRIS = 50000
 MAX_GLB_BYTES = 12 * 1024 * 1024
