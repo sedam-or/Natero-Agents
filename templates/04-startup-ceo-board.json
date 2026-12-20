@@ -1,0 +1,29 @@
+{
+  "id": "04-startup-ceo-board",
+  "name": "Startup CEO & Board",
+  "category": "product",
+  "description": "Single CEO Copilot overseeing separated Engineering and Growth/Marketing wings.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Product Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "06-mobile-capacitor-crew",
+  "name": "Mobile Capacitor Crew",
+  "category": "engineering",
+  "description": "Companion web and Android APK/AAB delivery squad enforcing TLS and Keystore hygiene.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Engineering Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

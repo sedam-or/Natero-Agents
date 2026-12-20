@@ -1,0 +1,29 @@
+{
+  "id": "03-qa-automation-lab",
+  "name": "QA Automation Lab",
+  "category": "qa",
+  "description": "Dedicated test engineering pod focused on unit, Playwright E2E, and regression checks.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Qa Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

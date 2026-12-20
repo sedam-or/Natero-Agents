@@ -1,0 +1,29 @@
+{
+  "id": "01-fullstack-pod",
+  "name": "Fullstack Feature Pod",
+  "category": "engineering",
+  "description": "Balanced Coordinator, Frontend, Backend, and QA squad for shipping full features.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Engineering Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}
