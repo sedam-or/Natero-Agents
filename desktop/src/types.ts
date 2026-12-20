@@ -205,6 +205,14 @@ export interface NateroAPI {
     authorizePublish: (payload: { stagingPreviewed: boolean; humanApproved: boolean; previewUrl: string }) => Promise<{ ok: true; value: { approvedAt: string; previewUrl: string } } | { ok: false; error: { code: string; message: string } }>;
     windowsQuickstarts: () => Promise<Array<{ id: string; label: string; command: string }>>;
   };
+  m6?: {
+    createQrPairing: (payload: { magicDnsHost: string }) => Promise<{ ok: true; value: { code: string; host: string; exp: number; uri: string } } | { ok: false; error: { code: string; message: string } }>;
+    auditLoopholes: (payload: { specText: string; domain?: string }) => Promise<{ ok: true; value: { totalFindings: number; criticalCount: number; findings: Array<{ id: string; severity: string; title: string; recommendation: string }> } } | { ok: false; error: { code: string; message: string } }>;
+    verifyJiraReq: (payload: { workspacePath: string; issueKey: string; criteria: Array<{ id?: string; symbol?: string; text?: string }> }) => Promise<unknown>;
+    trackers: () => Promise<Array<{ id: string; label: string; apiKind: string; docsHost: string }>>;
+    lockScreenDigest: (payload: { projectName: string; agents: Array<{ name: string; status: string }>; pendingApprovals: number; burnUsd: number }) => Promise<{ headline: string; runningAgents: number; totalAgents: number }>;
+    selectOptimalHost: (payload: { hosts: Array<Record<string, unknown>>; minFreeRamMb?: number }) => Promise<unknown>;
+  };
   m2CliCatalog?: () => Promise<CliCatalogItem[]>;
   m2DiagnoseCli?: (providerId: string) => Promise<CliDiagnosis>;
   m2SecretBrokers?: () => Promise<SecretBrokerItem[]>;
