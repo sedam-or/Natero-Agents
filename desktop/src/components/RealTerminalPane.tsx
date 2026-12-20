@@ -144,16 +144,19 @@ export const RealTerminalPane: React.FC<Props> = ({
     const agentId = agent.id;
     const scrollback = Math.min(100000, Math.max(500, agent.capacities.terminal_scrollback_lines ?? 25000));
 
+    const isWin = document.documentElement.getAttribute('data-os') === 'win32';
+    const rootMono = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim();
     const term = new XTerm({
       allowTransparency: true,
       cursorBlink: true,
       cursorStyle: 'bar',
       convertEol: false,
+      windowsMode: isWin,
       macOptionIsMeta: true,
       rightClickSelectsWord: true,
       fontSize: 13.5,
       lineHeight: 1.32,
-      fontFamily: "'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+      fontFamily: rootMono || (isWin ? '"Cascadia Mono", Consolas, ui-monospace, monospace' : "'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"),
       scrollback,
       theme: themeRef.current === 'light' ? LIGHT_TERMINAL_THEME : DARK_TERMINAL_THEME,
     });
@@ -180,17 +183,19 @@ export const RealTerminalPane: React.FC<Props> = ({
     hydratedRef.current = false;
     lastSizeRef.current = { cols: 0, rows: 0 };
 
-    // Handle Ctrl+Shift+C (copy) and Ctrl+Shift+V (paste) without hijacking Ctrl+C (SIGINT)
+    // Copy/Paste ergonomics: Ctrl+Shift+C/V everywhere, plus Windows-friendly Ctrl+V and smart Ctrl+C when text is selected.
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type !== 'keydown') return true;
-      if (ev.ctrlKey && ev.shiftKey && ev.code === 'KeyC') {
+      const hasSel = term.hasSelection();
+      if ((ev.ctrlKey && ev.shiftKey && ev.code === 'KeyC') || (isWin && ev.ctrlKey && !ev.shiftKey && ev.code === 'KeyC' && hasSel)) {
         const sel = term.getSelection();
         if (sel) {
           navigator.clipboard?.writeText(sel).catch(() => {});
+          if (isWin && !ev.shiftKey) term.clearSelection();
         }
         return false;
       }
-      if (ev.ctrlKey && ev.shiftKey && ev.code === 'KeyV') {
+      if ((ev.ctrlKey && ev.shiftKey && ev.code === 'KeyV') || (isWin && ev.ctrlKey && !ev.shiftKey && ev.code === 'KeyV')) {
         navigator.clipboard
           ?.readText()
           .then((text) => {

@@ -173,7 +173,8 @@ export const ProjectMenu: React.FC<Props> = ({
           />
         )}
 
-        {/* Detected Local CLIs Strip */}
+        {/* Detected Local CLIs Strip (hidden when compact 0-ready banner already communicates status) */}
+        {(installedProviders.length > 0 || onboardingDismissed) && (
         <section className="detected-cli-strip">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>
             <Terminal size={14} color="var(--accent)" />
@@ -217,6 +218,7 @@ export const ProjectMenu: React.FC<Props> = ({
             )}
           </div>
         </section>
+        )}
 
         {/* Projects Header + Search */}
         <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
