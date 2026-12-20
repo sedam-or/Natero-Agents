@@ -3679,6 +3679,27 @@ body,
   .dl-compare-grid { grid-template-columns: 1fr; }
 }
 
+/* Focused 2-OS native UI adaptation (Linux .AppImage & Windows .exe) */
+:root[data-os="win32"] {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+
+:root[data-os="linux"] {
+  --font-sans: system-ui, -apple-system, "Inter", "Noto Sans", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+}
+
+:root[data-os="win32"] *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+:root[data-os="linux"] *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

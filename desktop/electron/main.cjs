@@ -26,6 +26,7 @@ const {
   resolveDataDir: resolvePlatformDataDir,
   buildPlatformPath,
 } = require('./platform/paths.cjs');
+const { getOsProfile } = require('./platform/os-profile.cjs');
 const { safeWriteChildStdin } = require('./pty/adapter.cjs');
 const { CLI_CATALOG, diagnoseCliStart } = require('./cli/catalog.cjs');
 const { buildMultiAccountSpawnEnv, buildSshCommand, createPowerSaveController } = require('./cli/runtime.cjs');
@@ -3679,6 +3680,7 @@ handleIpc('m4:trackTokenBurn', (_e, payload) => m4.trackTokenCostBurn(payload ||
 handleIpc('m4:evaluateRunaway', (_e, payload) => m4.evaluateRunawayProcesses(payload || {}));
 handleIpc('m4:checkEvidenceGaps', (_e, payload) => m4.checkEvidenceGaps(payload || {}));
 handleIpc('m4:searchProject', (_e, payload) => m4.searchProjectRecords(payload || {}));
+handleIpc('platform:osProfile', () => getOsProfile());
 handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
 
 function cleanupAllSessions() {
