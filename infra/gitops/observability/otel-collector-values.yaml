@@ -1,0 +1,121 @@
+# Minimal OpenTelemetry Collector Helm values (chart: open-telemetry/opentelemetry-collector v0.184.x)
+# Uses contrib image for the `redaction` processor; non-root, read-only rootfs, drop ALL caps.
+# Pin `image.digest` before production rollout (managed via Renovate).
+
+mode: deployment
+replicaCount: 1
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+  tag: "0.166.0"
+  pullPolicy: IfNotPresent
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsNonRoot: true
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 300m
+    memory: 256Mi
+
+ports:
+  otlp:
+    enabled: true
+    containerPort: 4317
+    servicePort: 4317
+    protocol: TCP
+  otlp-http:
+    enabled: true
+    containerPort: 4318
+    servicePort: 4318
+    protocol: TCP
+
+service:
+  type: ClusterIP
+
+config:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+
+  processors:
+    memory_limiter:
+      check_interval: "1s"
+      limit_mib: 200
+      spike_limit_mib: 40
+
+    # Mandatory secret-redaction processor: scrubs tokens/keys before export or log emission.
+    redaction:
+      allow_all_keys: true
+      blocked_values:
+        - "Bearer\\s+[A-Za-z0-9._\\-]{12,}"
+        - "sk-[A-Za-z0-9_\\-]{16,}"
+        - "gh[pousr]_[A-Za-z0-9]{20,}"
+        - "tskey-[A-Za-z0-9_\\-]{12,}"
+        - "ATATT[A-Za-z0-9_\\-]{16,}"
+        - "AIza[0-9A-Za-z_\\-]{20,}"
+      blocked_key_patterns:
+        - "(?i).*(authorization|token|secret|api[_-]?key|password|passwd|credential|cookie|private[_-]?key).*"
+      summary: silent
+
+    attributes/scrub_env:
+      actions:
+        - key: natero.agent.token
+          action: delete
+        - key: http.request.header.authorization
+          action: delete
+        - key: db.password
+          action: delete
+
+    batch:
+      send_batch_size: 512
+      timeout: "5s"
+
+  exporters:
+    # Default: safe in-cluster debug exporter (zero external egress until endpoints are enabled).
+    debug:
+      verbosity: basic
+    # Uncomment and inject endpoints via ESO/ConfigMap when VictoriaMetrics/Tempo/Loki are deployed:
+    # otlphttp/tempo:
+    #   endpoint: "http://tempo.monitoring.svc.cluster.local:4318"
+    # prometheusremotewrite:
+    #   endpoint: "http://victoriametrics.monitoring.svc.cluster.local:8428/api/v1/write"
+
+  service:
+    telemetry:
+      logs:
+        level: info
+        encoding: json
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, attributes/scrub_env, redaction, batch]
+        exporters: [debug]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, attributes/scrub_env, redaction, batch]
+        exporters: [debug]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, attributes/scrub_env, redaction, batch]
+        exporters: [debug]

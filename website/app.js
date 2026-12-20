@@ -3,7 +3,7 @@
 
   const RELEASES_URL = 'https://github.com/sedam-or/Natero-Agents/releases';
 
-  // Theme toggle (persisted with light glassmorphism default)
+  // Theme toggle (Daylight Ceramic Glass default)
   const root = document.documentElement;
   const savedTheme = (() => {
     try {
@@ -21,7 +21,7 @@
   if (themeBtn) {
     const syncThemeLabel = () => {
       const dark = root.getAttribute('data-theme') === 'dark';
-      themeBtn.setAttribute('aria-label', dark ? 'Switch to Light Glass theme' : 'Switch to Obsidian Dark theme');
+      themeBtn.setAttribute('aria-label', dark ? 'Switch to Daylight Ceramic Glass theme' : 'Switch to Carbon Obsidian Dark theme');
       themeBtn.setAttribute('aria-pressed', String(dark));
     };
     syncThemeLabel();
@@ -58,8 +58,8 @@
   const detectOs = () => {
     const uaData = navigator.userAgentData && navigator.userAgentData.platform;
     const raw = (uaData || navigator.platform || navigator.userAgent || '').toLowerCase();
-    if (raw.includes('mac')) return { id: 'mac', label: 'Download for macOS (.dmg)', note: 'Universal macOS build · Apache-2.0' };
-    if (raw.includes('win')) return { id: 'win', label: 'Download for Windows (.exe)', note: 'Windows 10/11 NSIS installer · Apache-2.0' };
+    if (raw.includes('mac')) return { id: 'mac', label: 'Download for macOS (.dmg)', note: 'macOS build · Apache-2.0' };
+    if (raw.includes('win')) return { id: 'win', label: 'Download for Windows (.exe)', note: 'Windows 10/11 installer · Apache-2.0' };
     if (raw.includes('linux')) return { id: 'linux', label: 'Download for Linux (.AppImage)', note: 'x86_64 AppImage & .deb · Apache-2.0' };
     return { id: 'all', label: 'Download Natero (Free)', note: 'Linux / macOS / Windows · Apache-2.0' };
   };
@@ -99,10 +99,10 @@
     });
   });
 
-  // Interactive Natero Bot (6 standardized moods + Quiet Focus Mode)
+  // Interactive Natero Bot v2.0 (6 standardized moods + Quiet Focus Mode)
   const MOODS = {
     greeting: {
-      quote: 'Ready to ship. Pick a project or launch a team.',
+      quote: 'Ready to ship. Pick a project or launch a crew.',
       mouth: 'M54 50 Q60 54.5 66 50',
       leftEye: 'M43 44 Q48 37 53 44',
       rightEye: 'M67 44 Q72 37 77 44',
@@ -116,10 +116,10 @@
       eyeMode: 'think',
     },
     working: {
-      quote: 'CLIs live. Checkpoints & MCP synced.',
+      quote: 'CLIs live. Checkpoints & zero-read broker synced.',
       mouth: 'M56 51 L64 51',
-      leftEye: 'M44 38 H52 V48 H44 Z',
-      rightEye: 'M68 38 H76 V48 H68 Z',
+      leftEye: 'M43 38 H53 V47 H43 Z',
+      rightEye: 'M67 38 H77 V47 H67 Z',
       eyeMode: 'focus',
     },
     happy: {
@@ -162,7 +162,7 @@
     botMouth.setAttribute('d', spec.mouth);
 
     const isFilled = spec.eyeMode === 'star' || spec.eyeMode === 'focus' || spec.eyeMode === 'think';
-    const eyeColor = spec.eyeMode === 'star' ? '#fbbf24' : '#38bdf8';
+    const eyeColor = spec.eyeMode === 'star' ? '#ff4d2a' : '#22d3ee';
     eyeL.setAttribute('fill', isFilled ? eyeColor : 'none');
     eyeL.setAttribute('stroke', spec.eyeMode === 'star' ? 'none' : eyeColor);
     eyeR.setAttribute('fill', spec.eyeMode === 'star' || spec.eyeMode === 'focus' ? eyeColor : 'none');

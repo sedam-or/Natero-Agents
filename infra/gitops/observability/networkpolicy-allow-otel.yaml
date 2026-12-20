@@ -1,0 +1,26 @@
+# Applied with the `monitoring` stack (kept outside `infra/gitops/policies/` so the
+# least-privilege Argo CD `natero` AppProject never gains write access to `monitoring`).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-natero-core-to-otel
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: natero-system
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: natero-sandboxes
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318

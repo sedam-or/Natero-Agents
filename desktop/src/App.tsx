@@ -4,14 +4,17 @@ import {
   Brain,
   ChevronDown,
   Code2,
+  Compass,
   Copy,
   Crown,
   Eye,
   FolderOpen,
   FolderPlus,
   GitBranch,
+  GitPullRequest,
   Globe,
   Kanban,
+  Layers,
   Shield,
   Mail,
   Moon,
@@ -50,6 +53,20 @@ import { MailInbox } from './components/MailInbox';
 import { NateroMascot } from './components/NateroMascot';
 import { InlineBrowserPane } from './components/InlineBrowserPane';
 import { M2ControlPanel } from './components/M2ControlPanel';
+import {
+  IsolatedWorkspace,
+  MultiWorkspaceRail,
+  WingId,
+  WingTemplateId,
+  buildDefaultWorkspaces,
+  buildTemplateWorkspaces,
+} from './components/MultiWorkspaceRail';
+import {
+  HandoffContractItem,
+  HandoffDrawer,
+  INITIAL_HANDOFF_CONTRACTS,
+} from './components/HandoffDrawer';
+import { M3SetupWizards } from './components/M3SetupWizards';
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
@@ -112,6 +129,13 @@ export default function App() {
   });
   const [ideMenuOpen, setIdeMenuOpen] = useState(false);
   const [m2PanelOpen, setM2PanelOpen] = useState(false);
+  const [wingsOpen, setWingsOpen] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
+  const [activeWing, setActiveWing] = useState<WingId>('ceo');
+  const [workspacesByRoom, setWorkspacesByRoom] = useState<Record<string, IsolatedWorkspace[]>>({});
+  const [handoffs, setHandoffs] = useState<HandoffContractItem[]>(INITIAL_HANDOFF_CONTRACTS);
   const ideDropdownRef = useRef<HTMLDivElement | null>(null);
   const [statusByAgent, setStatusByAgent] = useState<Record<string, AgentRunStatus>>({});
   const [sessionMetaByAgent, setSessionMetaByAgent] = useState<Record<string, AgentSessionMeta>>({});
@@ -1157,6 +1181,44 @@ export default function App() {
             )}
             <button
               type="button"
+              className="m3-topbar-btn"
+              onClick={() => setWingsOpen(true)}
+              title="Multi-Workspace Wings & Templates"
+              aria-label="Open Multi-Workspace Wings"
+            >
+              <Layers size={13} color="var(--accent)" aria-hidden={true} />
+              <span className="m3-topbar-label">Wings</span>
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
+              onClick={() => setHandoffOpen(true)}
+              title="CEO Copilot Handoff Approvals"
+              aria-label="Open Handoff Approvals"
+            >
+              <GitPullRequest size={13} color="var(--signal-coral)" aria-hidden={true} />
+              <span className="m3-topbar-label">Handoffs</span>
+              {handoffs.filter((h) => h.status === 'pending').length > 0 && (
+                <span className="m3-coral-pill tabular">
+                  {handoffs.filter((h) => h.status === 'pending').length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
+              onClick={() => {
+                setSetupJourneyId(null);
+                setSetupOpen(true);
+              }}
+              title="3-Step Setup Journeys (13 workflows)"
+              aria-label="Open 3-Step Setup Catalog"
+            >
+              <Compass size={13} color="var(--brand-cyan)" aria-hidden={true} />
+              <span className="m3-topbar-label">Setup</span>
+            </button>
+            <button
+              type="button"
               className="icon-btn"
               onClick={() => setM2PanelOpen(true)}
               title="Security & CLI Hub (26 CLIs, Turbo Policy, Secret Brokers, Safety Lab)"
@@ -1525,7 +1587,16 @@ export default function App() {
 
           {activeTab === 'browser' && (
             <InlineBrowserPane
-              visible={activeTab === 'browser' && screen === 'workspace' && !wizardState.open && !ideMenuOpen && !m2PanelOpen}
+              visible={
+                activeTab === 'browser' &&
+                screen === 'workspace' &&
+                !wizardState.open &&
+                !ideMenuOpen &&
+                !m2PanelOpen &&
+                !wingsOpen &&
+                !handoffOpen &&
+                !setupOpen
+              }
               onNotify={notify}
             />
           )}
@@ -1543,6 +1614,76 @@ export default function App() {
       )}
 
       {m2PanelOpen && <M2ControlPanel onClose={() => setM2PanelOpen(false)} />}
+
+      <MultiWorkspaceRail
+        open={wingsOpen}
+        projectName={activeRoom.name}
+        workspaces={
+          workspacesByRoom[activeRoom.id] ||
+          buildDefaultWorkspaces(activeRoom.name, activeRoom.workspace_path, activeRoom.agents.length)
+        }
+        activeWing={activeWing}
+        pendingHandoffs={handoffs.filter((h) => h.status === 'pending').length}
+        onSelectWing={(wing) => {
+          setActiveWing(wing);
+          notify(`Switched active wing context to ${wing.toUpperCase()}`);
+          setWingsOpen(false);
+        }}
+        onApplyTemplate={(tpl: WingTemplateId) => {
+          const nextList = buildTemplateWorkspaces(tpl, activeRoom.name, activeRoom.workspace_path);
+          setWorkspacesByRoom((prev) => ({ ...prev, [activeRoom.id]: nextList }));
+          const m3 = (window.nateroAPI as unknown as { m3?: { listTemplates?: () => Promise<unknown> } }).m3;
+          void m3?.listTemplates?.().catch((err: unknown) => {
+            console.warn('[natero] m3.listTemplates unavailable:', err);
+          });
+          notify(`Applied ${tpl === 'board-of-directors' ? 'Board of Directors' : 'General-Purpose'} pack (${nextList.length} wings)`);
+        }}
+        onOpenHandoffs={() => {
+          setWingsOpen(false);
+          setHandoffOpen(true);
+        }}
+        onOpenSetupJourney={() => {
+          setWingsOpen(false);
+          setSetupJourneyId('multi-workspace-ceo');
+          setSetupOpen(true);
+        }}
+        onClose={() => setWingsOpen(false)}
+      />
+
+      <HandoffDrawer
+        open={handoffOpen}
+        projectName={activeRoom.name}
+        contracts={handoffs}
+        activeWingsCount={
+          (
+            workspacesByRoom[activeRoom.id] ||
+            buildDefaultWorkspaces(activeRoom.name, activeRoom.workspace_path, activeRoom.agents.length)
+          ).length
+        }
+        onApprove={(id) => {
+          setHandoffs((prev) => prev.map((c) => (c.id === id && c.riskLevel !== 'quarantined' ? { ...c, status: 'approved' } : c)));
+          notify(`Approved HandoffContract ${id}`);
+        }}
+        onReject={(id) => {
+          setHandoffs((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'rejected' } : c)));
+          notify(`Rejected HandoffContract ${id}`);
+        }}
+        onEditScope={(id, nextScope) => {
+          setHandoffs((prev) => prev.map((c) => (c.id === id ? { ...c, scope: nextScope } : c)));
+          notify(`Updated scope for ${id}`);
+        }}
+        onClose={() => setHandoffOpen(false)}
+      />
+
+      <M3SetupWizards
+        open={setupOpen}
+        initialJourneyId={setupJourneyId}
+        onNotify={notify}
+        onClose={() => {
+          setSetupOpen(false);
+          setSetupJourneyId(null);
+        }}
+      />
 
       {delegationToast && (
         <div className="delegation-toast">
