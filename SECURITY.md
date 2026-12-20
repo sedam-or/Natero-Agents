@@ -20,7 +20,7 @@ Preferred reporting channels:
 
 1. **GitHub Private Vulnerability Reporting** (preferred):
    <https://github.com/sedam-or/Natero-Agents/security/advisories/new>
-2. **Email fallback:** `bang.juan.radagelo@gmail.com` with subject line
+2. **Email fallback:** `security@natero.web.id` with subject line
    `[SECURITY] Natero: <short summary>`.
 
 Include as much of the following as you can:

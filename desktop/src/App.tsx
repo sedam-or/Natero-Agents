@@ -15,6 +15,7 @@ import {
   Globe,
   Kanban,
   Layers,
+  Scale,
   Shield,
   Mail,
   Moon,
@@ -67,6 +68,13 @@ import {
   INITIAL_HANDOFF_CONTRACTS,
 } from './components/HandoffDrawer';
 import { M3SetupWizards } from './components/M3SetupWizards';
+import {
+  DisagreementLedgerDrawer,
+  DiversityReviewItem,
+  INITIAL_LEDGER,
+  INITIAL_REVIEWS,
+  LedgerDecisionEntry,
+} from './components/DisagreementLedgerDrawer';
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
@@ -133,6 +141,9 @@ export default function App() {
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [reviews, setReviews] = useState<DiversityReviewItem[]>(INITIAL_REVIEWS);
+  const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
   const [activeWing, setActiveWing] = useState<WingId>('ceo');
   const [workspacesByRoom, setWorkspacesByRoom] = useState<Record<string, IsolatedWorkspace[]>>({});
   const [handoffs, setHandoffs] = useState<HandoffContractItem[]>(INITIAL_HANDOFF_CONTRACTS);
@@ -668,8 +679,21 @@ export default function App() {
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
           onOpenNewProject={handleOpenNewProject}
+          onOpenSetup={(journeyId) => {
+            setSetupJourneyId(journeyId || null);
+            setSetupOpen(true);
+          }}
           onSelectProject={handleSelectProject}
           onDeleteProject={handleDeleteProject}
+        />
+        <M3SetupWizards
+          open={setupOpen}
+          initialJourneyId={setupJourneyId}
+          onNotify={notify}
+          onClose={() => {
+            setSetupOpen(false);
+            setSetupJourneyId(null);
+          }}
         />
         {toast && <div className="toast">{toast}</div>}
       </>
@@ -1207,6 +1231,16 @@ export default function App() {
             <button
               type="button"
               className="m3-topbar-btn"
+              onClick={() => setLedgerOpen(true)}
+              title="Cross-Model Disagreement Diff & Decision Ledger"
+              aria-label="Open Reviews and Decision Ledger"
+            >
+              <Scale size={13} color="var(--signal-coral)" aria-hidden={true} />
+              <span className="m3-topbar-label">Ledger</span>
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
               onClick={() => {
                 setSetupJourneyId(null);
                 setSetupOpen(true);
@@ -1595,7 +1629,8 @@ export default function App() {
                 !m2PanelOpen &&
                 !wingsOpen &&
                 !handoffOpen &&
-                !setupOpen
+                !setupOpen &&
+                !ledgerOpen
               }
               onNotify={notify}
             />
@@ -1683,6 +1718,44 @@ export default function App() {
           setSetupOpen(false);
           setSetupJourneyId(null);
         }}
+      />
+
+      <DisagreementLedgerDrawer
+        open={ledgerOpen}
+        reviews={reviews}
+        ledger={ledger}
+        chainValid={ledger.every((e, i) => (i === 0 ? e.prevHash === 'GENESIS' : e.prevHash === ledger[i - 1].hash))}
+        onRequestReReview={(id) => {
+          const m4 = (window.nateroAPI as unknown as { m4?: { checkDiversity?: (p: unknown) => Promise<unknown> } }).m4;
+          void m4?.checkDiversity?.({ reviewId: id }).catch((err: unknown) => {
+            console.warn('[natero] m4.checkDiversity unavailable:', err);
+          });
+          notify(`Requested fresh cross-model re-review for ${id}`);
+        }}
+        onRecordDecision={(review, verdict) => {
+          const prevHash = ledger[ledger.length - 1]?.hash || 'GENESIS';
+          const raw = `${prevHash}:${review.id}:${verdict}:${Date.now()}`;
+          let acc = 2166136261;
+          for (let i = 0; i < raw.length; i++) acc = Math.imul(acc ^ raw.charCodeAt(i), 16777619);
+          const hash = (acc >>> 0).toString(16).padStart(8, '0') + prevHash.slice(0, 4);
+          setLedger((prev) => [
+            ...prev,
+            {
+              id: `dec-${String(prev.length + 1).padStart(2, '0')}`,
+              wing: review.wing,
+              verdict,
+              summary: `${review.title}: ${review.reviewerCritique}`,
+              authorProvider: review.authorProvider,
+              reviewerProvider: review.reviewerProvider,
+              timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') + 'Z',
+              prevHash,
+              hash,
+            },
+          ]);
+          setReviews((prev) => prev.filter((r) => r.id !== review.id));
+          notify(`Recorded ${verdict} decision in ledger (${hash})`);
+        }}
+        onClose={() => setLedgerOpen(false)}
       />
 
       {delegationToast && (
