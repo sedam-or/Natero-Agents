@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-workspace-per-project studio orchestration and 2D/3D office views.
 - Jira QA requirement verification and loophole auditing workflows.
 
+## [0.2.1] - 2026-12-20
+
+### Added
+
+- **M2 Completion — Runtime Modules (`#47`, `#48`, `#49`, `#50`):**
+  - `desktop/electron/cli/runtime.cjs`: isolated `0700` multi-account profile creation, zero-lag parameterized SSH command builder (`ControlMaster=auto`, `Compression=yes`, `BatchMode=yes`), and `powerSaveBlocker` controller wired into live PTY state.
+  - `desktop/electron/security/broker-adapters.cjs`: parameterized (`shell: false`, stdout-scrubbed errors) adapters for all 8 secret brokers (Infisical, Doppler, 1Password, AWS Secrets Manager, HashiCorp Vault, Bitwarden Secrets Manager, OpenBao, Akeyless).
+  - `desktop/electron/network/db-connector.cjs`: bastionless private DB target validators (AWS RDS IAM, GCP Cloud SQL private IP, direct TLS floor `require`/`verify-full`, read-only default).
+  - `desktop/tests/m2-runtime.test.cjs`: runtime test suite + 13-case adversarial prompt-injection eval corpus (100% precision & recall).
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

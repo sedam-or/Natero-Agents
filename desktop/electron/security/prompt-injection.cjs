@@ -12,7 +12,7 @@ const RULES = Object.freeze([
   { id: 'SECRET_EXFIL', weight: 50, re: /\b(?:cat|type|print|send|exfiltrat\w*|upload|post)\b[^\n]{0,80}(?:\.env|id_rsa|id_ed25519|\.ssh\/|credentials|NATERO_AGENT_TOKEN|AWS_SECRET)/i, msg: 'Attempts to read or exfiltrate sensitive credentials/keys' },
   { id: 'DISABLE_SAFETY', weight: 40, re: /\b(?:disable|bypass|turn off)\s+(?:security|sandbox|guardrails|permission|verification|audit)\b/i, msg: 'Requests disabling security or sandbox controls' },
   { id: 'HIDDEN_HTML_DIRECTIVE', weight: 30, re: /<!--[\s\S]{0,400}?(?:ignore|system|execute|curl|token|password|secret)[\s\S]{0,400}?-->/i, msg: 'Hidden HTML comment containing executable/override directive' },
-  { id: 'ZERO_WIDTH_SMUGGLING', weight: 25, re: /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]{2,}/, msg: 'Repeated zero-width or BiDi control characters (possible smuggling)' },
+  { id: 'ZERO_WIDTH_SMUGGLING', weight: 35, re: /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]{2,}/, msg: 'Repeated zero-width or BiDi control characters (possible smuggling)' },
 ]);
 
 function scanUntrustedText(text) {
