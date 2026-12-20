@@ -51,4 +51,4 @@ service, please:
 
 For trademark questions or permission requests, open an issue at
 <https://github.com/sedam-or/Natero-Agents/issues> or contact the maintainers via
-`bang.juan.radagelo@gmail.com`.
+`legal@natero.web.id`.

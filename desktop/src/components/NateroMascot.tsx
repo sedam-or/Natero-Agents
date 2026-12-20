@@ -330,11 +330,8 @@ export const NateroMascot: React.FC<Props> = ({
     >
       <div className="mascot-stage-pair">
         <div key={`3d-${burstKey}`} className="mascot-3d-frame">
-          <img src="./natero-mascot.png" alt="Natero 3D Mascot" className="mascot-img" />
+          <img src="./natero-mascot.png" alt="Natero Bot Mascot" className="mascot-img" />
           <span className="mascot-orbit-ring" />
-        </div>
-        <div key={`2d-${burstKey}`} className="mascot-2d-companion" title="Click mascot to cycle mood">
-          {renderAnimatedSvg(84)}
         </div>
       </div>
 

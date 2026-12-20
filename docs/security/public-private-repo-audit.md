@@ -6,8 +6,8 @@ review_interval_days: 90
 
 # Public vs Private Repository Security & IP Audit
 
-> **Status:** Read-only audit baseline (awaiting explicit maintainer approval before any file removal, repository split, or Git history rewrite).
-> **Scope:** `sedam-or/Natero-Agents` at `HEAD` (`93d4828`, tag `v0.3.0`), covering all **188** tracked files, **3** remote branches (`dev`, `staging`, `main`), **8** tags (`v0.1.0`–`v0.3.0`), **28** commits, and **277** text blobs (`<= 3 MB`).
+> **Status:** M4 execution complete for `#94` (redaction), `#95` (private repos `sedam-or/natero-web` & `sedam-or/natero-internal` created and verified `private: true`), `#96` (private assets removed from public `HEAD`), and `#97` (`scripts/public-boundary-audit.mjs` CI gate). Issue **`#98` (`M4-PRIV-05` history rewrite) remains gated on explicit approval & tooling** (see Section 5.1).
+> **Scope:** `sedam-or/Natero-Agents` audited at `v0.3.0` (`93d4828`), covering all **188** tracked files, **3** remote branches (`dev`, `staging`, `main`), **8** tags (`v0.1.0`–`v0.3.0`), **28** commits, and **277** text blobs (`<= 3 MB`).
 > **Redaction Policy:** Zero raw secrets, passwords, private keys, full IPv4 addresses, custom SSH ports, personal emails, legal names, or local workstation usernames are reproduced in this report.
 
 ## 1. Executive Summary
@@ -15,7 +15,7 @@ review_interval_days: 90
 No live API keys, cloud credentials, GitHub PATs, Slack/Atlassian tokens, `.env` files, or private cryptographic keys were found anywhere in the repository or its 28-commit history. However, the audit confirmed **four actionable exposure classes** requiring remediation in Milestone M4:
 
 1. **High — Real VPS Infrastructure Metadata in Public Docs/History:** A non-RFC1918 VPS IPv4 (`185.137.x.x`, `sha256:c8dd69fa`), `root@<VPS_IP>`, and a custom non-22 SSH port (`<CUSTOM_SSH_PORT>`) appear in `infra/README.md`, `infra/harden-vps.sh`, and `docs/reference/android-companion-spec.md`.
-2. **Medium — Personal Email, Legal Name & Local Username Exposure:** A personal Gmail address (`bang.j***@gmail.com`) appears in 4 tracked files and **28/28** commit headers; a legal/personal name appears in **20/28** commit headers; a local path (`/home/<user>/AGENTS-CRAFT/desktop`) is hardcoded in `desktop/build/render_natero.py:399`.
+2. **Medium — Personal Email, Legal Name & Local Username Exposure:** A personal Gmail address (`<personal-mailbox>`) appears in 4 tracked files and **28/28** commit headers; a legal/personal name appears in **20/28** commit headers; a local path (`/home/<user>/AGENTS-CRAFT/desktop`) is hardcoded in `desktop/build/render_natero.py:399`.
 3. **High (IP / Commercial Priority) — Proprietary Assets in Public Repo:** Full `website/` source (`natero.web.id`, 16 files), internal business/pricing/competitive strategy (`docs/explanation/business-brand-research.md`), design-partner intake (`docs/how-to/design-partner-intake.md`), brand master SVGs/guidelines (`brand/`), and Blender generator source (`desktop/build/render_natero.py`) are publicly readable and archived in Git history.
 4. **Low — Benign / Non-Issues Verified Clean:** All local scratch files, installers (`Natero-0.3.0-x86_64.AppImage`), `app/`, `craft.json`, `usage.json`, `build-activity.log`, `capture/`, `inbox/`, `investigation.cany/`, and prior runtime folders are properly `.gitignore`d and have **zero** commits in history.
 
@@ -27,10 +27,10 @@ Every text blob across all 28 commits was scanned with automated regex detectors
 
 | Severity | Finding Class | Exact File(s) & Line(s) | Commits (Short SHA) | Redacted Detail | Required Action |
 | --- | --- | --- | --- | --- | --- |
-| **High** | Real VPS IPv4 (`185.137.x.x`) | `infra/README.md:3,24,41`; `docs/reference/android-companion-spec.md:125` | `cd0a6e4`, `6af47f8`, `d2a7ae5` | Same non-doc IP (`sha256:c8dd69fa`), 3× in runbook + 1× in adversarial QR example; `infra/README.md:24` also contains `root@<VPS_IP>` and `L21,29,41` names keyfile `~/.ssh/natero_vps_ed25519`. | Replace with RFC 5737 doc IP (`203.0.113.10`) and `<VPS_HOST>`; confirm public SSH/ports are closed at firewall (`tailscale0` only) and consider rotating IP if threat model warrants. |
+| **High** | Real VPS IPv4 (`185.137.x.x`) | `infra/README.md:3,24,41`; `docs/reference/android-companion-spec.md:125` | `cd0a6e4`, `6af47f8`, `d2a7ae5` | Same non-doc IP (`sha256:c8dd69fa`), 3× in runbook + 1× in adversarial QR example; `infra/README.md:24` also contains `root@<VPS_IP>` and `L21,29,41` names a private SSH keyfile path (`~/.ssh/<redacted-keyfile>`). | Replace with RFC 5737 doc IP (`203.0.113.10`) and `<VPS_HOST>`; confirm public SSH/ports are closed at firewall (`tailscale0` only) and consider rotating IP if threat model warrants. |
 | **High** | Custom SSH Port Default | `infra/README.md:3,24,41,49,50,57,59,96,99`; `infra/harden-vps.sh:11,12,19` | `cd0a6e4`, `d2a7ae5` | Non-22 port (`<CUSTOM_SSH_PORT>`) hardcoded as default in script and runbook. | Require `SSH_PORT` via env var (or generic placeholder `2222` in docs) with zero real-port defaults; verify WAN SSH port closed after `--lock-public-ssh`. |
-| **Medium** | Personal Email in Files | `CODE_OF_CONDUCT.md:63`; `SECURITY.md:23`; `TRADEMARK.md:54`; `desktop/package.json:13` | `cd0a6e4`, `d2a7ae5`, `30015a2`–`93d4828` | `bang.j***@gmail.com` exposed in governance docs and Linux `.deb` maintainer metadata (`package.json`). | Replace with role aliases (`security@natero.web.id`, `conduct@natero.web.id`, `trademarks@natero.web.id`, `maintainers@natero.web.id`) or GitHub noreply address. |
-| **Medium** | Personal Metadata in Git Log | Commit author/committer headers (not file paths) | All **28/28** commits (`d50a820`–`93d4828`) | Personal email (`bang.j***@gmail.com`) in **28/28** commits; personal legal name in **20/28** commits (`sedam-or` in 8/28). | Switch local `git config user.name` to `sedam-or` and `user.email` to GitHub `<id>+sedam-or@users.noreply.github.com`; rewrite prior history **only** if user approves SHA change. |
+| **Medium** | Personal Email in Files | `CODE_OF_CONDUCT.md:63`; `SECURITY.md:23`; `TRADEMARK.md:54`; `desktop/package.json:13` | `cd0a6e4`, `d2a7ae5`, `30015a2`–`93d4828` | `<personal-mailbox>` exposed in governance docs and Linux `.deb` maintainer metadata (`package.json`). | Replace with role aliases (`security@natero.web.id`, `conduct@natero.web.id`, `trademarks@natero.web.id`, `maintainers@natero.web.id`) or GitHub noreply address. |
+| **Medium** | Personal Metadata in Git Log | Commit author/committer headers (not file paths) | All **28/28** commits (`d50a820`–`93d4828`) | Personal email (`<personal-mailbox>`) in **28/28** commits; personal legal name in **20/28** commits (`sedam-or` in 8/28). | Switch local `git config user.name` to `sedam-or` and `user.email` to GitHub `<id>+sedam-or@users.noreply.github.com`; rewrite prior history **only** if user approves SHA change. |
 | **Medium** | Local Workstation Path | `desktop/build/render_natero.py:399` | `cd0a6e4`, `bd672e5`, `3df438a`, `5d7031c`, `93d4828` | Hardcoded `/home/<user>/AGENTS-CRAFT/desktop`. | Move generator script to private repo; if kept public, compute path via `os.path.dirname(os.path.abspath(__file__))`. |
 
 ### 2.2 Verified Clean & False-Positive Checks
@@ -118,6 +118,12 @@ If managing three repos feels heavy while solo: combine `natero-web` and `natero
 2. **Infrastructure rotation beats deletion:** Treat `185.137.x.x` and `<CUSTOM_SSH_PORT>` as **known public values** today. Close public WAN SSH via `infra/harden-vps.sh --lock-public-ssh` (Tailscale SSH only), confirm `80/443` and `<CUSTOM_SSH_PORT>` are firewalled externally, rotate any credential ever used on that host if not key-only, and treat personal email/name exposure as permanent unless rewritten and rotated to role aliases.
 3. **Rule before running `git filter-repo`:** Never run history rewriting while multiple agents or developers have open PRs; take an encrypted offline mirror bundle (`git clone --mirror`) first, temporarily disable branch/tag ruleset protections, run once, re-enable protections, re-push `dev`/`staging`/`main` + tags, and file a GitHub Support cache-purge request.
 
+### 5.1 `#98` Feasibility Check (Live Environment)
+
+- **Tooling status:** `git-filter-repo` is **not installed** in the current environment (`which git-filter-repo` and `python3 -m pip show git-filter-repo` both returned missing).
+- **Object-format blocker:** `sedam-or/Natero-Agents` uses Git **`--object-format=sha256`**. Historical `git-filter-repo` releases have limited or broken SHA-256 object-format support depending on version; **never** run a history rewrite directly on the live repo without first verifying the exact installed `git-filter-repo` version inside a disposable `--mirror` clone!
+- **Recommended path:** Keep live history untouched until (a) the maintainer explicitly approves rewriting all SHAs & re-signing `v0.1.0`–`v0.3.0` tags, (b) `git-filter-repo` SHA-256 compatibility is verified on a temporary clone, and (c) live VPS SSH/ports are verified firewalled to Tailscale only.
+
 ## 6. Milestone M4 Remediation Issue Specifications (`M4-PRIV-01`–`M4-PRIV-05`)
 
 > **User-Approval Gate:** Zero files in `website/`, `brand/`, or `docs/explanation/` have been deleted and **no history rewrite has been run**. Confirm Repo Topology (Option A 3-repo vs Option B 2-repo) and Icon Strategy (Option 1 vs Option 2) before executing `M4-PRIV-02` through `M4-PRIV-05`.
@@ -128,9 +134,9 @@ If managing three repos feels heavy while solo: combine `natero-web` and `natero
 - **Labels:** `security`, `area:security`, `area:docs`, `stride-high`, `tier:oss`
 - **Effort:** `S` (`<= 1d`) | **Dependencies:** None (safe to run immediately, non-destructive)
 - **Scope:**
-  - Replace `185.137.x.x`, `root@<VPS_IP>`, `~/.ssh/natero_vps_ed25519`, and `<CUSTOM_SSH_PORT>` in `infra/README.md`, `infra/harden-vps.sh`, and `docs/reference/android-companion-spec.md:125` with RFC 5737 placeholders (`203.0.113.10`, `<VPS_HOST>`, required `SSH_PORT` env var).
+  - Replace `185.137.x.x`, `root@<VPS_IP>`, `~/.ssh/<redacted-keyfile>`, and `<CUSTOM_SSH_PORT>` in `infra/README.md`, `infra/harden-vps.sh`, and `docs/reference/android-companion-spec.md:125` with RFC 5737 placeholders (`203.0.113.10`, `<VPS_HOST>`, required `SSH_PORT` env var).
   - Replace `/home/<user>/AGENTS-CRAFT/desktop` in `desktop/build/render_natero.py:399` (until moved in `M4-PRIV-03`).
-  - Replace `bang.j***@gmail.com` in `CODE_OF_CONDUCT.md:63`, `SECURITY.md:23`, `TRADEMARK.md:54`, and `desktop/package.json:13` with role aliases (`@natero.web.id`) / GitHub noreply email, and update local `git config` to `sedam-or` + noreply email.
+  - Replace `<personal-mailbox>` in `CODE_OF_CONDUCT.md:63`, `SECURITY.md:23`, `TRADEMARK.md:54`, and `desktop/package.json:13` with role aliases (`@natero.web.id`) / GitHub noreply email, and update local `git config` to `sedam-or` + noreply email.
   - Extend `security-gate.yml` Gitleaks custom rules to block real IPv4 ranges outside RFC 5737/1918/Tailscale CGNAT, `/home/<user>/` paths, and personal Gmail addresses.
 - **Acceptance Criteria:**
   - [ ] Redacted repo scan returns **0** hits for `185.137.*.*`, `<CUSTOM_SSH_PORT>`, `/home/<user>`, and personal Gmail at `HEAD`.
