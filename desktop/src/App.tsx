@@ -19,6 +19,7 @@ import {
   MonitorPlay,
   Scale,
   Shield,
+  Smartphone,
   Mail,
   Moon,
   PanelLeftClose,
@@ -79,6 +80,7 @@ import {
 } from './components/DisagreementLedgerDrawer';
 import { VirtualOfficePane } from './components/VirtualOfficePane';
 import { QaRunnersDrawer } from './components/QaRunnersDrawer';
+import { M6RemoteDrawer } from './components/M6RemoteDrawer';
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
@@ -148,6 +150,7 @@ export default function App() {
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [officeOpen, setOfficeOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
   const [reviews, setReviews] = useState<DiversityReviewItem[]>(INITIAL_REVIEWS);
   const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
   const [activeWing, setActiveWing] = useState<WingId>('ceo');
@@ -1286,6 +1289,16 @@ export default function App() {
             <button
               type="button"
               className="m3-topbar-btn"
+              onClick={() => setRemoteOpen(true)}
+              title="Tailscale Remote, Android Companion, Jira QA & Loophole Auditor"
+              aria-label="Open Remote and QA Hub"
+            >
+              <Smartphone size={13} color="var(--accent)" aria-hidden={true} />
+              <span className="m3-topbar-label">Remote</span>
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
               onClick={() => {
                 setSetupJourneyId(null);
                 setSetupOpen(true);
@@ -1675,7 +1688,7 @@ export default function App() {
                 !wingsOpen &&
                 !handoffOpen &&
                 !setupOpen &&
-                !ledgerOpen && !officeOpen && !qaOpen
+                !ledgerOpen && !officeOpen && !qaOpen && !remoteOpen
               }
               onNotify={notify}
             />
@@ -1815,6 +1828,16 @@ export default function App() {
         open={qaOpen}
         onNotify={notify}
         onClose={() => setQaOpen(false)}
+      />
+
+      <M6RemoteDrawer
+        open={remoteOpen}
+        workspacePath={activeRoom.workspace_path}
+        projectName={activeRoom.name}
+        agents={activeRoom.agents}
+        statusByAgent={statusByAgent}
+        onNotify={notify}
+        onClose={() => setRemoteOpen(false)}
       />
 
       {delegationToast && (
