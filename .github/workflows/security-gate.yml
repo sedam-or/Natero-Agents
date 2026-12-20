@@ -195,7 +195,7 @@ jobs:
 
   ossf-scorecard:
     name: OpenSSF Scorecard
-    if: github.event_name == 'push' || github.event_name == 'schedule'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
