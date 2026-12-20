@@ -20,12 +20,29 @@ import path from 'node:path';
 
 const FORBIDDEN_PATH_PATTERNS = [
   { id: 'FORBIDDEN_WEBSITE', re: /^website\//i },
-  { id: 'FORBIDDEN_BRAND_LOGO', re: /^brand\/logo\//i },
-  { id: 'FORBIDDEN_BRAND_GUIDELINES', re: /^brand\/BRAND_GUIDELINES\.md$/i },
-  { id: 'FORBIDDEN_BUSINESS_DOC', re: /^docs\/explanation\/business-.*\.md$/i },
-  { id: 'FORBIDDEN_PARTNER_DOC', re: /^docs\/how-to\/design-partner-.*\.md$/i },
+  { id: 'FORBIDDEN_BRAND', re: /^brand\//i },
+  { id: 'FORBIDDEN_INFRA', re: /^infra\//i },
+  { id: 'FORBIDDEN_ADRS', re: /^docs\/adrs\//i },
+  { id: 'FORBIDDEN_RFCS', re: /^docs\/rfcs\//i },
+  { id: 'FORBIDDEN_SECURITY_INTERNAL', re: /^docs\/security\//i },
+  { id: 'FORBIDDEN_EXPLANATION_INTERNAL', re: /^docs\/explanation\//i },
+  { id: 'FORBIDDEN_HOWTO_INTERNAL', re: /^docs\/how-to\//i },
+  { id: 'FORBIDDEN_INTERNAL_REFERENCE', re: /^docs\/reference\/(?!env-and-mcp\.md$).+\.md$/i },
+  { id: 'FORBIDDEN_QA_INTERNAL', re: /^scripts\/qa\//i },
+  { id: 'FORBIDDEN_BLENDER_INTERNAL', re: /^scripts\/blender\//i },
+  { id: 'FORBIDDEN_AGENTS_MD', re: /^AGENTS\.md$/i },
   { id: 'FORBIDDEN_BLENDER_SOURCE', re: /(^|\/)render_natero\.py$/i },
 ];
+
+// SHA-256 (first 16 hex chars, lowercased) of disallowed personal identifier tokens
+// so no plaintext personal identifiers are stored inside this audit script.
+const FORBIDDEN_TOKEN_HASHES = new Set([
+  'ed08c290d7e22f7b',
+  '78acce80f15d95d0',
+  '73d9b8694ea22640',
+  '153df5160fada7f1',
+  'b3cb7d030fce5d18',
+]);
 
 const BINARY_EXTS = new Set([
   '.png',
@@ -128,6 +145,19 @@ function scanFileContent(relPath, content, findings) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (line.includes('boundary-ignore')) continue;
+
+    const tokens = line.toLowerCase().match(/[a-z0-9]{4,}/g) || [];
+    for (const tok of tokens) {
+      const h = crypto.createHash('sha256').update(tok).digest('hex').slice(0, 16);
+      if (FORBIDDEN_TOKEN_HASHES.has(h)) {
+        findings.push({
+          rule: 'PERSONAL_OR_INTERNAL_TOKEN',
+          file: relPath,
+          line: i + 1,
+          detail: `redacted token hash:${h.slice(0, 8)}`,
+        });
+      }
+    }
 
     if (GMAIL_RE.test(line)) {
       findings.push({

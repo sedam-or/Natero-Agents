@@ -1,8 +1,16 @@
-# Contributing & Governance
+# Contributing & Release Policy
 
-- **License:** Apache-2.0 (`LICENSE`, `NOTICE`, `TRADEMARK.md`). Zero GPL/AGPL/SSPL/CC-BY-NC runtime dependencies.
-- **Branch Workflow:** Open PRs against **`dev`** using Conventional Commits (`feat:`, `fix:`, `security:`, `refactor:`, `docs:`, `ci:`, `chore:`). Promotion flows `dev -> staging -> main (production)`.
-- **Security Reporting (CVD):** Never open public issues for security vulnerabilities — follow [SECURITY.md](https://github.com/sedam-or/Natero-Agents/blob/main/SECURITY.md).
-- **ADRs:** Record architectural decisions under `docs/adrs/` (`ADR-0001` baseline included).
-- **Ownership:** Protected paths are enforced via `.github/CODEOWNERS`.
-- **Naming Invariant:** Use **Natero** / `natero` / `NATERO_*` / `window.nateroAPI` / `.natero/`.
+## Branch & Release Flow
+
+- **`dev`** — Daily integration branch for features, bug fixes, docs, and small changes.
+- **`staging`** — Pre-release soak, cross-platform testing, and QA verification.
+- **`main`** — Reserved strictly for **major, meaningful releases** with curated human-readable changelog entries. Small fixes and incremental changelog churn do **not** land directly on `main`.
+
+## Public Repository Hygiene
+
+Keep this public Apache-2.0 repository strictly focused on **users and open-source contributors**:
+
+- Never commit personal names/emails, local home paths, server IPs, secrets, internal architecture diaries, or private operations configs.
+- Every PR must pass automated checks (`PR Gate`, `Docs Gate`, `Security Gate`, and `public-boundary-audit.mjs`).
+
+See [CONTRIBUTING.md](https://github.com/sedam-or/Natero-Agents/blob/dev/CONTRIBUTING.md) and [SECURITY.md](https://github.com/sedam-or/Natero-Agents/blob/dev/SECURITY.md) for full details.

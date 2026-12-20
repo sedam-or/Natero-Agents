@@ -37,10 +37,6 @@ desktop/electron/__pycache__/
 .env*
 !.env.example
 secrets/
-!infra/gitops/secrets/
-infra/gitops/secrets/*
-!infra/gitops/secrets/externalsecret-natero.yaml
-!infra/gitops/secrets/secretstore-infisical.yaml
 *.pem
 *.key
 *.p12

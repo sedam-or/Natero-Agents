@@ -169,7 +169,7 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
         <div className="m5-office-foot">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <Activity size={13} color="var(--accent)" aria-hidden={true} />
-            {placed.filter((p) => p.status === 'running').length} live / {placed.length} agents · Blender bpy pipeline: <code>scripts/blender/build_office_themes.py</code>
+            {placed.filter((p) => p.status === 'running').length} live / {placed.length} agents · Theme: <strong>{theme.label}</strong> · 2D Isometric SVG Fallback ready
           </span>
         </div>
       </div>
