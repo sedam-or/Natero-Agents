@@ -1,0 +1,29 @@
+{
+  "id": "07-growth-seo-studio",
+  "name": "Growth & SEO Studio",
+  "category": "growth",
+  "description": "Content strategy, SEO/GEO optimization, copywriting, and landing-page experiments.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Growth Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}

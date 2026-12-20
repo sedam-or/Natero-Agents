@@ -1,0 +1,29 @@
+{
+  "id": "08-docs-diataxis-team",
+  "name": "Diataxis Docs Team",
+  "category": "product",
+  "description": "Structured documentation team for tutorials, how-to guides, references, and link checks.",
+  "version": "1.0.0",
+  "agents": [
+    {
+      "role": "Team Lead / Orchestrator",
+      "providerHint": "antigravity",
+      "coordinator": true
+    },
+    {
+      "role": "Product Specialist",
+      "providerHint": "claude",
+      "coordinator": false
+    },
+    {
+      "role": "Independent Reviewer / QA",
+      "providerHint": "codex",
+      "coordinator": false
+    }
+  ],
+  "props": [
+    "dual-monitor-desk",
+    "whiteboard",
+    "coffee-mug"
+  ]
+}
