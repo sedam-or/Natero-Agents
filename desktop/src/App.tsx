@@ -12,6 +12,7 @@ import {
   GitBranch,
   Globe,
   Kanban,
+  Shield,
   Mail,
   Moon,
   PanelLeftClose,
@@ -48,6 +49,7 @@ import { BacklogBoard } from './components/BacklogBoard';
 import { MailInbox } from './components/MailInbox';
 import { NateroMascot } from './components/NateroMascot';
 import { InlineBrowserPane } from './components/InlineBrowserPane';
+import { M2ControlPanel } from './components/M2ControlPanel';
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
@@ -109,6 +111,7 @@ export default function App() {
     }
   });
   const [ideMenuOpen, setIdeMenuOpen] = useState(false);
+  const [m2PanelOpen, setM2PanelOpen] = useState(false);
   const ideDropdownRef = useRef<HTMLDivElement | null>(null);
   const [statusByAgent, setStatusByAgent] = useState<Record<string, AgentRunStatus>>({});
   const [sessionMetaByAgent, setSessionMetaByAgent] = useState<Record<string, AgentSessionMeta>>({});
@@ -1152,6 +1155,15 @@ export default function App() {
                 onToggleQuietFocus={() => setQuietFocus(true)}
               />
             )}
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setM2PanelOpen(true)}
+              title="Security & CLI Hub (26 CLIs, Turbo Policy, Secret Brokers, Safety Lab)"
+              aria-label="Open Security & CLI Hub"
+            >
+              <Shield size={14} color="var(--accent)" />
+            </button>
             <div className="ide-split-wrap" ref={ideDropdownRef}>
               <button
                 type="button"
@@ -1513,7 +1525,7 @@ export default function App() {
 
           {activeTab === 'browser' && (
             <InlineBrowserPane
-              visible={activeTab === 'browser' && screen === 'workspace' && !wizardState.open && !ideMenuOpen}
+              visible={activeTab === 'browser' && screen === 'workspace' && !wizardState.open && !ideMenuOpen && !m2PanelOpen}
               onNotify={notify}
             />
           )}
@@ -1529,6 +1541,8 @@ export default function App() {
           onCommitAndLaunch={handleCommitWizard}
         />
       )}
+
+      {m2PanelOpen && <M2ControlPanel onClose={() => setM2PanelOpen(false)} />}
 
       {delegationToast && (
         <div className="delegation-toast">

@@ -193,6 +193,68 @@ export interface NateroAPI {
   onBrowserState?: (cb: (event: BrowserStateEvent) => void) => () => void;
   detectIdes?: () => Promise<IdeOption[]>;
   openIde?: (payload: { ideId: string; workspacePath: string }) => Promise<{ ok: boolean; error?: string; ide?: string }>;
+  m2CliCatalog?: () => Promise<CliCatalogItem[]>;
+  m2DiagnoseCli?: (providerId: string) => Promise<CliDiagnosis>;
+  m2SecretBrokers?: () => Promise<SecretBrokerItem[]>;
+  m2PolicySummary?: () => Promise<PolicySummary>;
+  m2EvaluateCommand?: (payload: { command: string; turboEnabled?: boolean }) => Promise<PolicyEvaluation>;
+  m2ScanUntrusted?: (text: string) => Promise<InjectionScanResult>;
+  m2ValidateSql?: (payload: { sql: string; allowWrite?: boolean }) => Promise<SqlValidationResult>;
+}
+
+export interface CliCatalogItem {
+  id: string;
+  label: string;
+  bin: string;
+  turboFlags: string[];
+  supportsResume: boolean;
+  supportsMcp: boolean;
+  profileEnv: string | null;
+  effortFlag: string | null;
+}
+
+export interface CliDiagnosis {
+  ok: boolean;
+  code?: string;
+  provider?: string;
+  label?: string;
+  binary?: string;
+  binaryPath?: string;
+  message?: string;
+  remediation?: string;
+  supportsResume?: boolean;
+  supportsMcp?: boolean;
+}
+
+export interface SecretBrokerItem {
+  id: string;
+  label: string;
+  cli: string;
+  mode: string;
+}
+
+export interface PolicySummary {
+  turboSkips: string[];
+  alwaysAsks: Array<{ id: string; severity: string; reason: string }>;
+}
+
+export interface PolicyEvaluation {
+  action: 'allow' | 'ask';
+  ruleId: string;
+  severity: string;
+  reason: string;
+}
+
+export interface InjectionScanResult {
+  safe: boolean;
+  riskScore: number;
+  findings: Array<{ id: string; weight: number; message: string }>;
+}
+
+export interface SqlValidationResult {
+  ok: boolean;
+  value?: { query: string; readOnly: boolean };
+  error?: { code: string; message: string };
 }
 
 declare global {
