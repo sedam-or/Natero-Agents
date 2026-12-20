@@ -29,8 +29,8 @@ Natero focuses on two native desktop formats, tuned for each operating system: *
 | Platform | Package | Install Command / Usage |
 | --- | --- | --- |
 | **Linux (x64)** | [`Natero-x86_64.AppImage`](https://github.com/sedam-or/Natero-Agents/releases/latest) | `chmod +x Natero-*-x86_64.AppImage && ./Natero-*-x86_64.AppImage` |
-| **Windows 11 / 10 (x64)** | [`Natero.Setup.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Run installer (per-user install, no administrator rights required) |
-| **Windows Portable (x64)** | [`Natero.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Launch directly — zero installation required |
+| **Windows 11 / 10 (x64, Recommended)** | [`Natero.Setup.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Fast startup installer (per-user, no admin rights required) |
+| **Windows Portable (x64)** | [`Natero.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Self-extracting portable build (slower cold start on first run) |
 
 ### Verify Download Integrity
 
