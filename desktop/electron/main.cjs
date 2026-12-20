@@ -2288,7 +2288,8 @@ function startOrchestrationServer() {
           try {
             state = loadState();
           } catch (err) {
-            return sendJson(503, { error: err && err.message ? err.message : 'State unavailable' });
+            console.error('[Natero] State load unavailable:', err && err.message ? err.message : err);
+            return sendJson(503, { error: 'State unavailable' });
           }
 
           // Strict room lookup — ZERO fallback to active_room_id or rooms[0]
