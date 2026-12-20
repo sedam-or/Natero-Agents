@@ -1,6 +1,6 @@
 {
   "name": "natero",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
   "homepage": "https://natero.web.id",
   "repository": {
@@ -17,10 +17,11 @@
     "dev:renderer": "vite",
     "build:renderer": "vite build",
     "start": "electron .",
-    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs",
+    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs",
     "test:e2e": "node --test tests/e2e-smoke.test.cjs",
-    "build:appimage": "vite build && electron-builder --linux AppImage --x64"
+    "build:appimage": "vite build && electron-builder --linux AppImage --x64",
+    "build:win": "vite build && electron-builder --win nsis portable --x64"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -63,12 +64,6 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "deb",
-          "arch": [
-            "x64"
-          ]
         }
       ],
       "category": "Development",
@@ -79,6 +74,33 @@
           "Name": "Natero"
         }
       }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Natero.${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Natero.Setup.${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Natero.${version}.${ext}"
     }
   }
 }
