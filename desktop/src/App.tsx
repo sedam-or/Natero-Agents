@@ -32,6 +32,7 @@ import {
   Sun,
   Terminal,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -80,6 +81,7 @@ import {
 } from './components/DisagreementLedgerDrawer';
 import { getRoleAvatarUrl } from './utils/roleAvatar';
 import { VirtualOfficePane } from './components/VirtualOfficePane';
+import { SetupArchitectPane } from './components/SetupArchitectPane';
 import { QaRunnersDrawer } from './components/QaRunnersDrawer';
 import { M6RemoteDrawer } from './components/M6RemoteDrawer';
 
@@ -145,6 +147,7 @@ export default function App() {
   const [ideMenuOpen, setIdeMenuOpen] = useState(false);
   const [m2PanelOpen, setM2PanelOpen] = useState(false);
   const [wingsOpen, setWingsOpen] = useState(false);
+  const [architectOpen, setArchitectOpen] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
@@ -1239,6 +1242,16 @@ export default function App() {
             <button
               type="button"
               className="m3-topbar-btn"
+              onClick={() => setArchitectOpen(true)}
+              title="AI Setup Architect Chat (System Prompt, Scope, Roles & Approval Gate)"
+              aria-label="Open Setup Architect"
+            >
+              <Wand2 size={13} color="var(--accent)" aria-hidden={true} />
+              <span className="m3-topbar-label">Architect</span>
+            </button>
+            <button
+              type="button"
+              className="m3-topbar-btn"
               onClick={() => setWingsOpen(true)}
               title="Multi-Workspace Wings & Templates"
               aria-label="Open Multi-Workspace Wings"
@@ -1693,7 +1706,7 @@ export default function App() {
                 !wingsOpen &&
                 !handoffOpen &&
                 !setupOpen &&
-                !ledgerOpen && !officeOpen && !qaOpen && !remoteOpen
+                !ledgerOpen && !officeOpen && !architectOpen && !qaOpen && !remoteOpen
               }
               onNotify={notify}
             />
@@ -1707,9 +1720,34 @@ export default function App() {
           detectedClis={detectedClis}
           isInitialSetup={wizardState.initial}
           onCancel={() => setWizardState({ open: false, initial: false })}
+          onOpenArchitect={() => setArchitectOpen(true)}
           onCommitAndLaunch={handleCommitWizard}
         />
       )}
+
+      <SetupArchitectPane
+        open={architectOpen}
+        room={activeRoom}
+        detectedClis={detectedClis}
+        statusByAgent={statusByAgent}
+        theme={theme}
+        onApplied={(nextRoom, launchIds) => {
+          if (!state) return;
+          const nextState: AppState = {
+            ...state,
+            rooms: state.rooms.map((r) => (r.id === nextRoom.id ? nextRoom : r)),
+          };
+          setState(nextState);
+          const first = launchIds[0] || nextRoom.agents[0]?.id;
+          if (first) {
+            setSelectedAgentId(first);
+            setActiveTab('console');
+          }
+          setArchitectOpen(false);
+        }}
+        onNotify={notify}
+        onClose={() => setArchitectOpen(false)}
+      />
 
       {m2PanelOpen && <M2ControlPanel onClose={() => setM2PanelOpen(false)} />}
 

@@ -26,6 +26,8 @@ const PROVIDER_ENUM = [
   'claude',
   'codex',
   'opencode',
+  'kilocode',
+  'freebuff',
   'gemini',
   'kiro',
   'aider',
@@ -35,6 +37,22 @@ const PROVIDER_ENUM = [
   'shell',
   'custom',
 ];
+
+const WING_ENUM = ['executive', 'development', 'growth', 'qa', 'security', 'ops', 'custom'];
+const ACCESS_ENUM = ['read-only', 'read-write'];
+const SCOPE_SCHEMA = {
+  type: 'object',
+  description: 'Optional least-privilege workspace scope & guardrails enforced by Natero.',
+  properties: {
+    wing: { type: 'string', enum: WING_ENUM },
+    access: { type: 'string', enum: ACCESS_ENUM },
+    allowedPaths: { type: 'array', items: { type: 'string' } },
+    deniedPaths: { type: 'array', items: { type: 'string' } },
+    rules: { type: 'array', items: { type: 'string' } },
+    noCodeEdit: { type: 'boolean' },
+  },
+  additionalProperties: false,
+};
 
 const MEMORY_MODE_ENUM = ['off', 'read', 'write', 'read-write'];
 const TASK_STATUS_ENUM = ['todo', 'in-progress', 'review', 'done'];
@@ -81,6 +99,7 @@ const TOOLS = [
         },
         coordinator: { type: 'boolean', description: 'Whether this agent has coordinator/orchestrator privileges.' },
         auto_resume: { type: 'boolean', description: 'Auto-resume last conversation when opened (default: true).' },
+        scope: SCOPE_SCHEMA,
       },
       required: ['name'],
       additionalProperties: false,
@@ -102,6 +121,7 @@ const TOOLS = [
         capabilities: { type: 'array', items: { type: 'string' }, description: 'Updated capabilities list.' },
         coordinator: { type: 'boolean', description: 'Updated coordinator flag.' },
         auto_resume: { type: 'boolean', description: 'Updated auto-resume flag.' },
+        scope: SCOPE_SCHEMA,
       },
       required: ['agent'],
       additionalProperties: false,
@@ -271,6 +291,22 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'blueprint_preview',
+    description:
+      'Read-only validator for a proposed natero-blueprint v1 JSON setup. Returns verified Executive Summary metrics and a sanitized Mermaid architecture diagram without modifying any agents or workspace files.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        blueprint: {
+          type: 'object',
+          description: 'Proposed natero-blueprint JSON object (schemaVersion: 1).',
+        },
+      },
+      required: ['blueprint'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function writeMsg(obj) {
@@ -430,6 +466,7 @@ async function handleToolCall(name, args) {
         capabilities: Array.isArray(a.capabilities) ? a.capabilities : undefined,
         coordinator: a.coordinator,
         auto_resume: a.auto_resume,
+        scope: a.scope && typeof a.scope === 'object' ? a.scope : undefined,
       });
     }
 
@@ -574,6 +611,15 @@ async function handleToolCall(name, args) {
     case 'mail_list':
       return await httpRequest('GET', `/api/rooms/${rId}/mail`);
 
+    case 'blueprint_preview': {
+      if (!a.blueprint || typeof a.blueprint !== 'object') {
+        throw new Error('Missing required object argument: "blueprint"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/blueprint/preview`, {
+        blueprint: a.blueprint,
+      });
+    }
+
     default:
       throw new Error(`Unknown Natero MCP tool: "${name}"`);
   }
@@ -595,7 +641,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '0.4.1',
+          version: '1.0.5',
         },
       });
       return;

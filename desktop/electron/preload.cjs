@@ -94,6 +94,12 @@ const api = {
     searchProject: (payload) => ipcRenderer.invoke('m4:searchProject', payload),
     diagnoseWindowsOnboarding: (payload) => ipcRenderer.invoke('m4:diagnoseWindowsOnboarding', payload),
   },
+  architect: {
+    buildContext: (payload) => ipcRenderer.invoke('architect:buildContext', payload),
+    parseBlueprint: (payload) => ipcRenderer.invoke('architect:parseBlueprint', payload),
+    applyBlueprint: (payload) => ipcRenderer.invoke('architect:applyBlueprint', payload),
+    startSession: (payload) => ipcRenderer.invoke('architect:startSession', payload),
+  },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);

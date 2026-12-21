@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.5] - 2026-12-21
+
+### Added
+
+- **AI Setup Architect Chat & Auto-Injected Natero System Context:** Launch an interactive Architect session with `agy` (Antigravity CLI), `kilocode`, `opencode`, `freebuff`, `claude`, `codex`, or `gemini` to design system prompts, roles, agents, wing scopes, shared memory, and starter tasks while Natero automatically injects MCP rules, roster, scope policy, and anti-yes-man diversity rules.
+- **Mandatory Proposal Review Gate (*Plan → Approve → Setup*):** Forces proposal-first read-only mode until the user reviews the **Executive Summary**, interactive **Architecture Diagram** (wings, 3D avatars, harness, model, scope, delegation & review edges + copyable sanitized Mermaid), and **Roster Diff**, blocking all state writes unless explicitly approved (`approved: true`).
+- **Per-Agent Scope & Guardrails:** Added `Agent.scope` (`wing`, `access: read-only | read-write`, `allowedPaths`, `deniedPaths`, `rules`, `noCodeEdit`) editable in Agent Studio and automatically compiled into every agent's boot prompt, `.natero/prompts/*.md`, and `AGENTS.md` / `GEMINI.md` / `SKILL.md`.
+- **Read-Only `blueprint_preview` MCP Tool:** Added `blueprint_preview` and optional `scope` support on `agents_create` / `agents_update` in `natero-mcp.cjs`.
+
+### Security
+
+- Fail-closed `validateBlueprint` rejects path traversal (`..`, absolute paths, Windows drive letters, null bytes), unsupported CLI providers, duplicate agent names, and unsafe Mermaid directives via `m4.sanitizeMermaidDiagram`.
+- `applyBlueprintToRoom` enforces `approved: true` and preserves existing `last_session_id` values on agent updates.
+
 ## [1.0.2] - 2026-12-21
 
 ### Added

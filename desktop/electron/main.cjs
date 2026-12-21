@@ -58,6 +58,7 @@ const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
 const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
 const m3 = require('./m3/index.cjs');
 const m4 = require('./m4/index.cjs');
+const architect = require('./architect/system-context.cjs');
 const officeSm = require('./m5/office-state-machine.cjs');
 const qaRunners = require('./m5/qa-runners.cjs');
 const tailscaleBridge = require('./m6/tailscale-bridge.cjs');
@@ -442,13 +443,15 @@ function prepareAgyContextDir(room, agent, sysPrompt) {
         ? sysPrompt.trim()
         : `# Natero Agent: ${agent.name} (${agent.role})\nYou are running inside Natero with native \`natero\` MCP tools active.`;
 
+    const scopeBlock = architect.formatScopeBlock(agent.scope);
     const headerBanner = [
       `<!-- Natero Injected Agent Context (${agent.name} / ${agent.id}) -->`,
       instructions,
+      ...(scopeBlock ? ['', scopeBlock] : []),
       '',
       '## Operating Rules Inside Natero',
       '- You are **NOT** running as standalone/vanilla Antigravity CLI; you are a persistent Natero agent.',
-      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
+      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
       '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories — call `agents_list` or `agents_delegate` directly via your `natero` MCP tools.',
     ].join('\n');
 
@@ -1228,56 +1231,7 @@ function clearSessionTimers(session) {
  * Build the complete boot system prompt with persona, capacities, memory, and native MCP orchestration tools.
  */
 function buildBootSystemPrompt(room, agent) {
-  if (agent.minimal_system_prompt) {
-    return agent.custom_system_prompt || '';
-  }
-
-  const parts = [];
-  parts.push(
-    `# Natero Agent Session\nAgent: ${agent.name}\nRole: ${agent.role}${
-      agent.coordinator ? ' (Coordinator / Team Lead)' : ''
-    }\nProject: ${room.name} (${room.workspace_path})`
-  );
-
-  if (agent.custom_system_prompt && agent.custom_system_prompt.trim()) {
-    parts.push(`## Persona & System Instructions\n${agent.custom_system_prompt.trim()}`);
-  }
-
-  const caps = agent.capacities || {};
-  parts.push(
-    `## Capacities (Unlimited Mode)\n- Capabilities: ${(caps.capabilities || []).join(', ') || 'all'}\n- Skills: ${
-      (caps.skills || []).join(', ') || 'none'
-    }\n- Toolkits: ${(caps.toolkits || []).join(', ') || 'none'}\n- Limits: ${
-      caps.unlimited !== false ? 'UNLIMITED (no agent cap, no prompt cap, no memory cap)' : 'custom'
-    }`
-  );
-
-  if (agent.memory_mode === 'read' || agent.memory_mode === 'read-write') {
-    if (Array.isArray(agent.memory_notes) && agent.memory_notes.length > 0) {
-      parts.push(
-        '## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
-      );
-    }
-    if (Array.isArray(room.shared_memory) && room.shared_memory.length > 0) {
-      parts.push(
-        '## Shared Project Memory\n' +
-          room.shared_memory.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
-      );
-    }
-  }
-
-  const canOrchestrate =
-    agent.coordinator || (caps.capabilities || []).some((c) => c === 'spawn_agents' || c === 'coordinator');
-  if (canOrchestrate) {
-    const roster = (room.agents || [])
-      .map((a) => `  - ${a.name} (role: ${a.role}, cli: ${a.provider}${a.id === agent.id ? ', YOU' : ''})`)
-      .join('\n');
-    parts.push(
-      `## Native Multi-Agent Orchestration (Natero MCP Server)\nYou are connected to the native **\`natero\` MCP server** with direct tools — use these FIRST (NEVER search local \`~/.gemini/config/skills\`):\n- \`agents_list\` — inspect all sibling agents, roles, providers, and live statuses\n- \`agents_delegate(agent, prompt, subject?)\` — wake/launch any sibling agent and immediately execute your composed prompt (works for both idle and running agents)\n- \`agents_send(agent, message)\` — send a follow-up prompt to an agent\n- \`agents_output(agent, lines?)\` — read recent terminal output from a sibling agent\n- \`agents_create(name, role, provider, custom_system_prompt, capabilities)\` — create unlimited custom agents\n- \`agents_update(agent, ...)\` / \`agents_stop(agent)\` — update or stop sibling agents\n- \`memory_list(agent?)\` / \`memory_save(key, content, agent?, tags?)\` — read/write shared & agent memory\n- \`tasks_list\` / \`tasks_add(title, description, assign?)\` / \`tasks_move(id, status)\` — manage Kanban backlog\n- \`mail_send(to, subject, body)\` / \`mail_list\` — send/read Agent Mail\n\nShell fallback (already in PATH): \`natero-ctl agents list|create|delegate|launch|send|output|stop\`, \`memory\`, \`tasks\`, \`mail\`.\n\nCurrent Project Roster (${(room.agents || []).length} agents):\n${roster}`
-    );
-  }
-
-  return parts.join('\n\n');
+  return architect.compileScopedAgentPrompt(room, agent);
 }
 
 /**
@@ -2391,13 +2345,31 @@ function startOrchestrationServer() {
             );
           }
 
+          if (rest === '/blueprint/preview' && req.method === 'POST') {
+            const candidate = body && body.blueprint ? body.blueprint : body;
+            const validation = architect.validateBlueprint(candidate, { existingAgents: room.agents || [] });
+            if (!validation.ok) {
+              return sendJson(400, { ok: false, errors: validation.errors });
+            }
+            const executiveSummary = architect.buildExecutiveSummary(validation.value, room.agents || []);
+            const { mermaidSafe, sourceType } = architect.resolveSafeMermaid(validation.value);
+            return sendJson(200, {
+              ok: true,
+              blueprint: validation.value,
+              executiveSummary,
+              mermaidSafe,
+              mermaidSourceType: sourceType,
+              note: 'Read-only preview. Present Executive Summary & Architecture Diagram to the user and wait for explicit approval.',
+            });
+          }
+
           if (rest === '/agents' && req.method === 'POST') {
             const now = nowIso();
             const newAgent = {
               id: makeUuid(),
               name: body.name || `Agent-${room.agents.length + 1}`,
               role: body.role || 'custom',
-              group: body.group || null,
+              group: body.group || (body.scope && body.scope.wing) || null,
               custom_color: body.custom_color || '#fb923c',
               custom_system_prompt: body.custom_system_prompt || '',
               minimal_system_prompt: false,
@@ -2426,6 +2398,7 @@ function startOrchestrationServer() {
               env_vars: {},
               coordinator: !!body.coordinator,
               is_throwaway: false,
+              ...(body.scope && typeof body.scope === 'object' ? { scope: body.scope } : {}),
               last_session_id: null,
               auto_resume: body.auto_resume !== undefined ? !!body.auto_resume : true,
               created_at: now,
@@ -2468,6 +2441,7 @@ function startOrchestrationServer() {
             }
             if (body.coordinator !== undefined) ag.coordinator = !!body.coordinator;
             if (body.auto_resume !== undefined) ag.auto_resume = !!body.auto_resume;
+            if (body.scope && typeof body.scope === 'object') ag.scope = body.scope;
             ag.updated_at = nowIso();
             room.updated_at = ag.updated_at;
             saveState(state);
@@ -3957,6 +3931,178 @@ handleIpc('m6:trackers', () => m6Trackers.ISSUE_TRACKER_ADAPTERS);
 handleIpc('m6:lockScreenDigest', (_e, payload) => m6Trackers.buildLockScreenDigest(payload || {}));
 handleIpc('m6:selectOptimalHost', (_e, payload) => m6Trackers.selectOptimalHost(payload?.hosts || [], payload || {}));
 handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
+
+// v1.0.5 — AI Setup Architect Chat & Approval Gate
+handleIpc('architect:buildContext', (_e, payload) => {
+  const detected = detectClis();
+  const context = architect.buildNateroSystemContext({
+    room: payload?.room || {},
+    detectedClis: detected,
+    existingAgents: payload?.room?.agents || [],
+    scopePolicy: payload?.scopePolicy || null,
+    autoApply: Boolean(payload?.autoApply),
+  });
+  return {
+    ok: true,
+    context,
+    detectedClis: Object.entries(detected).filter(([, v]) => Boolean(v)).map(([k]) => k),
+  };
+});
+
+handleIpc('architect:parseBlueprint', (_e, payload) => {
+  const rawText = String(payload?.rawText || '');
+  const extracted = architect.extractBlueprintFromText(rawText);
+  if (!extracted.ok) {
+    return { ok: false, errors: [extracted.error] };
+  }
+  const existingAgents = Array.isArray(payload?.room?.agents) ? payload.room.agents : [];
+  const validation = architect.validateBlueprint(extracted.value, { existingAgents });
+  if (!validation.ok) {
+    return { ok: false, errors: validation.errors };
+  }
+  const executiveSummary = architect.buildExecutiveSummary(validation.value, existingAgents);
+  const { mermaidSafe, sourceType } = architect.resolveSafeMermaid(validation.value);
+  return {
+    ok: true,
+    blueprint: validation.value,
+    executiveSummary,
+    mermaidSafe,
+    mermaidSourceType: sourceType,
+    errors: [],
+  };
+});
+
+handleIpc('architect:applyBlueprint', (_e, payload) => {
+  if (!payload || payload.approved !== true) {
+    return {
+      ok: false,
+      error: 'Approval gate blocked write: user must explicitly approve the Executive Summary & Architecture Diagram first.',
+    };
+  }
+  const state = loadState();
+  const roomIdx = (state.rooms || []).findIndex((r) => r.id === payload.roomId);
+  if (roomIdx < 0) {
+    return { ok: false, error: 'Target project room not found.' };
+  }
+  const room = state.rooms[roomIdx];
+  const applied = architect.applyBlueprintToRoom(room, payload.blueprint, { approved: true });
+  if (!applied.ok) {
+    return applied;
+  }
+
+  state.rooms[roomIdx] = applied.room;
+  saveState(state);
+  try {
+    materializeMemory(applied.room);
+    if (applied.room.workspace_path && fs.existsSync(applied.room.workspace_path)) {
+      const promptsDir = path.join(applied.room.workspace_path, '.natero', 'prompts');
+      ensureDir(promptsDir, 0o700);
+      for (const ag of applied.room.agents || []) {
+        const safeName = sanitizeFileId(ag.name || ag.id);
+        const compiled = architect.compileScopedAgentPrompt(applied.room, ag);
+        atomicWriteFileSync(path.join(promptsDir, `${safeName}.md`), compiled + '\n', 0o600);
+      }
+    }
+  } catch {
+    // Workspace prompt materialization is best-effort; state.json is already persisted.
+  }
+
+  sendToRenderer('state:changed', state);
+
+  if (payload.launch === true) {
+    for (const id of applied.launchAgentIds || []) {
+      const target = applied.room.agents.find((a) => a.id === id);
+      if (target) {
+        try {
+          startAgentPty(applied.room, target, {});
+        } catch {}
+      }
+    }
+  }
+
+  return applied;
+});
+
+handleIpc('architect:startSession', (_e, payload) => {
+  const room = payload?.room;
+  if (!room || !room.id) {
+    return { ok: false, error: 'Active project room is required.' };
+  }
+  const provider = String(payload?.provider || 'antigravity').trim().toLowerCase();
+  const detected = detectClis();
+  const context = architect.buildNateroSystemContext({
+    room,
+    detectedClis: detected,
+    existingAgents: room.agents || [],
+    autoApply: Boolean(payload?.autoApply),
+  });
+  const now = nowIso();
+  const architectAgent = {
+    id: `architect-${sanitizeFileId(room.id)}`,
+    name: 'Setup Architect',
+    role: 'architect',
+    group: 'executive',
+    custom_color: '#4f46e5',
+    custom_system_prompt: context,
+    minimal_system_prompt: true,
+    memory_mode: 'read',
+    always_memorize: false,
+    memory_notes: [],
+    capacities: {
+      capabilities: payload?.autoApply
+        ? ['fs_read', 'mcp', 'spawn_agents']
+        : ['fs_read', 'mcp'],
+      skills: [],
+      toolkits: [],
+      connections: [],
+      max_concurrent_tasks: null,
+      max_memory_notes: null,
+      max_context_tokens: null,
+      terminal_scrollback_lines: null,
+      auto_pause_minutes: null,
+      unlimited: true,
+    },
+    provider,
+    cli_command: null,
+    model: payload?.model || null,
+    reasoning_effort: 'high',
+    cli_options: [],
+    env_vars: {
+      NATERO_ARCHITECT_MODE: payload?.autoApply ? 'auto-apply' : 'proposal-first',
+    },
+    coordinator: false,
+    is_throwaway: true,
+    scope: {
+      wing: 'executive',
+      access: 'read-only',
+      allowedPaths: ['docs/**', 'README.md'],
+      deniedPaths: ['.env*', '**/*.key', '**/*.pem'],
+      rules: [
+        'Always emit an Executive Summary and fenced natero-blueprint JSON before applying changes.',
+        'Do not mutate workspace files or agents until the user approves.',
+      ],
+      noCodeEdit: true,
+    },
+    last_session_id: null,
+    auto_resume: true,
+    created_at: now,
+    updated_at: now,
+  };
+
+  const started = startAgentPty(room, architectAgent, {
+    cols: payload?.cols || 100,
+    rows: payload?.rows || 28,
+    initialPrompt: payload?.initialPrompt || undefined,
+    forceRestart: Boolean(payload?.forceRestart),
+    forceFreshSession: Boolean(payload?.forceFreshSession),
+  });
+  return {
+    ...started,
+    agentId: architectAgent.id,
+    agent: architectAgent,
+    context,
+  };
+});
 
 function cleanupAllSessions() {
   powerSaveCtrl.releaseAll();

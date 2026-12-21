@@ -1,6 +1,105 @@
 export type MemoryMode = 'off' | 'read' | 'write' | 'read-write';
 export type TaskStatus = 'todo' | 'in-progress' | 'review' | 'done';
 export type AgentRunStatus = 'idle' | 'running' | 'finished' | 'failed' | 'stopped';
+export type AgentScopeWing =
+  | 'executive'
+  | 'development'
+  | 'growth'
+  | 'qa'
+  | 'security'
+  | 'ops'
+  | 'custom';
+export type AgentScopeAccess = 'read-only' | 'read-write';
+
+export interface AgentScope {
+  wing: AgentScopeWing;
+  access: AgentScopeAccess;
+  allowedPaths: string[];
+  deniedPaths: string[];
+  rules: string[];
+  noCodeEdit?: boolean;
+}
+
+export interface ArchitectRelation {
+  from: string;
+  to: string;
+  kind: 'delegate' | 'review' | 'escalate';
+  label?: string;
+}
+
+export interface ArchitectExecutiveSummary {
+  goal: string;
+  total_agents: number;
+  wings: string[];
+  harnesses: string[];
+  diversity_check: 'diverse' | 'single-provider-warning';
+  risks_and_guardrails: string[];
+  estimated_flow: string;
+}
+
+export interface ArchitectBlueprintAgent {
+  action: 'create' | 'update';
+  name: string;
+  role: string;
+  provider: string;
+  model?: string | null;
+  reasoning_effort?: string | null;
+  coordinator?: boolean;
+  memory_mode?: MemoryMode;
+  system_prompt: string;
+  capabilities: string[];
+  scope: AgentScope;
+  launch_immediately?: boolean;
+}
+
+export interface ArchitectBlueprint {
+  schemaVersion: 1;
+  summary: string;
+  executive_summary: ArchitectExecutiveSummary;
+  architecture_mermaid?: string;
+  relations?: ArchitectRelation[];
+  agents: ArchitectBlueprintAgent[];
+  shared_memory: Array<{ key: string; content: string; tags?: string[] }>;
+  tasks: Array<{ title: string; description: string; assign_to?: string }>;
+}
+
+export interface ArchitectExecutiveSummaryComputed {
+  goal: string;
+  totalAgents: number;
+  createCount: number;
+  updateCount: number;
+  wings: string[];
+  harnesses: string[];
+  models: string[];
+  readOnlyCount: number;
+  readWriteCount: number;
+  diversityCheck: 'diverse' | 'single-provider-warning';
+  risksAndGuardrails: string[];
+  estimatedFlow: string;
+}
+
+export interface ArchitectParseResult {
+  ok: boolean;
+  blueprint?: ArchitectBlueprint;
+  executiveSummary?: ArchitectExecutiveSummaryComputed;
+  mermaidSafe?: string;
+  mermaidSourceType?: 'blueprint' | 'generated';
+  errors: string[];
+}
+
+export interface ArchitectApplyResult {
+  ok: boolean;
+  room?: Room;
+  diffSummary?: {
+    created: string[];
+    updated: string[];
+    memoryAdded: number;
+    tasksAdded: number;
+  };
+  launchAgentIds?: string[];
+  launchAgentNames?: string[];
+  error?: string;
+}
 
 export interface MemoryNote {
   id: string;
@@ -45,6 +144,7 @@ export interface Agent {
   env_vars: Record<string, string>;
   coordinator: boolean;
   is_throwaway: boolean;
+  scope?: AgentScope;
   last_session_id?: string | null;
   auto_resume?: boolean;
   created_at: string;
@@ -220,6 +320,39 @@ export interface NateroAPI {
   m2EvaluateCommand?: (payload: { command: string; turboEnabled?: boolean }) => Promise<PolicyEvaluation>;
   m2ScanUntrusted?: (text: string) => Promise<InjectionScanResult>;
   m2ValidateSql?: (payload: { sql: string; allowWrite?: boolean }) => Promise<SqlValidationResult>;
+  architect?: {
+    buildContext: (payload: {
+      room: Room;
+      autoApply?: boolean;
+      scopePolicy?: Partial<AgentScope>;
+    }) => Promise<{ ok: boolean; context: string; detectedClis: string[] }>;
+    parseBlueprint: (payload: {
+      room: Room;
+      rawText: string;
+    }) => Promise<ArchitectParseResult>;
+    applyBlueprint: (payload: {
+      roomId: string;
+      blueprint: ArchitectBlueprint;
+      approved: boolean;
+      launch?: boolean;
+    }) => Promise<ArchitectApplyResult>;
+    startSession: (payload: {
+      room: Room;
+      provider: string;
+      model?: string | null;
+      autoApply?: boolean;
+      initialPrompt?: string;
+      cols?: number;
+      rows?: number;
+    }) => Promise<{
+      ok: boolean;
+      agentId?: string;
+      agent?: Agent;
+      context?: string;
+      cmd?: string;
+      error?: string;
+    }>;
+  };
 }
 
 export interface QaRunnerInfo {
@@ -660,6 +793,19 @@ export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNo
       `## Capacities\nCapabilities: ${agent.capacities.capabilities.join(', ')}\nSkills: ${agent.capacities.skills.join(', ') || 'none'}\nToolkits: ${agent.capacities.toolkits.join(', ') || 'none'}\nLimits: ${agent.capacities.unlimited ? 'unlimited' : 'custom'}`
     );
   }
+  if (agent.scope) {
+    const scopeLines = [
+      '## Scope & Guardrails (Auto-Enforced by Natero)',
+      `- Wing: ${agent.scope.wing}`,
+      `- Access: ${agent.scope.access}${agent.scope.noCodeEdit ? ' (no code edits allowed)' : ''}`,
+      `- Allowed Paths: ${agent.scope.allowedPaths.length > 0 ? agent.scope.allowedPaths.join(', ') : '(workspace default)'}`,
+      `- Denied Paths: ${agent.scope.deniedPaths.length > 0 ? agent.scope.deniedPaths.join(', ') : '(none specified)'}`,
+    ];
+    if (agent.scope.rules.length > 0) {
+      scopeLines.push('- Rules:', ...agent.scope.rules.map((r) => `  - ${r}`));
+    }
+    parts.push(scopeLines.join('\n'));
+  }
   if (agent.memory_mode === 'read' || agent.memory_mode === 'read-write') {
     if (agent.memory_notes.length > 0) {
       parts.push('## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
@@ -668,5 +814,8 @@ export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNo
       parts.push('## Shared Project Memory\n' + sharedMemory.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
     }
   }
+  parts.push(
+    '## Native Natero System Context (Auto-Injected)\n- MCP tools attached: agents_list, agents_delegate, agents_send, agents_output, agents_create, agents_update, agents_stop, blueprint_preview, memory_list, memory_save, tasks_list, tasks_add, tasks_move, mail_send, mail_list\n- Never waste turns scanning local ~/.gemini/config/skills; call Natero MCP tools directly.'
+  );
   return parts.join('\n\n');
 }
