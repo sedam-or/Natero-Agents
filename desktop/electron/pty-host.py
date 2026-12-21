@@ -212,10 +212,12 @@ def main() -> int:
                 os.chdir(cwd)
             # Intentional PTY exec: cmd/env are built by main.cjs buildCleanChildEnv() (env denylist, shell:false).
             import shutil
-            exe = cmd[0] if os.path.isabs(cmd[0]) else (shutil.which(cmd[0], path=env.get("PATH")) or cmd[0])
+            exe = cmd[0] if os.path.isabs(cmd[0]) else (shutil.which(cmd[0], path=env.get("PATH")) or "")
             if not exe or not os.path.isfile(exe) or not os.access(exe, os.X_OK):
                 raise FileNotFoundError(f"Executable not found or not executable: {cmd[0]}")
-            os.execve(exe, cmd, env)  # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
+            os.environ.clear()
+            os.environ.update(env)
+            os.execv(exe, cmd)  # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
         except OSError as exc:
             with contextlib.suppress(OSError):
                 os.write(2, f"Failed to exec {cmd[0]}: {exc}\r\n".encode("utf-8", errors="replace"))
