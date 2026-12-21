@@ -2673,7 +2673,7 @@ function startOrchestrationServer() {
                 timestamp: nowIso(),
                 error: errMsg,
               });
-              return sendJson(409, { ok: false, error: errMsg, agent: ag.name, mode });
+              return sendJson(409, { ok: false, error: 'Agent launch failed; check desktop console for details.', agent: ag.name, mode });
             }
           }
 
@@ -2746,7 +2746,8 @@ function startOrchestrationServer() {
               });
               return sendJson(200, { ok: true, sentTo: ag.name, mode: 'warm-start' });
             } catch (err) {
-              return sendJson(409, { ok: false, error: err && err.message ? err.message : String(err) });
+              console.error('[Natero] Delegation error:', err && err.stack ? err.stack : err);
+              return sendJson(409, { ok: false, error: 'Delegation failed; check desktop console for details.' });
             }
           }
 

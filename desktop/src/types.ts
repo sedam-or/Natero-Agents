@@ -562,8 +562,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'shell',
-    label: 'Interactive Shell (bash)',
-    binary: 'bash',
+    label: 'Interactive Shell',
+    binary: 'shell',
     badge: 'Terminal',
     hint: 'Full interactive login shell with `natero-ctl` in PATH',
   },

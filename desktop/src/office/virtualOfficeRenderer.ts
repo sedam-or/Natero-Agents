@@ -264,6 +264,21 @@ const CHAT_LINES: Record<string, string[]> = {
 
 const ACTIVE_BUBBLES: OfficeBubble[] = [];
 let nextBubbleId = 1;
+
+export function pushLiveBubble(charId: string, text: string, ttl = 4.5): void {
+  const clean = text.replace(/\s+/g, ' ').trim().slice(0, 44);
+  if (!clean) return;
+  const existing = ACTIVE_BUBBLES.find((b) => b.charId === charId);
+  if (existing && existing.text === clean) return;
+  if (existing) {
+    existing.text = clean;
+    existing.ttl = ttl;
+    existing.maxTtl = ttl;
+    return;
+  }
+  ACTIVE_BUBBLES.push({ id: nextBubbleId++, charId, text: clean, ttl, maxTtl: ttl });
+  if (ACTIVE_BUBBLES.length > 6) ACTIVE_BUBBLES.shift();
+}
 const DOOR_STATE = { front: 0, side: 0 };
 let nextBossSyncTimer = 5.5;
 
@@ -1129,12 +1144,12 @@ export function renderVirtualOffice(
 ): void {
   drawBackdrop(ctx, width, height, palette, timeSec);
   const sc = floorFilter === 'both'
-    ? Math.min(width / 1040, height / 565)
-    : Math.min(width / 920, height / 450);
+    ? Math.min(width / 860, height / 515)
+    : Math.min(width / 760, height / 410);
   const pr: Proj = {
     sc, tw: BASE_TILE_W * sc, th: BASE_TILE_H * sc, fh: FLOOR_HEIGHT_PX * sc,
-    ox: floorFilter === 'f2' ? width * 0.49 : width * 0.43,
-    oy: floorFilter === 'both' ? height * 0.515 : floorFilter === 'f2' ? height * 0.66 : height * 0.24,
+    ox: floorFilter === 'f2' ? width * 0.49 : width * 0.44,
+    oy: floorFilter === 'both' ? height * 0.52 : floorFilter === 'f2' ? height * 0.65 : height * 0.25,
   };
 
   const showF1 = floorFilter === 'both' || floorFilter === 'f1';

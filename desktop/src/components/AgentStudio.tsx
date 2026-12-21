@@ -1,3 +1,4 @@
+import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -236,16 +237,19 @@ export const AgentStudio: React.FC<Props> = ({
       <div className="studio-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           <div
-            className="agent-avatar"
+            className="agent-avatar agent-avatar-photo"
             style={{
               width: 38,
               height: 38,
               borderRadius: 10,
-              fontSize: 13,
               background: agent.custom_color || '#fb923c',
             }}
           >
-            {agent.name.slice(0, 2).toUpperCase()}
+            <img
+              src={getRoleAvatarUrl(agent)}
+              alt={`${agent.name} (${agent.role})`}
+              className="agent-avatar-img"
+            />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
