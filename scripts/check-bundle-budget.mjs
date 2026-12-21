@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MAX_JS_BYTES = 800 * 1024; // 800 KiB uncompressed (React 19 + xterm + lucide)
-const MAX_CSS_BYTES = 80 * 1024; // 80 KiB uncompressed
+const MAX_JS_BYTES = 880 * 1024; // 880 KiB uncompressed (React 19 + xterm + lucide + SetupArchitectPane v1.0.5)
+const MAX_CSS_BYTES = 96 * 1024; // 96 KiB uncompressed (incl. SetupArchitectPane & ArchitectureDiagram)
 
 function collect(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
