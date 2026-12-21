@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.6] - 2026-12-21
+
+### Fixed & Improved
+
+- **Instant Proposal Review Gate via `blueprint_propose` MCP Tool:** Added native read-only MCP tool `blueprint_propose` (`POST /api/rooms/:id/blueprint/propose`) that validates proposed blueprints server-side and immediately pushes `architect:proposal` to the UI without fragile terminal scraping — zero state writes until explicit user approval.
+- **4-Layer Proposal Detection (`architect:scanProposal`):** `Scan Output` now shows active spinner + timestamp and checks (1) MCP `blueprint_propose` queue, (2) file-drop fallback, (3) Antigravity CLI full JSONL transcript (beats TUI `ctrl+o to expand` collapse), and (4) hardened PTY buffer extraction (strips box-drawing margins, handles unterminated fences, unfenced balanced `{ ... }` JSON, smart quotes, trailing commas, and PTY hard-wraps).
+- **Fixed `Paste JSON` Workflow:** Auto-focuses and scrolls into view, adds one-click **Read Clipboard**, live valid-blueprint indicator, and clear error feedback with **Ask CLI to Call blueprint_propose** action.
+- **Setup Architect UI/UX Overhaul:** Added 3-step workflow stepper (`Prompt CLI` → `Review Gate` → `Approve & Setup`), unmistakable affordance hierarchy (CLI tabs vs segmented safety toggle vs bordered secondary buttons vs solid primary CTAs vs passive status badges vs clear disabled states), readable 2×2 starter prompt cards, high-contrast bottom composer with `Ctrl + Enter` hint, `Esc` shortcut, and sticky approval actions.
+- **Windows TitleBar Overlay Polish:** Added `padding-right: 148px` on `[data-os='win32'] .architect-header` so the Close button never overlaps native Windows window controls.
+
 ## [1.0.5] - 2026-12-21
 
 ### Added

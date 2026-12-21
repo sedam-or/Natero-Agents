@@ -97,8 +97,15 @@ const api = {
   architect: {
     buildContext: (payload) => ipcRenderer.invoke('architect:buildContext', payload),
     parseBlueprint: (payload) => ipcRenderer.invoke('architect:parseBlueprint', payload),
+    scanProposal: (payload) => ipcRenderer.invoke('architect:scanProposal', payload),
+    clearProposal: (roomId) => ipcRenderer.invoke('architect:clearProposal', roomId),
     applyBlueprint: (payload) => ipcRenderer.invoke('architect:applyBlueprint', payload),
     startSession: (payload) => ipcRenderer.invoke('architect:startSession', payload),
+    onProposal: (cb) => {
+      const handler = (_e, data) => cb(data);
+      ipcRenderer.on('architect:proposal', handler);
+      return () => ipcRenderer.removeListener('architect:proposal', handler);
+    },
   },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);

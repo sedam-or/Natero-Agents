@@ -65,6 +65,64 @@ const tailscaleBridge = require('./m6/tailscale-bridge.cjs');
 const jiraQaAudit = require('./m6/jira-qa-audit.cjs');
 const m6Trackers = require('./m6/trackers-chatops-multidevice.cjs');
 const m6Sessions = tailscaleBridge.createBridgeSessionManager();
+const pendingArchitectProposals = new Map();
+
+function architectProposalFilePath(roomId) {
+  return path.join(RUNTIME_DIR, `architect-proposal-${sanitizeFileId(roomId)}.json`);
+}
+
+function buildValidatedProposalPayload(room, candidate, source) {
+  const existingAgents = Array.isArray(room?.agents) ? room.agents : [];
+  const validation = architect.validateBlueprint(candidate, { existingAgents });
+  if (!validation.ok) {
+    return { ok: false, errors: validation.errors };
+  }
+  const executiveSummary = architect.buildExecutiveSummary(validation.value, existingAgents);
+  const { mermaidSafe, sourceType } = architect.resolveSafeMermaid(validation.value);
+  return {
+    ok: true,
+    roomId: room.id,
+    source,
+    blueprint: validation.value,
+    executiveSummary,
+    mermaidSafe,
+    mermaidSourceType: sourceType,
+    errors: [],
+    receivedAt: nowIso(),
+  };
+}
+
+function readAgyTranscriptText(sessionId) {
+  if (!sessionId || !/^[a-zA-Z0-9_-]{8,80}$/.test(String(sessionId))) return '';
+  const base = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain', String(sessionId), '.system_generated', 'logs');
+  for (const name of ['transcript_full.jsonl', 'transcript.jsonl']) {
+    const file = path.join(base, name);
+    try {
+      if (!fs.existsSync(file)) continue;
+      const st = fs.statSync(file);
+      const readLen = Math.min(st.size, 512 * 1024);
+      const fd = fs.openSync(file, 'r');
+      const buf = Buffer.alloc(readLen);
+      fs.readSync(fd, buf, 0, readLen, Math.max(0, st.size - readLen));
+      fs.closeSync(fd);
+      const text = buf.toString('utf8');
+      const out = [];
+      for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const obj = JSON.parse(line);
+          if (obj && typeof obj.content === 'string') out.push(obj.content);
+          else if (obj && typeof obj.text === 'string') out.push(obj.text);
+          else out.push(line);
+        } catch {
+          out.push(line);
+        }
+      }
+      return out.join('\n');
+    } catch {}
+  }
+  return '';
+}
 
 const WINDOW_STATE_PATH = path.join(resolveDataDir(), 'window-state.json');
 
@@ -451,7 +509,7 @@ function prepareAgyContextDir(room, agent, sysPrompt) {
       '',
       '## Operating Rules Inside Natero',
       '- You are **NOT** running as standalone/vanilla Antigravity CLI; you are a persistent Natero agent.',
-      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
+      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `blueprint_propose`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
       '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories — call `agents_list` or `agents_delegate` directly via your `natero` MCP tools.',
     ].join('\n');
 
@@ -2347,19 +2405,30 @@ function startOrchestrationServer() {
 
           if (rest === '/blueprint/preview' && req.method === 'POST') {
             const candidate = body && body.blueprint ? body.blueprint : body;
-            const validation = architect.validateBlueprint(candidate, { existingAgents: room.agents || [] });
-            if (!validation.ok) {
-              return sendJson(400, { ok: false, errors: validation.errors });
+            const res = buildValidatedProposalPayload(room, candidate, 'mcp');
+            if (!res.ok) {
+              return sendJson(400, { ok: false, errors: res.errors });
             }
-            const executiveSummary = architect.buildExecutiveSummary(validation.value, room.agents || []);
-            const { mermaidSafe, sourceType } = architect.resolveSafeMermaid(validation.value);
+            return sendJson(200, {
+              ...res,
+              note: 'Read-only preview. Call blueprint_propose to push straight to Natero Proposal Review Gate UI.',
+            });
+          }
+
+          if (rest === '/blueprint/propose' && req.method === 'POST') {
+            const candidate = body && body.blueprint ? body.blueprint : body;
+            const res = buildValidatedProposalPayload(room, candidate, 'mcp');
+            if (!res.ok) {
+              return sendJson(400, { ok: false, errors: res.errors });
+            }
+            pendingArchitectProposals.set(room.id, res);
+            sendToRenderer('architect:proposal', res);
             return sendJson(200, {
               ok: true,
-              blueprint: validation.value,
-              executiveSummary,
-              mermaidSafe,
-              mermaidSourceType: sourceType,
-              note: 'Read-only preview. Present Executive Summary & Architecture Diagram to the user and wait for explicit approval.',
+              status: 'awaiting_approval',
+              executiveSummary: res.executiveSummary,
+              mermaidSafe: res.mermaidSafe,
+              note: 'Proposal pushed to Natero Proposal Review Gate UI. ZERO state changes were written. Ask the user to review and click Approve & Setup.',
             });
           }
 
@@ -3932,20 +4001,108 @@ handleIpc('m6:lockScreenDigest', (_e, payload) => m6Trackers.buildLockScreenDige
 handleIpc('m6:selectOptimalHost', (_e, payload) => m6Trackers.selectOptimalHost(payload?.hosts || [], payload || {}));
 handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
 
-// v1.0.5 — AI Setup Architect Chat & Approval Gate
+// v1.0.6 — AI Setup Architect Chat & Instant Proposal Review Gate
 handleIpc('architect:buildContext', (_e, payload) => {
   const detected = detectClis();
+  const room = payload?.room || {};
+  const proposalFilePath = room.id ? architectProposalFilePath(room.id) : null;
   const context = architect.buildNateroSystemContext({
-    room: payload?.room || {},
+    room,
     detectedClis: detected,
-    existingAgents: payload?.room?.agents || [],
+    existingAgents: room.agents || [],
     scopePolicy: payload?.scopePolicy || null,
     autoApply: Boolean(payload?.autoApply),
+    proposalFilePath,
   });
   return {
     ok: true,
     context,
+    proposalFilePath,
     detectedClis: Object.entries(detected).filter(([, v]) => Boolean(v)).map(([k]) => k),
+  };
+});
+
+handleIpc('architect:clearProposal', (_e, roomId) => {
+  if (!roomId) return false;
+  pendingArchitectProposals.delete(roomId);
+  const pf = architectProposalFilePath(roomId);
+  try {
+    if (fs.existsSync(pf)) fs.unlinkSync(pf);
+  } catch {}
+  return true;
+});
+
+handleIpc('architect:scanProposal', (_e, payload) => {
+  const room = payload?.room;
+  if (!room || !room.id) {
+    return { ok: false, source: 'none', checkedSources: [], errors: ['Active project room is required.'] };
+  }
+  const checkedSources = [];
+
+  // 1. Direct MCP blueprint_propose push queue (highest fidelity)
+  checkedSources.push('mcp');
+  const pending = pendingArchitectProposals.get(room.id);
+  if (pending && pending.ok) {
+    return { ...pending, checkedSources };
+  }
+
+  // 2. Structured file-drop fallback
+  const pf = architectProposalFilePath(room.id);
+  checkedSources.push('file');
+  try {
+    if (fs.existsSync(pf)) {
+      const raw = fs.readFileSync(pf, 'utf8');
+      const extracted = architect.extractBlueprintFromText(raw);
+      if (extracted.ok) {
+        const res = buildValidatedProposalPayload(room, extracted.value, 'file');
+        if (res.ok) {
+          pendingArchitectProposals.set(room.id, res);
+          return { ...res, checkedSources };
+        }
+        return { ...res, source: 'file', checkedSources };
+      }
+    }
+  } catch {}
+
+  // 3. Antigravity CLI full transcript JSONL (bypasses TUI truncation / ctrl+o collapse!)
+  const session = payload?.agentId ? ptySessions.get(payload.agentId) : null;
+  if (session?.sessionId) {
+    checkedSources.push('transcript');
+    const transcriptText = readAgyTranscriptText(session.sessionId);
+    if (transcriptText) {
+      const extracted = architect.extractBlueprintFromText(transcriptText);
+      if (extracted.ok) {
+        const res = buildValidatedProposalPayload(room, extracted.value, 'transcript');
+        if (res.ok) {
+          pendingArchitectProposals.set(room.id, res);
+          return { ...res, checkedSources };
+        }
+        return { ...res, source: 'transcript', checkedSources };
+      }
+    }
+  }
+
+  // 4. Hardened PTY terminal buffer fallback
+  checkedSources.push('terminal');
+  const rawTerm = session ? stripAnsi(session.buffer.join('')) : '';
+  if (rawTerm.trim()) {
+    const extracted = architect.extractBlueprintFromText(rawTerm);
+    if (extracted.ok) {
+      const res = buildValidatedProposalPayload(room, extracted.value, 'terminal');
+      if (res.ok) {
+        pendingArchitectProposals.set(room.id, res);
+        return { ...res, checkedSources };
+      }
+      return { ...res, source: 'terminal', checkedSources };
+    }
+    return { ok: false, source: 'none', checkedSources, errors: [extracted.error] };
+  }
+
+  return {
+    ok: false,
+    source: 'none',
+    checkedSources,
+    errors: ['No proposal detected yet across MCP, file-drop, transcript, or terminal.'],
   };
 });
 
@@ -4008,6 +4165,11 @@ handleIpc('architect:applyBlueprint', (_e, payload) => {
   }
 
   sendToRenderer('state:changed', state);
+  pendingArchitectProposals.delete(applied.room.id);
+  try {
+    const pf = architectProposalFilePath(applied.room.id);
+    if (fs.existsSync(pf)) fs.unlinkSync(pf);
+  } catch {}
 
   if (payload.launch === true) {
     for (const id of applied.launchAgentIds || []) {
@@ -4030,11 +4192,18 @@ handleIpc('architect:startSession', (_e, payload) => {
   }
   const provider = String(payload?.provider || 'antigravity').trim().toLowerCase();
   const detected = detectClis();
+  const proposalFilePath = architectProposalFilePath(room.id);
+  try {
+    if (payload?.forceFreshSession && fs.existsSync(proposalFilePath)) {
+      fs.unlinkSync(proposalFilePath);
+    }
+  } catch {}
   const context = architect.buildNateroSystemContext({
     room,
     detectedClis: detected,
     existingAgents: room.agents || [],
     autoApply: Boolean(payload?.autoApply),
+    proposalFilePath,
   });
   const now = nowIso();
   const architectAgent = {
@@ -4101,6 +4270,7 @@ handleIpc('architect:startSession', (_e, payload) => {
     agentId: architectAgent.id,
     agent: architectAgent,
     context,
+    proposalFilePath,
   };
 });
 

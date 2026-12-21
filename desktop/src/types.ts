@@ -325,11 +325,16 @@ export interface NateroAPI {
       room: Room;
       autoApply?: boolean;
       scopePolicy?: Partial<AgentScope>;
-    }) => Promise<{ ok: boolean; context: string; detectedClis: string[] }>;
+    }) => Promise<{ ok: boolean; context: string; detectedClis: string[]; proposalFilePath?: string }>;
     parseBlueprint: (payload: {
       room: Room;
       rawText: string;
     }) => Promise<ArchitectParseResult>;
+    scanProposal: (payload: {
+      room: Room;
+      agentId?: string | null;
+    }) => Promise<ArchitectParseResult & { source?: 'mcp' | 'file' | 'transcript' | 'terminal' | 'none'; checkedSources?: string[] }>;
+    clearProposal: (roomId: string) => Promise<boolean>;
     applyBlueprint: (payload: {
       roomId: string;
       blueprint: ArchitectBlueprint;
@@ -342,6 +347,8 @@ export interface NateroAPI {
       model?: string | null;
       autoApply?: boolean;
       initialPrompt?: string;
+      forceRestart?: boolean;
+      forceFreshSession?: boolean;
       cols?: number;
       rows?: number;
     }) => Promise<{
@@ -349,9 +356,11 @@ export interface NateroAPI {
       agentId?: string;
       agent?: Agent;
       context?: string;
+      proposalFilePath?: string;
       cmd?: string;
       error?: string;
     }>;
+    onProposal?: (cb: (payload: ArchitectParseResult & { roomId: string; source: 'mcp' | 'file' | 'transcript' | 'terminal' }) => void) => () => void;
   };
 }
 
