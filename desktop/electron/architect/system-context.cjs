@@ -131,6 +131,7 @@ function buildNateroSystemContext({
   existingAgents,
   scopePolicy = null,
   autoApply = false,
+  proposalFilePath = null,
 } = {}) {
   const safeRoom = isPlainObject(room) ? room : {};
   const projectName = String(safeRoom.name || 'Workspace').slice(0, 120);
@@ -173,17 +174,20 @@ function buildNateroSystemContext({
   const modeRules = autoApply
     ? [
       '## Execution Mode: Auto-Apply Opt-In Enabled',
-      '- Still present the **Executive Summary** and fenced `natero-blueprint` JSON first so the user can review your architecture.',
+      '- **FIRST** call `blueprint_propose(blueprint)` so the user can review your architecture diagram & summary in Natero.',
       '- Only invoke mutating MCP tools (`agents_create`, `agents_update`) when the user explicitly confirms.',
     ]
     : [
       '## Execution Mode: MANDATORY Proposal-First (Read-Only Until User Approves)',
-      '- Do **NOT** call `agents_create`, `agents_update`, `memory_save`, `tasks_add`, or modify workspace files during this Architect session.',
-      '- Read-only inspection tools (`agents_list`, `memory_list`, `tasks_list`, `blueprint_preview`) are allowed.',
-      '- After understanding the user request, **ALWAYS** respond with:',
-      '  1. A concise **Executive Summary** explaining goal, wings, agent roles, harnesses/CLIs, models, scope boundaries, diversity check, risks/guardrails, and execution flow.',
-      '  2. Exactly **one** fenced ```` ```natero-blueprint ```` JSON block conforming to `schemaVersion: 1` below.',
-      '- Natero will render your Executive Summary + an interactive Architecture Diagram and block all writes until the user clicks **Approve & Setup**.',
+      '- Do **NOT** call `agents_create`, `agents_update`, `memory_save`, `tasks_add`, or modify workspace source files during this Architect session.',
+      '- Read-only inspection tools (`agents_list`, `memory_list`, `tasks_list`, `blueprint_preview`, **`blueprint_propose`**) are allowed.',
+      '- After understanding the user request, **IMMEDIATELY submit your proposal to Natero\'s UI using this exact priority order**:',
+      '  1. **PREFERRED (Instant UI Trigger):** Call the native MCP tool **`blueprint_propose({ blueprint: { ...schemaVersion: 1... } })`**. This does NOT write any agents — it pops open Natero\'s **Proposal Review Gate** (Executive Summary + interactive Architecture Diagram) instantaneously.',
+      ...(proposalFilePath
+        ? [`  2. **FALLBACK (File Drop):** If \`blueprint_propose\` is unavailable, write the pure JSON blueprint to \`${proposalFilePath}\`.`]
+        : ['  2. **FALLBACK:** Emit exactly one fenced ```` ```natero-blueprint ```` JSON block.']),
+      '  3. In your chat response, show a concise **Executive Summary** explaining goal, wings, agent roles, harnesses/CLIs, models, scope boundaries, diversity check, risks/guardrails, and execution flow.',
+      '- Natero blocks ALL state writes until the user explicitly clicks **Approve & Setup**.',
     ];
 
   return [
@@ -195,7 +199,7 @@ function buildNateroSystemContext({
     '',
     '## Native Natero MCP Server (Already Attached)',
     '- Call Natero MCP tools directly — NEVER waste turns scanning `~/.gemini/config/skills/` or local skill directories.',
-    '- Read-only tools: `agents_list`, `memory_list`, `tasks_list`, `mail_list`, `blueprint_preview(blueprint)`.',
+    '- Read-only tools: `agents_list`, `memory_list`, `tasks_list`, `mail_list`, `blueprint_preview(blueprint)`, **`blueprint_propose(blueprint)`** (pushes proposal directly to UI Approval Gate without writing state).',
     '- Write tools (blocked until approved in Proposal-First mode): `agents_create`, `agents_update`, `memory_save`, `tasks_add`, `tasks_move`, `mail_send`.',
     '- Shell fallback (in PATH): `natero-ctl`.',
     '',
@@ -261,17 +265,118 @@ function buildNateroSystemContext({
 }
 
 /**
- * Extract the latest fenced ```natero-blueprint (or ```json containing schemaVersion: 1) block.
- * Pure linear scan — zero backtracking regexes.
+ * Attempt to parse JSON even when copied from a wrapped/styled TUI terminal:
+ * 1) Strict JSON.parse
+ * 2) Normalize smart quotes & strip trailing commas before } or ]
+ * 3) Join PTY hard-wrapped lines (preserving JSON structure)
+ */
+function tryParseLooseJson(raw) {
+  if (typeof raw !== 'string') return { ok: false, error: 'Non-string JSON candidate.' };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, error: 'Empty JSON candidate.' };
+  let lastErr = null;
+
+  try {
+    return { ok: true, value: JSON.parse(trimmed) };
+  } catch {
+    // Try normalized quotes / stripped trailing commas
+  }
+
+  const normalizedQuotes = trimmed
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/,\s*([}\]])/g, '$1');
+  try {
+    return { ok: true, value: JSON.parse(normalizedQuotes) };
+  } catch {
+    // Try joining PTY hard-wrapped lines
+  }
+
+  // Repair PTY hard-wraps that split strings/tokens across lines
+  const unwrapped = normalizedQuotes
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .join('');
+  try {
+    return { ok: true, value: JSON.parse(unwrapped) };
+  } catch (e) {
+    lastErr = e;
+  }
+
+  return { ok: false, error: lastErr ? lastErr.message : 'Invalid JSON syntax.' };
+}
+
+/**
+ * Extract balanced top-level JSON objects containing `"schemaVersion"` using a linear string-aware scanner.
+ */
+function extractBalancedJsonObjects(text) {
+  const results = [];
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] !== '{') {
+      i += 1;
+      continue;
+    }
+    const start = i;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    let j = i;
+    for (; j < text.length; j += 1) {
+      const ch = text[j];
+      if (inStr) {
+        if (esc) {
+          esc = false;
+        } else if (ch === '\\') {
+          esc = true;
+        } else if (ch === '"') {
+          inStr = false;
+        }
+      } else {
+        if (ch === '"') {
+          inStr = true;
+        } else if (ch === '{') {
+          depth += 1;
+        } else if (ch === '}') {
+          depth -= 1;
+          if (depth === 0) {
+            const slice = text.slice(start, j + 1);
+            if (slice.includes('schemaVersion') && slice.includes('agents')) {
+              results.push(slice);
+            }
+            i = j;
+            break;
+          }
+        }
+      }
+    }
+    if (depth !== 0) {
+      // Unclosed object — break to avoid O(n^2) rescanning
+      break;
+    }
+    i += 1;
+  }
+  return results;
+}
+
+/**
+ * Extract the latest valid natero-blueprint v1 object from noisy CLI output, TUI redraws,
+ * transcripts, fenced markdown, unterminated fences, or raw pasted JSON.
+ * Pure linear scan — zero catastrophic backtracking regexes.
  */
 function extractBlueprintFromText(rawOutput) {
   if (typeof rawOutput !== 'string' || !rawOutput.trim()) {
     return { ok: false, error: 'Empty input — no natero-blueprint block found.' };
   }
 
-  // Strip ANSI escape sequences safely
-  const clean = rawOutput.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '');
-  const lines = clean.split(/\r?\n/);
+  // Strip ANSI CSI/OSC sequences and common TUI left-border box-drawing glyphs
+  const noAnsi = rawOutput
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '')
+    .replace(/\r/g, '\n');
+
+  const lines = noAnsi.split('\n').map((l) => l.replace(/^\s*[│┃▏▎▌║]\s?/, ''));
+  const clean = lines.join('\n');
 
   const candidates = [];
   let inFence = false;
@@ -283,13 +388,13 @@ function extractBlueprintFromText(rawOutput) {
     if (!inFence) {
       if (trimmed.startsWith('```')) {
         const tag = trimmed.slice(3).trim().toLowerCase();
-        if (tag === 'natero-blueprint' || tag === 'json' || tag === 'blueprint') {
+        if (tag === 'natero-blueprint' || tag === 'json' || tag === 'blueprint' || tag === '') {
           inFence = true;
-          fenceTag = tag;
+          fenceTag = tag || 'fence';
           buf = [];
         }
       }
-    } else if (trimmed === '```') {
+    } else if (trimmed.startsWith('```')) {
       candidates.push({ tag: fenceTag, body: buf.join('\n').trim() });
       inFence = false;
       fenceTag = '';
@@ -298,33 +403,56 @@ function extractBlueprintFromText(rawOutput) {
       buf.push(line);
     }
   }
+  // Support unterminated fences clipped by TUI viewport
+  if (inFence && buf.length > 0) {
+    candidates.push({ tag: fenceTag, body: buf.join('\n').trim() });
+  }
 
-  // Prefer explicit natero-blueprint fences from newest to oldest
   const ordered = [
     ...candidates.filter((c) => c.tag === 'natero-blueprint' || c.tag === 'blueprint').reverse(),
     ...candidates.filter((c) => c.tag === 'json').reverse(),
+    ...candidates.filter((c) => c.tag === 'fence').reverse(),
   ];
 
   // Also allow raw JSON pasted directly without fences
   const rawTrimmed = clean.trim();
-  if (rawTrimmed.startsWith('{') && rawTrimmed.endsWith('}')) {
+  if (rawTrimmed.startsWith('{')) {
     ordered.push({ tag: 'raw', body: rawTrimmed });
   }
 
+  // Fallback: balanced top-level { ... } objects (handles Ink/Glamour TUIs that strip ``` fences!)
+  const balanced = extractBalancedJsonObjects(clean).reverse();
+  for (const b of balanced) {
+    ordered.push({ tag: 'unfenced', body: b });
+  }
+
+  let firstParseError = null;
   for (const cand of ordered) {
-    try {
-      const parsed = JSON.parse(cand.body);
-      if (isPlainObject(parsed) && parsed.schemaVersion === 1 && Array.isArray(parsed.agents)) {
-        return { ok: true, value: parsed, sourceTag: cand.tag };
+    const attempt = tryParseLooseJson(cand.body);
+    if (!attempt.ok) {
+      if (!firstParseError && cand.body.includes('schemaVersion')) {
+        firstParseError = attempt.error;
       }
-    } catch {
-      // Keep checking earlier candidates
+      continue;
+    }
+    const parsed = attempt.value;
+    if (isPlainObject(parsed) && parsed.schemaVersion === 1 && Array.isArray(parsed.agents)) {
+      return { ok: true, value: parsed, sourceTag: cand.tag };
+    }
+    if (isPlainObject(parsed) && isPlainObject(parsed.blueprint) && parsed.blueprint.schemaVersion === 1) {
+      return { ok: true, value: parsed.blueprint, sourceTag: cand.tag };
     }
   }
 
+  if (firstParseError) {
+    return {
+      ok: false,
+      error: `Found blueprint JSON candidate but syntax failed: ${firstParseError}`,
+    };
+  }
   return {
     ok: false,
-    error: 'No valid fenced ```natero-blueprint JSON block (schemaVersion: 1) found.',
+    error: 'No valid natero-blueprint JSON (schemaVersion: 1) found yet. Ask the CLI to call `blueprint_propose` or paste the JSON manually.',
   };
 }
 

@@ -307,6 +307,22 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'blueprint_propose',
+    description:
+      'PREFERRED tool for Setup Architect: validate and immediately push a proposed natero-blueprint v1 JSON straight into Natero\'s Proposal Review Gate UI (Executive Summary + Architecture Diagram) so the user can review and approve. Strictly read-only — writes ZERO agents or files until the user explicitly clicks Approve & Setup.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        blueprint: {
+          type: 'object',
+          description: 'Proposed natero-blueprint JSON object (schemaVersion: 1).',
+        },
+      },
+      required: ['blueprint'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function writeMsg(obj) {
@@ -620,6 +636,15 @@ async function handleToolCall(name, args) {
       });
     }
 
+    case 'blueprint_propose': {
+      if (!a.blueprint || typeof a.blueprint !== 'object') {
+        throw new Error('Missing required object argument: "blueprint"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/blueprint/propose`, {
+        blueprint: a.blueprint,
+      });
+    }
+
     default:
       throw new Error(`Unknown Natero MCP tool: "${name}"`);
   }
@@ -641,7 +666,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '1.0.5',
+          version: '1.0.6',
         },
       });
       return;

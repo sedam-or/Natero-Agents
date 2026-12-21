@@ -261,3 +261,36 @@ test('compileScopedAgentPrompt wraps minimal prompt with scope guardrails and MC
   assert.match(prompt, /Denied Paths: \.env\*, \*\*\/\*\.key/);
   assert.match(prompt, /blueprint_preview/);
 });
+
+test('extractBlueprintFromText handles TUI box borders, unfenced JSON, smart quotes, trailing commas & wrapped lines', () => {
+  const tuiScraped = [
+    '│ Ringkasan Eksekutif',
+    '│ Here is your blueprint (fences stripped by Ink TUI):',
+    '│ {',
+    '│   “schemaVersion”: 1,',
+    '│   "summary": "Boxed squad",',
+    '│   "agents": [',
+    '│     { "action": "create", "name": "Dev", "role": "frontend", "provider": "opencode", "system_prompt": "Ship UI", "capabilities": ["mcp"], "scope": { "wing": "development", "access": "read-write", "allowedPaths": ["desktop/src/**"], "deniedPaths": [".env*"], "rules": [], }, },',
+    '│   ],',
+    '│ }',
+  ].join('\n');
+
+  const res = extractBlueprintFromText(tuiScraped);
+  assert.equal(res.ok, true);
+  assert.equal(res.value.agents[0].name, 'Dev');
+
+  // Unterminated fence clipped by viewport
+  const unterminated = '```natero-blueprint\n' + JSON.stringify(SAMPLE_BLUEPRINT);
+  const res2 = extractBlueprintFromText(unterminated);
+  assert.equal(res2.ok, true);
+  assert.equal(res2.value.agents.length, 3);
+
+  // Proposal context prefers blueprint_propose tool
+  const ctx = buildNateroSystemContext({
+    room: BASE_ROOM,
+    detectedClis: { antigravity: '/usr/bin/agy' },
+    proposalFilePath: '/tmp/prop.json',
+  });
+  assert.match(ctx, /blueprint_propose/);
+  assert.match(ctx, /\/tmp\/prop\.json/);
+});
