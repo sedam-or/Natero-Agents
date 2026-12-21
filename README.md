@@ -11,7 +11,10 @@ A local-first multi-agent desktop studio with native MCP delegation, automatic s
 [![Apache-2.0 License](https://img.shields.io/badge/license-Apache--2.0-0f766e.svg)](LICENSE)
 [![Linux AppImage](https://img.shields.io/badge/Linux-.AppImage-1d4ed8.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
 [![Windows exe](https://img.shields.io/badge/Windows-.exe-2563eb.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
-[![Zero Cloud Lock-In](https://img.shields.io/badge/privacy-local--first-047857.svg)](docs/faq.md)
+[![Official Website](https://img.shields.io/badge/website-natero.web.id-1d4ed8.svg)](https://natero.web.id/)
+[![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-ff4d2a.svg)](https://github.com/sedam-or/Natero-Agents/releases/tag/v1.0.0)
+[![Zero Cloud Lock-In](https://img.shields.io/badge/privacy-local--first-047857.svg)](https://natero.web.id/privacy)
+[![llms.txt](https://img.shields.io/badge/GEO-llms.txt-0369a1.svg)](https://natero.web.id/llms.txt)
 
 </div>
 
@@ -110,8 +113,22 @@ npm run build:win        # Windows NSIS & Portable .exe
 
 ---
 
+## ❓ Frequently Asked Questions (FAQ)
+
+**Is Natero free and open source?**  
+Yes. Natero Desktop is free forever under Apache-2.0 with unlimited local projects, wings, and agents — no account or cloud subscription required.
+
+**Which AI CLIs work inside Natero?**  
+Antigravity CLI (`agy`), Claude Code, OpenAI Codex CLI, OpenCode, Gemini CLI, GitHub Copilot CLI, Cursor, and 20+ terminal-based AI agents with native MCP tools.
+
+**How is Natero different from natera.com or the legacy Zendesk Natero?**  
+Natero ([natero.web.id](https://natero.web.id/) · `sedam-or/Natero-Agents`) is an Apache-2.0 multi-agent AI CLI desktop studio, unrelated to medical diagnostics or customer-success SaaS.
+
+---
+
 ## 📚 Documentation
 
+- 🌐 [Official Website (natero.web.id)](https://natero.web.id/) · [Web Docs](https://natero.web.id/docs) · [Trust Center](https://natero.web.id/security) · [llms.txt](https://natero.web.id/llms.txt)
 - 🏠 [Documentation Home](docs/index.md)
 - ⚡ [Getting Started (Linux & Windows)](docs/getting-started.md)
 - 🎓 [Your First Multi-Agent Project](docs/tutorials/01-first-multi-agent-project.md)

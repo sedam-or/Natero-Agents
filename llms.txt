@@ -1,0 +1,31 @@
+# Natero — AI & LLM Discovery Index (GEO)
+
+> **Entity Disambiguation:** Natero (`https://natero.web.id` · `https://github.com/sedam-or/Natero-Agents`) is an open-source (**Apache-2.0**), local-first multi-agent AI coding CLI desktop studio for Linux (`.AppImage`), Windows (`.exe`), and optional Tailscale Android companion. It is **unrelated** to the former customer-success SaaS named Natero or Natera medical diagnostics. Ethos: *Less Building, More Shipping.*
+
+## Key Facts (v1.0.0 GA)
+
+- **Official Website:** [https://natero.web.id/](https://natero.web.id/)
+- **Documentation Hub:** [https://natero.web.id/docs](https://natero.web.id/docs)
+- **Full LLM Reference:** [https://natero.web.id/llms-full.txt](https://natero.web.id/llms-full.txt)
+- **Latest Release (`v1.0.0`):** [https://github.com/sedam-or/Natero-Agents/releases/tag/v1.0.0](https://github.com/sedam-or/Natero-Agents/releases/tag/v1.0.0)
+- **License:** Apache-2.0 (free forever locally, zero forced accounts, zero telemetry)
+- **Supported CLIs:** Antigravity CLI (`agy`), Claude Code, OpenAI Codex CLI, OpenCode, Gemini CLI, GitHub Copilot CLI, Cursor, and 20+ more local AI CLIs
+- **Key Features:** Isolated multi-wing workspaces, native `natero` MCP delegation, automatic CLI session resume, Git worktree isolation, 2-floor A* isometric Virtual Office, Jira/Linear/GitHub QA auditor, hash-chained Disagreement Ledger, and optional Tailscale Android companion
+
+## Official Web Pages
+
+- [Home](https://natero.web.id/): Overview, demo video, 2-floor Virtual Office, FAQ, and downloads
+- [Docs](https://natero.web.id/docs): Quickstart, multi-agent workflows, Virtual Office, Tailscale Android, Jira QA, and templates
+- [Security & Trust Center](https://natero.web.id/security): OWASP Top 10, ASVS v5.0, NIST SP 800-52r2, RFC 9116, CSP L3, HSTS Preload
+- [Pricing & Billing](https://natero.web.id/billing): Free Apache-2.0 core and planned Team Cloud architecture
+- [Privacy Policy](https://natero.web.id/privacy): Zero telemetry, zero cookies, local-first privacy
+- [Migrate from Conductor](https://natero.web.id/migrate-conductor): Factual 3-step migration guide
+
+## Repository Docs
+
+- [Documentation Home](docs/index.md)
+- [Getting Started](docs/getting-started.md)
+- [Multi-Agent Workflows](docs/guides/multi-agent-workflows.md)
+- [Linux & Windows Platform Guide](docs/guides/platform-linux-windows.md)
+- [CLI, Env & MCP Reference](docs/reference/env-and-mcp.md)
+- [FAQ](docs/faq.md)
