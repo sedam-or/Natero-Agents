@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 
 test('M7 #61: desktop package version is bumped to 1.0.0 and core GA docs exist', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.0.0');
+  assert.match(pkg.version, /^1\.\d+\.\d+$/);
 
   const requiredDocs = [
     'docs/privacy.md',

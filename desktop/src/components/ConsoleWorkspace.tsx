@@ -1,3 +1,4 @@
+import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -207,7 +208,7 @@ export const ConsoleWorkspace: React.FC<Props> = ({
       <div className="console-toolbar">
         <div className="console-toolbar-left">
           <div
-            className="agent-avatar"
+            className="agent-avatar agent-avatar-photo"
             style={{
               width: 28,
               height: 28,
@@ -215,7 +216,11 @@ export const ConsoleWorkspace: React.FC<Props> = ({
               background: selectedAgent.custom_color || '#fb923c',
             }}
           >
-            {selectedAgent.name.slice(0, 2).toUpperCase()}
+            <img
+              src={getRoleAvatarUrl(selectedAgent)}
+              alt={`${selectedAgent.name} (${selectedAgent.role})`}
+              className="agent-avatar-img"
+            />
             <span className={`status-dot ${activeStatus}`} />
           </div>
 

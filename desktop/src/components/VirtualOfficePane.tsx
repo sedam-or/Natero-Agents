@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertTriangle, Box, CheckCircle2, Coffee, Pause, Play, ShieldCheck, Users, X } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Box,
+  CheckCircle2,
+  Coffee,
+  Pause,
+  Play,
+  ShieldCheck,
+  Terminal,
+  Users,
+} from 'lucide-react';
 import { Agent, AgentRunStatus } from '../types';
 import {
   FloorFilter,
@@ -9,22 +21,38 @@ import {
   WAYPOINTS,
   assignWaypoint,
   createCharacters,
+  pushLiveBubble,
   renderVirtualOffice,
   stepCharacters,
   triggerReportToBoss,
 } from '../office/virtualOfficeRenderer';
+import { getRoleAvatarUrl } from '../utils/roleAvatar';
 
 interface Props {
   open: boolean;
+  roomName?: string;
+  workspacePath?: string;
   agents: Agent[];
   statusByAgent: Record<string, AgentRunStatus>;
+  liveSnippets?: Record<string, string>;
+  onSelectAgent?: (agentId: string) => void;
   onClose: () => void;
   onNotify?: (msg: string) => void;
 }
 
 const THEME_LIST: OfficeThemeId[] = ['coastal-glass', 'industrial-loft', 'midnight-studio'];
 
-export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent, onClose, onNotify }) => {
+export const VirtualOfficePane: React.FC<Props> = ({
+  open,
+  roomName = 'Workspace',
+  workspacePath = '',
+  agents,
+  statusByAgent,
+  liveSnippets = {},
+  onSelectAgent,
+  onClose,
+  onNotify,
+}) => {
   const [themeId, setThemeId] = useState<OfficeThemeId>('coastal-glass');
   const [floorFilter, setFloorFilter] = useState<FloorFilter>('both');
   const [paused, setPaused] = useState(false);
@@ -37,23 +65,42 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
   const themeRef = useRef(themeId);
   const floorRef = useRef(floorFilter);
   const selectedRef = useRef<string | null>(selectedId);
+  const snippetsRef = useRef<Record<string, string>>(liveSnippets);
   pausedRef.current = paused;
   themeRef.current = themeId;
   floorRef.current = floorFilter;
   selectedRef.current = selectedId;
+  snippetsRef.current = liveSnippets;
 
   const palette = OFFICE_PALETTES[themeId];
-  const lodLabel = agents.length <= 15 ? '60 fps · 2-Floor 3D' : agents.length <= 35 ? '45 fps · Instanced' : '30 fps · Low LOD';
+  const liveCount = agents.filter((a) => statusByAgent[a.id] === 'running').length;
+  const failedCount = agents.filter((a) => statusByAgent[a.id] === 'failed').length;
+  const idleCount = Math.max(0, agents.length - liveCount - failedCount);
 
-  // Seed or sync character roster whenever agents/statuses change
+  // Sync character roster strictly to the real agents in the active workspace
   useEffect(() => {
     const existing = new Map(charsRef.current.map((c) => [c.id, c]));
     const fresh = createCharacters(agents, statusByAgent);
     charsRef.current = fresh.map((f) => {
       const prev = existing.get(f.id);
-      return prev ? { ...prev, name: f.name, role: f.role, status: f.status } : f;
+      if (!prev) return f;
+      const changedToRunning = prev.status !== 'running' && f.status === 'running';
+      if (changedToRunning) {
+        assignWaypoint(prev, prev.homeWaypoint);
+      }
+      return { ...prev, name: f.name, role: f.role, status: f.status };
     });
   }, [agents, statusByAgent]);
+
+  // Inject real workspace terminal output lines as live bubbles
+  useEffect(() => {
+    for (const c of charsRef.current) {
+      const snip = liveSnippets[c.id];
+      if (snip && snip.trim() && statusByAgent[c.id] === 'running') {
+        pushLiveBubble(c.id, snip, 4.5);
+      }
+    }
+  }, [liveSnippets, statusByAgent]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,7 +118,8 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const prefersReduced =
+      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
     let lastTs = performance.now();
     let elapsed = 0;
@@ -85,8 +133,8 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
       }
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const rect = canvas.getBoundingClientRect();
-      const cssW = Math.max(320, Math.round(rect.width || 920));
-      const cssH = Math.max(320, Math.round(rect.height || 460));
+      const cssW = Math.max(360, Math.round(rect.width || window.innerWidth - 280));
+      const cssH = Math.max(360, Math.round(rect.height || window.innerHeight - 108));
       if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
         canvas.width = cssW * dpr;
         canvas.height = cssH * dpr;
@@ -109,9 +157,13 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
     return () => cancelAnimationFrame(raf);
   }, [open]);
 
+  const selectedAgent = useMemo(
+    () => agents.find((a) => a.id === selectedId) || agents[0] || null,
+    [agents, selectedId]
+  );
   const selectedChar = useMemo(
-    () => charsRef.current.find((c) => c.id === selectedId) || null,
-    [selectedId, paused, floorFilter, themeId]
+    () => (selectedAgent ? charsRef.current.find((c) => c.id === selectedAgent.id) || null : null),
+    [selectedAgent, paused, floorFilter, themeId, agents.length]
   );
 
   if (!open) return null;
@@ -123,7 +175,7 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
     const mx = ev.clientX - rect.left;
     const my = ev.clientY - rect.top;
     let best: OfficeCharacter | null = null;
-    let bestDist = 30;
+    let bestDist = 36;
     for (const c of charsRef.current) {
       const d = Math.hypot(c.hitX - mx, c.hitY - my);
       if (d < bestDist) {
@@ -131,11 +183,11 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
         best = c;
       }
     }
-    setSelectedId(best ? best.id : null);
+    if (best) setSelectedId(best.id);
   };
 
   const sendSelectedTo = (target: 'desk' | 'meeting' | 'coffee' | 'boss') => {
-    const ch = charsRef.current.find((c) => c.id === selectedId);
+    const ch = selectedChar;
     if (!ch) return;
     if (target === 'boss') {
       triggerReportToBoss(ch);
@@ -168,21 +220,24 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
   };
 
   return (
-    <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="2-Floor 3D Virtual Office" onClick={onClose}>
-      <div className="m5-modal-card" style={{ width: 'min(1040px, 96vw)' }} onClick={(e) => e.stopPropagation()}>
-        <div className="m5-modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <Box size={18} color="var(--accent)" aria-hidden={true} />
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>3D Virtual Office</h2>
-            <span className="mini-chip live">{lodLabel}</span>
-            <span className="mini-chip">Click any character to command</span>
-          </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close Virtual Office">
-            <X size={16} />
+    <section
+      className="office-fullscreen"
+      role="region"
+      aria-label={`Full-screen 3D Virtual Office — ${roomName}`}
+    >
+      <header className="office-fs-bar">
+        <div className="office-fs-left">
+          <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Back to workspace">
+            <ArrowLeft size={14} aria-hidden={true} /> Workspace
           </button>
+          <Box size={16} color="var(--accent)" aria-hidden={true} />
+          <strong className="office-fs-title">{roomName} · Live Studio</strong>
+          <span className="mini-chip live">{liveCount} live</span>
+          <span className="mini-chip">{idleCount} idle</span>
+          {failedCount > 0 && <span className="mini-chip warn">{failedCount} error</span>}
         </div>
 
-        <div className="m5-toolbar">
+        <div className="office-fs-controls">
           <div className="m5-theme-pills" role="tablist" aria-label="Office theme">
             {THEME_LIST.map((id) => (
               <button
@@ -197,63 +252,126 @@ export const VirtualOfficePane: React.FC<Props> = ({ open, agents, statusByAgent
               </button>
             ))}
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {(['both', 'f1', 'f2'] as FloorFilter[]).map((fl) => (
-              <button
-                key={fl}
-                type="button"
-                className={`btn btn-sm ${floorFilter === fl ? 'btn-primary' : ''}`}
-                onClick={() => setFloorFilter(fl)}
-              >
-                {fl === 'both' ? 'Both Floors' : fl === 'f1' ? 'Floor 1' : 'Floor 2'}
-              </button>
-            ))}
-            <button type="button" className="btn btn-sm" onClick={() => setPaused((v) => !v)}>
-              {paused ? <Play size={12} /> : <Pause size={12} />} {paused ? 'Resume' : 'Pause'}
+          {(['both', 'f1', 'f2'] as FloorFilter[]).map((fl) => (
+            <button
+              key={fl}
+              type="button"
+              className={`btn btn-sm ${floorFilter === fl ? 'btn-primary' : ''}`}
+              onClick={() => setFloorFilter(fl)}
+            >
+              {fl === 'both' ? 'Both Floors' : fl === 'f1' ? 'Floor 1' : 'Floor 2'}
             </button>
-            <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
-              <ShieldCheck size={12} aria-hidden={true} /> .glb
-              <input type="file" accept=".glb" style={{ display: 'none' }} onChange={handleGlbFile} />
-            </label>
-          </div>
+          ))}
+          <button type="button" className="btn btn-sm" onClick={() => setPaused((v) => !v)}>
+            {paused ? <Play size={12} /> : <Pause size={12} />} {paused ? 'Resume' : 'Pause'}
+          </button>
+          <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
+            <ShieldCheck size={12} aria-hidden={true} /> .glb
+            <input type="file" accept=".glb" style={{ display: 'none' }} onChange={handleGlbFile} />
+          </label>
         </div>
+      </header>
 
-        {glbStatus && (
-          <div className={`m5-status-bar ${glbStatus.startsWith('Rejected') ? 'warn' : 'ok'}`}>
-            {glbStatus.startsWith('Rejected') ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}
-            <span>{glbStatus}</span>
-          </div>
-        )}
+      {glbStatus && (
+        <div className={`m5-status-bar ${glbStatus.startsWith('Rejected') ? 'warn' : 'ok'}`}>
+          {glbStatus.startsWith('Rejected') ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}
+          <span>{glbStatus}</span>
+        </div>
+      )}
 
-        <div className="m5-office-stage" style={{ padding: 0 }}>
+      <div className="office-fs-body">
+        <div className="office-fs-stage">
           <canvas
             ref={canvasRef}
             onClick={handleCanvasClick}
-            style={{ width: '100%', height: 480, display: 'block', cursor: 'pointer' }}
-            aria-label={`Interactive 2-floor isometric virtual office (${palette.label})`}
+            className="office-fs-canvas"
+            aria-label={`Interactive full-screen 2-floor virtual office (${palette.label}) synced to ${roomName}`}
           />
+          {workspacePath && <div className="office-fs-path mono">{workspacePath}</div>}
         </div>
 
-        <div className="m5-office-foot" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-            <Activity size={13} color="var(--accent)" aria-hidden={true} />
-            {agents.filter((a) => statusByAgent[a.id] === 'running').length} live / {agents.length} agents · A* collision pathfinding, stairwell, parking lot, sliding doors &amp; live chat bubbles
-          </span>
-          {selectedChar && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 12 }}>{selectedChar.name}</strong>
-              <span className="mini-chip">{selectedChar.trait} · {selectedChar.role}</span>
-              <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('desk')}>💻 Desk</button>
-              <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('meeting')}><Users size={12} /> Meeting</button>
-              <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('coffee')}><Coffee size={12} /> Coffee</button>
-              {!selectedChar.isBoss && (
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => sendSelectedTo('boss')}>👔 Report to Boss</button>
-              )}
+        <aside className="office-fs-sidebar" aria-label="Live workspace crew">
+          <div className="office-fs-side-head">
+            <Activity size={14} color="var(--accent)" aria-hidden={true} />
+            <strong>Active Crew ({agents.length})</strong>
+          </div>
+          <div className="office-fs-roster">
+            {agents.map((ag) => {
+              const st = statusByAgent[ag.id] || 'idle';
+              const isSel = selectedAgent?.id === ag.id;
+              return (
+                <button
+                  key={ag.id}
+                  type="button"
+                  className={`office-roster-item ${isSel ? 'selected' : ''}`}
+                  onClick={() => setSelectedId(ag.id)}
+                >
+                  <img
+                    src={getRoleAvatarUrl(ag)}
+                    alt={`${ag.name} mascot`}
+                    className="office-roster-avatar"
+                  />
+                  <div className="office-roster-meta">
+                    <div className="office-roster-name">{ag.name}</div>
+                    <div className="office-roster-role">
+                      {ag.role} · <span className={`st-${st}`}>{st}</span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedAgent && (
+            <div className="office-fs-inspector">
+              <div className="office-inspector-head">
+                <img
+                  src={getRoleAvatarUrl(selectedAgent)}
+                  alt={`${selectedAgent.name} role mascot`}
+                  className="office-inspector-avatar"
+                />
+                <div>
+                  <strong>{selectedAgent.name}</strong>
+                  <div className="office-roster-role">
+                    {selectedAgent.role} · {selectedAgent.provider}
+                  </div>
+                </div>
+              </div>
+              <div className="office-inspector-snippet mono">
+                {liveSnippets[selectedAgent.id] || `Status: ${statusByAgent[selectedAgent.id] || 'idle'} — waiting for next task.`}
+              </div>
+              <div className="office-inspector-actions">
+                <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('desk')}>
+                  Desk
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('meeting')}>
+                  <Users size={12} /> Meeting
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => sendSelectedTo('coffee')}>
+                  <Coffee size={12} /> Break
+                </button>
+                {selectedChar && !selectedChar.isBoss && (
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => sendSelectedTo('boss')}>
+                    Report to Boss
+                  </button>
+                )}
+                {onSelectAgent && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      onSelectAgent(selectedAgent.id);
+                      onClose();
+                    }}
+                  >
+                    <Terminal size={12} /> Open Terminal
+                  </button>
+                )}
+              </div>
             </div>
           )}
-        </div>
+        </aside>
       </div>
-    </div>
+    </section>
   );
 };

@@ -1,7 +1,7 @@
 {
   "name": "natero",
-  "version": "1.0.0",
-  "description": "Natero — Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
+  "version": "1.0.2",
+  "description": "Natero \u2014 Less Building, More Shipping. Local-first multi-agent desktop studio with native MCP, auto-resume, and live CLI orchestration",
   "homepage": "https://natero.web.id",
   "repository": {
     "type": "git",

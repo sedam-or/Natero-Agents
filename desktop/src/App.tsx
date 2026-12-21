@@ -78,6 +78,7 @@ import {
   INITIAL_REVIEWS,
   LedgerDecisionEntry,
 } from './components/DisagreementLedgerDrawer';
+import { getRoleAvatarUrl } from './utils/roleAvatar';
 import { VirtualOfficePane } from './components/VirtualOfficePane';
 import { QaRunnersDrawer } from './components/QaRunnersDrawer';
 import { M6RemoteDrawer } from './components/M6RemoteDrawer';
@@ -998,10 +999,14 @@ export default function App() {
                 >
                   <div className="agent-card-top">
                     <div
-                      className="agent-avatar"
+                      className="agent-avatar agent-avatar-photo"
                       style={{ background: agent.custom_color || '#fb923c' }}
                     >
-                      {agent.name.slice(0, 2).toUpperCase()}
+                      <img
+                        src={getRoleAvatarUrl(agent)}
+                        alt={`${agent.name} (${agent.role})`}
+                        className="agent-avatar-img"
+                      />
                       <span className={`status-dot ${st}`} />
                     </div>
                     <div className="agent-meta">
@@ -1818,8 +1823,14 @@ export default function App() {
 
       <VirtualOfficePane
         open={officeOpen}
+        roomName={activeRoom.name}
+        workspacePath={activeRoom.workspace_path}
         agents={activeRoom.agents}
         statusByAgent={statusByAgent}
+        onSelectAgent={(id) => {
+          setSelectedAgentId(id);
+          setActiveTab('console');
+        }}
         onNotify={notify}
         onClose={() => setOfficeOpen(false)}
       />
