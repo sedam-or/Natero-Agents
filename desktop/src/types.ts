@@ -516,7 +516,21 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     label: 'OpenCode',
     binary: 'opencode',
     badge: 'Multi-Model',
-    hint: 'Interactive `opencode` TUI agent',
+    hint: 'Interactive `opencode` TUI agent (supports free DeepSeek v4.1 Flash)',
+  },
+  {
+    id: 'kilocode',
+    label: 'Kilo Code',
+    binary: 'kilo',
+    badge: 'Free Models',
+    hint: 'Interactive `kilo` CLI with MCP, auto-resume & 11+ free models',
+  },
+  {
+    id: 'freebuff',
+    label: 'Freebuff',
+    binary: 'freebuff',
+    badge: 'Free · No Key',
+    hint: 'Free ad-supported `freebuff` CLI (`--trust-agents`, zero API key)',
   },
   {
     id: 'gemini',
