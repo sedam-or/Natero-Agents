@@ -97,14 +97,13 @@ function readAgyTranscriptText(sessionId) {
   const base = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain', String(sessionId), '.system_generated', 'logs');
   for (const name of ['transcript_full.jsonl', 'transcript.jsonl']) {
     const file = path.join(base, name);
+    let fd = null;
     try {
-      if (!fs.existsSync(file)) continue;
-      const st = fs.statSync(file);
+      fd = fs.openSync(file, 'r');
+      const st = fs.fstatSync(fd);
       const readLen = Math.min(st.size, 512 * 1024);
-      const fd = fs.openSync(file, 'r');
       const buf = Buffer.alloc(readLen);
       fs.readSync(fd, buf, 0, readLen, Math.max(0, st.size - readLen));
-      fs.closeSync(fd);
       const text = buf.toString('utf8');
       const out = [];
       for (const line of text.split(/\r?\n/)) {
@@ -119,7 +118,13 @@ function readAgyTranscriptText(sessionId) {
         }
       }
       return out.join('\n');
-    } catch {}
+    } catch {
+      // Missing or unreadable transcript file; continue to next candidate
+    } finally {
+      if (fd !== null) {
+        try { fs.closeSync(fd); } catch {}
+      }
+    }
   }
   return '';
 }

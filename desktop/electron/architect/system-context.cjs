@@ -278,8 +278,8 @@ function tryParseLooseJson(raw) {
 
   try {
     return { ok: true, value: JSON.parse(trimmed) };
-  } catch (e) {
-    lastErr = e;
+  } catch {
+    // Try normalized quotes / stripped trailing commas
   }
 
   const normalizedQuotes = trimmed
@@ -288,8 +288,8 @@ function tryParseLooseJson(raw) {
     .replace(/,\s*([}\]])/g, '$1');
   try {
     return { ok: true, value: JSON.parse(normalizedQuotes) };
-  } catch (e) {
-    lastErr = e;
+  } catch {
+    // Try joining PTY hard-wrapped lines
   }
 
   // Repair PTY hard-wraps that split strings/tokens across lines
