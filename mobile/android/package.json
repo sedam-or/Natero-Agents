@@ -1,6 +1,6 @@
 {
   "name": "natero-android-companion",
-  "version": "0.6.0",
+  "version": "1.0.2",
   "private": true,
   "license": "Apache-2.0",
   "description": "Capacitor Android shell wrapping desktop/remote-web with direct & play flavors.",
@@ -10,10 +10,10 @@
     "build:play": "cd android && ./gradlew bundlePlayRelease"
   },
   "dependencies": {
-    "@capacitor/android": "6.2.0",
-    "@capacitor/core": "6.2.0"
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11"
   },
   "devDependencies": {
-    "@capacitor/cli": "6.2.0"
+    "@capacitor/cli": "^7.6.11"
   }
 }

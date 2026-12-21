@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.2] - 2026-12-21
+
+### Added
+- **Kilo Code (`kilo`) & Freebuff (`freebuff`) Integration (#150):** Native `natero` MCP injection, `--auto` / `--trust-agents` turbo flags, auto-resume, and free-tier failover routing.
+- **Unique 3D Role Mascot Avatars:** 8 Blender 5.2 Cycles role portraits (`lead`, `architect`, `frontend`, `backend`, `security`, `qa`, `growth`, `default`) across Launcher, Studio, Console, and Virtual Office.
+- **Full-Screen Live Virtual Office:** Embedded viewport studio synced to active workspace crew & live speech bubbles with docked roster and inspector.
+- **SEO & GEO Discovery (#149):** Root `llms.txt`, entity disambiguation, `natero.web.id` links, and FAQ.
+
+### Security & Fixed
+- Upgraded `@capacitor/android`, `@capacitor/core`, and `@capacitor/cli` to `^7.6.11` (closes critical `#90`).
+- Sanitized HTTP orchestration error responses in `desktop/electron/main.cjs` (`#32`).
+- Removed hardcoded `bash` label for Windows interactive shell (`types.ts`).
+
 All notable changes to **Natero** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
