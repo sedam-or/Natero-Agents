@@ -852,11 +852,12 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
     return { extraArgs, extraEnv: {}, mcpConfigPath: null };
   }
 
-  if (provider === 'opencode') {
+  if (provider === 'opencode' || provider === 'kilocode') {
     try {
       ensureDir(RUNTIME_DIR, 0o700);
       const safeId = sanitizeFileId(agent.id);
-      const configPath = path.join(RUNTIME_DIR, `opencode-${safeId}.json`);
+      const prefix = provider === 'kilocode' ? 'kilo' : 'opencode';
+      const configPath = path.join(RUNTIME_DIR, `${prefix}-${safeId}.json`);
       const cfg = {
         ...(promptFile ? { instructions: [promptFile] } : {}),
         mcp: {
@@ -869,7 +870,8 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
         },
       };
       atomicWriteFileSync(configPath, JSON.stringify(cfg, null, 2) + '\n', 0o600);
-      return { extraArgs: [], extraEnv: { OPENCODE_CONFIG: configPath }, mcpConfigPath: configPath };
+      const envKey = provider === 'kilocode' ? 'KILO_CONFIG' : 'OPENCODE_CONFIG';
+      return { extraArgs: [], extraEnv: { [envKey]: configPath, OPENCODE_CONFIG: configPath }, mcpConfigPath: configPath };
     } catch {
       return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
     }
@@ -959,8 +961,12 @@ function canResumeSession(provider, cwd, sessionId) {
     return false;
   }
 
-  if (provider === 'opencode') {
+  if (provider === 'opencode' || provider === 'kilocode') {
     return OPENCODE_SESSION_RE.test(sessionId);
+  }
+
+  if (provider === 'freebuff') {
+    return typeof sessionId === 'string' && /^[a-zA-Z0-9._-]{4,128}$/.test(sessionId);
   }
 
   return false;
@@ -1377,6 +1383,37 @@ function buildInteractiveCmd(room, agent, opts) {
         args.push('--session', resumeSessionId);
       }
       if (taskPrompt && !resumeSessionId) args.push('--prompt', taskPrompt);
+      return args;
+    }
+    case 'kilocode': {
+      const bin = resolveBinary('kilo') || resolveBinary('kilocode') || 'kilo';
+      const args = [bin, ...extraOpts];
+      if (taskPrompt && !resumeSessionId) {
+        args.push('run', '--interactive');
+        if (turboEnabled && !hasFlag('--auto')) args.push('--auto');
+        if (model && !hasFlag('--model') && !hasFlag('-m')) args.push('--model', model);
+        if (effort && !hasFlag('--variant')) args.push('--variant', effort);
+        args.push(taskPrompt);
+        return args;
+      }
+      if (resumeSessionId && !hasFlag('--session') && !hasFlag('-s')) {
+        args.push('--session', resumeSessionId);
+      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue') && !hasFlag('-c')) {
+        args.push('--continue');
+      }
+      if (model && !hasFlag('--model') && !hasFlag('-m')) args.push('--model', model);
+      return args;
+    }
+    case 'freebuff': {
+      const bin = resolveBinary('freebuff') || 'freebuff';
+      const args = [bin];
+      if (turboEnabled && !hasFlag('--trust-agents')) args.push('--trust-agents');
+      if (resumeSessionId && !hasFlag('--continue')) {
+        args.push('--continue', resumeSessionId);
+      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue')) {
+        args.push('--continue');
+      }
+      args.push(...extraOpts);
       return args;
     }
     case 'gemini': {

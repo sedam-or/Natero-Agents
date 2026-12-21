@@ -22,7 +22,8 @@ const CLI_CATALOG = Object.freeze([
   { id: 'goose', label: 'Goose', bin: 'goose', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'qwen', label: 'Qwen Code', bin: 'qwen', turboFlags: ['--yolo'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'deepseek', label: 'DeepSeek Harness', bin: 'deepseek', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'DEEPSEEK_HOME', effortFlag: null },
-  { id: 'kilocode', label: 'Kilo Code', bin: 'kilocode', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'KILOCODE_HOME', effortFlag: null },
+  { id: 'kilocode', label: 'Kilo Code', bin: 'kilo', turboFlags: ['--auto'], supportsResume: true, supportsMcp: true, profileEnv: 'KILO_CONFIG_DIR', effortFlag: '--variant' },
+  { id: 'freebuff', label: 'Freebuff', bin: 'freebuff', turboFlags: ['--trust-agents'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'grok', label: 'Grok CLI', bin: 'grok', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'GROK_CONFIG_DIR', effortFlag: null },
   { id: 'amp', label: 'Amp CLI', bin: 'amp', turboFlags: ['--dangerously-allow-all'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'augment', label: 'Augment CLI', bin: 'auggie', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'AUGMENT_HOME', effortFlag: null },
@@ -83,7 +84,7 @@ function buildWslCommand(distro, bin, args = []) {
 /**
  * Select failover CLI when primary provider hits a usage/quota limit.
  */
-function pickQuotaFailoverCli(primaryId, installedIds = [], preferredOrder = ['antigravity', 'claude', 'codex', 'gemini', 'opencode']) {
+function pickQuotaFailoverCli(primaryId, installedIds = [], preferredOrder = ['antigravity', 'claude', 'codex', 'kilocode', 'opencode', 'freebuff', 'gemini']) {
   const installedSet = new Set(installedIds.map((x) => String(x).toLowerCase()));
   const primary = String(primaryId || '').toLowerCase();
   for (const candidate of preferredOrder) {
