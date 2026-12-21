@@ -21,6 +21,8 @@ import {
 import {
   AGENT_COLOR_SWATCHES,
   Agent,
+  AgentScopeAccess,
+  AgentScopeWing,
   BUILTIN_CAPABILITIES,
   MemoryMode,
   MemoryNote,
@@ -824,6 +826,135 @@ export const AgentStudio: React.FC<Props> = ({
               }
             />
           )}
+
+          <div className="scope-editor">
+            <div className="panel-title" style={{ marginBottom: 8 }}>
+              <Sparkles size={14} color="var(--accent)" />
+              Scope &amp; Guardrails (Auto-Injected into Boot Prompt &amp; AGENTS.md)
+            </div>
+            <div className="form-grid">
+              <div className="field">
+                <label>Wing</label>
+                <select
+                  className="input"
+                  value={agent.scope?.wing || 'development'}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: e.target.value as AgentScopeWing,
+                        access: a.scope?.access || 'read-write',
+                        allowedPaths: a.scope?.allowedPaths || [],
+                        deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: a.scope?.noCodeEdit,
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                >
+                  <option value="executive">executive</option>
+                  <option value="development">development</option>
+                  <option value="qa">qa</option>
+                  <option value="security">security</option>
+                  <option value="growth">growth</option>
+                  <option value="ops">ops</option>
+                  <option value="custom">custom</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Access Mode</label>
+                <select
+                  className="input"
+                  value={agent.scope?.access || 'read-write'}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: a.scope?.wing || 'development',
+                        access: e.target.value as AgentScopeAccess,
+                        allowedPaths: a.scope?.allowedPaths || [],
+                        deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: e.target.value === 'read-only',
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                >
+                  <option value="read-only">read-only (no code edits)</option>
+                  <option value="read-write">read-write</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Allowed Paths (comma-separated globs)</label>
+                <input
+                  className="input mono"
+                  placeholder="desktop/src/**, docs/**"
+                  value={(agent.scope?.allowedPaths || []).join(', ')}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: a.scope?.wing || 'development',
+                        access: a.scope?.access || 'read-write',
+                        allowedPaths: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                        deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: a.scope?.noCodeEdit,
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>Denied Paths (comma-separated globs)</label>
+                <input
+                  className="input mono"
+                  placeholder=".env*, **/*.key, infra/secrets/**"
+                  value={(agent.scope?.deniedPaths || []).join(', ')}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: a.scope?.wing || 'development',
+                        access: a.scope?.access || 'read-write',
+                        allowedPaths: a.scope?.allowedPaths || [],
+                        deniedPaths: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: a.scope?.noCodeEdit,
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <div className="field" style={{ marginTop: 8 }}>
+              <label>Guardrail Rules (one per line)</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                placeholder="Never force-push main&#10;Ask before deleting files"
+                value={(agent.scope?.rules || []).join('\n')}
+                onChange={(e) =>
+                  onUpdate((a) => ({
+                    ...a,
+                    scope: {
+                      wing: a.scope?.wing || 'development',
+                      access: a.scope?.access || 'read-write',
+                      allowedPaths: a.scope?.allowedPaths || [],
+                      deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                      rules: e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+                      noCodeEdit: a.scope?.noCodeEdit,
+                    },
+                    updated_at: new Date().toISOString(),
+                  }))
+                }
+              />
+            </div>
+          </div>
         </div>
       )}
 
