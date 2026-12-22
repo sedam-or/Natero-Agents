@@ -12,7 +12,7 @@ A local-first multi-agent desktop studio with native MCP delegation, automatic s
 [![Linux AppImage](https://img.shields.io/badge/Linux-.AppImage-1d4ed8.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
 [![Windows exe](https://img.shields.io/badge/Windows-.exe-2563eb.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
 [![Official Website](https://img.shields.io/badge/website-natero.web.id-1d4ed8.svg)](https://natero.web.id/)
-[![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-ff4d2a.svg)](https://github.com/sedam-or/Natero-Agents/releases/tag/v1.0.0)
+[![Release v1.0.8](https://img.shields.io/badge/release-v1.0.8-ff4d2a.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
 [![Zero Cloud Lock-In](https://img.shields.io/badge/privacy-local--first-047857.svg)](https://natero.web.id/privacy)
 [![llms.txt](https://img.shields.io/badge/GEO-llms.txt-0369a1.svg)](https://natero.web.id/llms.txt)
 
@@ -69,13 +69,13 @@ Get-FileHash .\Natero.Setup.*.exe -Algorithm SHA256
 
 ## ✨ Why Natero?
 
-- 🤖 **Real Interactive Terminals, Multi-Agent Native:** Run 26+ local AI coding CLIs (`agy`, `claude`, `codex`, `opencode`, `gemini`, `kiro-cli`, `aider`, `copilot`, `goose`, `qwen`) or native shells side by side.
-- 🔄 **True Session Auto-Resume:** Reopen any project and every agent restores its exact previous session ID automatically — zero repeated context setup.
-- 🧠 **Zero-Friction MCP & `natero-ctl`:** Every spawned terminal receives native `natero` MCP tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `memory_*`, `tasks_*`, `mail_*`) plus `natero-ctl` in `PATH`.
-- ⚖️ **Anti-Yes-Man Reviews & Decision Ledger:** Pair independent models (`author !== reviewer`) and record verdicts inside a tamper-evident SHA-256 hash-chained ledger.
-- 🏢 **Virtual Office & QA Runners:** Switchable office themes with automatic 2D Isometric SVG fallback, plus unified Playwright, opt-in Chrome CDP, Mobile, Desktop E2E, and preview-before-publish gates.
-- ☀️ **Light & Dark Glass Themes:** Crisp WCAG-minded themes with automatic Light-adapted ANSI terminal contrast so output stays sharp and readable.
-- 🔒 **Local-First Privacy:** Zero mandatory cloud account, zero telemetry, atomic `state.json` writes with `.bak` recovery, `sandbox: true`, and `shell: false`.
+- 🤖 **Real Interactive Terminals, Multi-Agent Native:** Run 26+ local AI coding CLIs (`agy`, `claude`, `codex`, `opencode`, `kilo`, `freebuff`, `gemini`, `kiro-cli`, `aider`, `copilot`, `goose`, `qwen`) or native shells side by side with **AI Setup Architect** (Proposal-First Approval Gate + Architecture Diagram).
+- 🧭 **Command Center (Macro → Micro) & Embedded 3D Virtual Office:** Track high-level **Milestones & Sprints**, decompose them into atomic **Backlog** tickets (`TRL-S1-01..N`) with isolated 24h TTL Git worktrees, resolve escalations in the **Central Decision Input Queue**, and watch live crew activity in the **embedded 2-floor 3D Virtual Office**.
+- 🔄 **True Session Auto-Resume & Custom Workspace Logos:** Reopen any project and every agent restores its exact previous session ID automatically; personalize each workspace with a sanitized custom PNG/JPG/WebP logo.
+- 🧠 **Zero-Friction Scoped MCP & `.natero/agents.json`:** Single-source role manifest synced 1:1 to `.agents/agents/` and `.agents/skills/` with strict per-agent `NATERO_ALLOWED_TOOLS` allowlists (`agents_*`, `tasks_handoff`, `worktree_status`, `milestone_decompose`, `report_publish`, `qa_run`, `ci_status`, `ci_logs`, `security_scan`, `integration_status`, `blueprint_propose`).
+- 📬 **Unified Inbox, Major-Only CEO Reports & Anti-Yes-Man Ledger:** Wake CEO Lead with automatic read-triage, Accept/Reject incoming agent mail with auto-revision replies, read concise Executive Reports mirrored to `.natero/reports/`, and seal verdicts in a SHA-256 hash-chained Decision Ledger.
+- 🏢 **Enterprise Integrations Hub & QA/CI Provisioner:** Explicit 6-state health monitoring (`unconfigured` → `connected` → `degraded` / `rate_limited` / `auth_expired`) for Jira, Argo CD/K3s, GitHub Actions, Linear/GitLab, Figma/Penpot, Grafana/SigNoz, and ChatOps using Zero-Read Secret Brokers and human approval gates.
+- 🔒 **Local-First Privacy & Hardened Security:** Zero mandatory cloud account, zero telemetry, atomic `state.json` writes with `.bak` recovery, `sandbox: true`, `shell: false`, SSRF/quarantine guards, and global WCAG 1.4.13 500 ms tooltips.
 
 ---
 

@@ -41,6 +41,13 @@ const ALL_NATERO_TOOLS = Object.freeze([
   'mail_list',
   'blueprint_preview',
   'blueprint_propose',
+  'milestone_decompose',
+  'report_publish',
+  'qa_run',
+  'ci_status',
+  'ci_logs',
+  'security_scan',
+  'integration_status',
 ]);
 const ALL_NATERO_TOOLS_SET = new Set(ALL_NATERO_TOOLS);
 
@@ -54,6 +61,10 @@ const TOOL_PRESETS = Object.freeze({
     'mail_send',
     'mail_list',
     'blueprint_preview',
+    'ci_status',
+    'ci_logs',
+    'security_scan',
+    'integration_status',
   ],
   'scoped-ic': [
     'agents_list',
@@ -65,6 +76,9 @@ const TOOL_PRESETS = Object.freeze({
     'worktree_status',
     'mail_send',
     'mail_list',
+    'qa_run',
+    'ci_status',
+    'integration_status',
   ],
   coordinator: [...ALL_NATERO_TOOLS],
 });

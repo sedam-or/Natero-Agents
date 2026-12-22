@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Camera,
   Check,
   Crown,
   FolderOpen,
   FolderPlus,
   GitBranch,
   Moon,
+  RotateCcw,
   Search,
   Sparkles,
   Sun,
@@ -36,6 +38,8 @@ interface Props {
   onOpenSetup?: (journeyId?: string) => void;
   onSelectProject: (roomId: string, openWizard?: boolean) => void;
   onDeleteProject: (roomId: string) => void;
+  onChangeProjectLogo?: (roomId: string) => Promise<void>;
+  onResetProjectLogo?: (roomId: string) => void;
 }
 
 export const ProjectMenu: React.FC<Props> = ({
@@ -48,6 +52,8 @@ export const ProjectMenu: React.FC<Props> = ({
   onOpenSetup,
   onSelectProject,
   onDeleteProject,
+  onChangeProjectLogo,
+  onResetProjectLogo,
 }) => {
   const [branches, setBranches] = useState<Record<string, string | null>>({});
   const [query, setQuery] = useState('');
@@ -306,12 +312,39 @@ export const ProjectMenu: React.FC<Props> = ({
                   >
                     <div className="project-card-top">
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
-                        <div
-                          className="room-monogram"
-                          style={{ width: 34, height: 34, borderRadius: 9, background: accent }}
-                        >
-                          {room.name.slice(0, 2).toUpperCase()}
-                          {liveCount > 0 && <span className="status-dot running" />}
+                        <div className="ws-logo-wrap" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="room-monogram ws-logo-btn"
+                            style={{
+                              width: 38,
+                              height: 38,
+                              borderRadius: 10,
+                              background: room.logo_data_url ? 'transparent' : accent,
+                            }}
+                            onClick={() => onChangeProjectLogo?.(room.id)}
+                            data-tip="Update Workspace Logo|Upload PNG, JPG, or WebP logo for this project"
+                          >
+                            {room.logo_data_url ? (
+                              <img src={room.logo_data_url} alt={`${room.name} logo`} className="ws-logo-img" />
+                            ) : (
+                              room.name.slice(0, 2).toUpperCase()
+                            )}
+                            <span className="ws-logo-cam" aria-hidden="true">
+                              <Camera size={10} />
+                            </span>
+                            {liveCount > 0 && <span className="status-dot running" />}
+                          </button>
+                          {room.logo_data_url && onResetProjectLogo && (
+                            <button
+                              type="button"
+                              className="icon-btn ws-logo-reset"
+                              onClick={() => onResetProjectLogo(room.id)}
+                              data-tip="Reset Workspace Logo|Restore default monogram"
+                            >
+                              <RotateCcw size={10} />
+                            </button>
+                          )}
                         </div>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

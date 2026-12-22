@@ -10,6 +10,7 @@ const {
   powerSaveBlocker,
   Menu,
   nativeTheme,
+  nativeImage,
   screen,
   crashReporter,
 } = require('electron');
@@ -52,6 +53,8 @@ const { createWin32PtyBridge } = require('./pty/win32-bridge.cjs');
 const { CLI_CATALOG, diagnoseCliStart } = require('./cli/catalog.cjs');
 const { buildMultiAccountSpawnEnv, buildSshCommand, createPowerSaveController } = require('./cli/runtime.cjs');
 const { SECRET_BROKERS } = require('./security/secret-broker.cjs');
+const { createBrokerAdapters } = require('./security/broker-adapters.cjs');
+const workspaceLogo = require('./security/workspace-logo.cjs');
 const { scanUntrustedText } = require('./security/prompt-injection.cjs');
 const { evaluateCommandPolicy, getPolicySummary } = require('./security/permission-policy.cjs');
 const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
@@ -62,6 +65,10 @@ const architect = require('./architect/system-context.cjs');
 const handoffEngine = require('./orchestration/handoff-engine.cjs');
 const agentManifest = require('./orchestration/agent-manifest.cjs');
 const worktreeManager = require('./orchestration/worktree-manager.cjs');
+const milestoneEngine = require('./orchestration/milestone-engine.cjs');
+const enterpriseHub = require('./integrations/enterprise-hub.cjs');
+const toolProvisioner = require('./qa/tool-provisioner.cjs');
+const secretBrokerAdapters = createBrokerAdapters();
 const officeSm = require('./m5/office-state-machine.cjs');
 const qaRunners = require('./m5/qa-runners.cjs');
 const tailscaleBridge = require('./m6/tailscale-bridge.cjs');
@@ -3041,12 +3048,95 @@ function startOrchestrationServer() {
             return sendJson(200, { ok: true, leases: listRes.value });
           }
 
+          if (rest === '/milestones/decompose' && req.method === 'POST') {
+            const milestones = Array.isArray(room.milestones) ? room.milestones : [];
+            const ms = milestones.find((m) => m.id === body.milestoneId || m.code === body.milestoneId);
+            const prop = milestoneEngine.proposeMilestoneDecomposition(ms, body.tasks);
+            if (!prop.ok) return sendJson(400, prop);
+            room.milestones = milestones.map((m) => (m.id === prop.milestone.id ? prop.milestone : m));
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(200, { ok: true, milestone: prop.milestone });
+          }
+
+          if (rest === '/reports' && req.method === 'POST') {
+            const val = milestoneEngine.validateExecutiveReport(
+              { ...body, author_agent: body.author_agent || sessionAuth.agentName || 'CEO Lead' },
+              { majorOnly: true }
+            );
+            if (!val.ok) return sendJson(400, val);
+            const mdPath = milestoneEngine.mirrorReportToDisk(room.workspace_path, val.report);
+            const stored = { ...val.report, disk_path: mdPath };
+            room.executive_reports = [...(room.executive_reports || []), stored];
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(201, { ok: true, report: stored });
+          }
+
+          if (rest === '/qa/run' && req.method === 'POST') {
+            const allowedQa = new Set(['node-test', 'tsc', 'playwright']);
+            if (!allowedQa.has(body.runner)) {
+              return sendJson(400, { ok: false, error: `Unsupported QA runner '${String(body.runner || '')}'` });
+            }
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: body.runner,
+              workspacePath: room.workspace_path,
+              options: { target: body.target },
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/ci/status' && req.method === 'POST') {
+            const allowedCi = new Set(['gh-pr-checks', 'argocd-status']);
+            if (!allowedCi.has(body.provider)) {
+              return sendJson(400, { ok: false, error: `Unsupported CI status provider '${String(body.provider || '')}'` });
+            }
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: body.provider,
+              workspacePath: room.workspace_path,
+              options: { prNumber: body.prNumber, appName: body.appName },
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/ci/logs' && req.method === 'POST') {
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: 'gh-run-failed',
+              workspacePath: room.workspace_path,
+              options: { runId: body.runId },
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/security/scan' && req.method === 'POST') {
+            const allowedSec = new Set(['gitleaks', 'semgrep', 'trivy']);
+            if (!allowedSec.has(body.scanner)) {
+              return sendJson(400, { ok: false, error: `Unsupported security scanner '${String(body.scanner || '')}'` });
+            }
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: body.scanner,
+              workspacePath: room.workspace_path,
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/integrations/status' && req.method === 'GET') {
+            return sendJson(200, {
+              ok: true,
+              integrations: enterpriseHub.buildDefaultIntegrations(room.enterprise_integrations || []),
+              brokers: Object.keys(secretBrokerAdapters),
+            });
+          }
+
           // Mail endpoints
           if (rest === '/mail' && req.method === 'GET') {
             return sendJson(200, room.mail || []);
           }
 
           if (rest === '/mail' && req.method === 'POST') {
+            const risk = milestoneEngine.scoreMailRisk(body.subject, body.body);
             const msg = {
               id: makeUuid(),
               from: sessionAuth.isHeadlessTest ? body.from || 'agent' : sessionAuth.agentName,
@@ -3055,6 +3145,9 @@ function startOrchestrationServer() {
               body: body.body || '',
               created_at: nowIso(),
               read: false,
+              status: risk.riskScore >= 50 ? 'quarantined' : 'pending',
+              risk_score: risk.riskScore,
+              risk_notes: risk.riskNotes,
             };
             room.mail = [...(room.mail || []), msg];
             room.updated_at = nowIso();
@@ -3257,6 +3350,45 @@ handleIpc('dialog:pickFolder', async (_e, defaultPath) => {
     properties: ['openDirectory', 'createDirectory'],
   });
   return res.canceled ? null : res.filePaths[0];
+});
+
+handleIpc('dialog:pickWorkspaceLogo', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choose Workspace Logo (PNG, JPG, or WebP)',
+    properties: ['openFile'],
+    filters: [{ name: 'Workspace Logo Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+  });
+  if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+  const target = res.filePaths[0];
+  let fd = null;
+  try {
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(target, flags);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return { ok: false, error: 'Selected path is not a regular file.' };
+    if (st.size > workspaceLogo.MAX_LOGO_INPUT_BYTES) {
+      return { ok: false, error: 'Image exceeds 2 MiB size limit.' };
+    }
+    const rawBuf = fs.readFileSync(fd);
+    const check = workspaceLogo.validateLogoBuffer(target, rawBuf);
+    if (!check.ok) return { ok: false, code: check.code, error: check.error };
+    const img = nativeImage.createFromBuffer(rawBuf);
+    if (img.isEmpty()) return { ok: false, error: 'Could not decode image buffer safely.' };
+    const resized = img.resize({ width: 128, height: 128, quality: 'good' });
+    const cleanPng = resized.toPNG();
+    const dataUrl = `data:image/png;base64,${cleanPng.toString('base64')}`;
+    const verified = workspaceLogo.validateLogoDataUrl(dataUrl);
+    if (!verified.ok) return { ok: false, code: verified.code, error: verified.error };
+    return { ok: true, dataUrl: verified.value, bytes: cleanPng.length };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : 'Failed to load workspace logo' };
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
 });
 
 handleIpc('dialog:importTextFile', async () => {
@@ -4515,6 +4647,154 @@ handleIpc('orchestration:worktreeRemove', (_e, payload) => {
   });
   if (!res.ok) return { ok: false, code: res.error.code, error: res.error.message };
   return { ok: true, ...res.value };
+});
+
+handleIpc('milestones:create', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = milestoneEngine.createMilestone(room, payload);
+  if (!res.ok) return res;
+  room.milestones = [...(room.milestones || []), res.milestone];
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, milestone: res.milestone, room };
+});
+
+handleIpc('milestones:propose', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const ms = (room.milestones || []).find((m) => m.id === payload?.milestoneId);
+  const res = milestoneEngine.proposeMilestoneDecomposition(ms, payload?.tasks || []);
+  if (!res.ok) return res;
+  room.milestones = (room.milestones || []).map((m) => (m.id === res.milestone.id ? res.milestone : m));
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, milestone: res.milestone, room };
+});
+
+handleIpc('milestones:approve', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const res = milestoneEngine.approveMilestoneDecomposition(state.rooms[rIdx], payload?.milestoneId, {
+    humanApproved: Boolean(payload?.humanApproved),
+    editedTasks: payload?.editedTasks || null,
+  });
+  if (!res.ok) return res;
+  state.rooms[rIdx] = res.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, createdTasks: res.createdTasks, room: res.room };
+});
+
+handleIpc('milestones:transition', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const res = milestoneEngine.transitionMilestoneStatus(state.rooms[rIdx], payload?.milestoneId, payload?.targetStatus, {
+    humanApproved: Boolean(payload?.humanApproved),
+    humanOverride: Boolean(payload?.humanOverride),
+    reason: payload?.reason || '',
+  });
+  if (!res.ok) return res;
+  state.rooms[rIdx] = res.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, idempotent: res.idempotent, room: res.room };
+});
+
+handleIpc('reports:publish', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const val = milestoneEngine.validateExecutiveReport(payload, { majorOnly: payload?.majorOnly !== false });
+  if (!val.ok) return val;
+  const mdPath = milestoneEngine.mirrorReportToDisk(room.workspace_path, val.report);
+  const stored = { ...val.report, disk_path: mdPath };
+  room.executive_reports = [...(room.executive_reports || []), stored];
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, report: stored, room };
+});
+
+handleIpc('mail:decide', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const res = milestoneEngine.applyMailAction(state.rooms[rIdx], payload?.mailId, payload?.action, {
+    reason: payload?.reason || '',
+    humanOverride: Boolean(payload?.humanOverride),
+  });
+  if (!res.ok) return res;
+  state.rooms[rIdx] = res.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, idempotent: res.idempotent, mail: res.mail, revisionMail: res.revisionMail || null, room: res.room };
+});
+
+handleIpc('qa:discover', async (_e, workspacePath) => {
+  const tools = await toolProvisioner.discoverQaTools({ cwd: workspacePath || process.cwd() });
+  return { ok: true, tools };
+});
+
+handleIpc('qa:run', async (_e, payload) => {
+  return await toolProvisioner.runAllowlistedTool({
+    runnerId: payload?.runnerId,
+    workspacePath: payload?.workspacePath || process.cwd(),
+    options: payload?.options || {},
+  });
+});
+
+handleIpc('integrations:list', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  return {
+    ok: true,
+    integrations: enterpriseHub.buildDefaultIntegrations(room?.enterprise_integrations || []),
+    brokers: Object.keys(secretBrokerAdapters),
+  };
+});
+
+handleIpc('integrations:configure', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = enterpriseHub.configureIntegration(room.enterprise_integrations || [], payload?.id, payload?.patch || {});
+  if (!res.ok) return res;
+  room.enterprise_integrations = res.integrations;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, integration: res.integration, integrations: res.integrations };
+});
+
+handleIpc('integrations:probe', async (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = await enterpriseHub.probeIntegrationLive(room.enterprise_integrations || [], payload?.id, {
+    cwd: room.workspace_path || process.cwd(),
+  });
+  if (!res.ok) return res;
+  room.enterprise_integrations = res.integrations;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, integration: res.integration, integrations: res.integrations };
+});
+
+handleIpc('integrations:authorize', (_e, payload) => {
+  return enterpriseHub.authorizeIntegrationAction(payload || {});
 });
 
 function cleanupAllSessions() {

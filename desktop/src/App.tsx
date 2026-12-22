@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Box,
   Brain,
   ChevronDown,
   Code2,
@@ -12,22 +11,21 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
-  GitPullRequest,
   Globe,
   Kanban,
-  Layers,
-  MonitorPlay,
-  Scale,
-  Shield,
-  Smartphone,
   Mail,
+  MonitorPlay,
   Moon,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
   Plus,
+  Scale,
   Search,
+  Shield,
   Sliders,
+  Smartphone,
   Square,
   Sun,
   Terminal,
@@ -41,6 +39,8 @@ import {
   AgentRunStatus,
   AppState,
   IdeOption,
+  MailMessage,
+  MilestoneItem,
   PROVIDER_PRESETS,
   Room,
   TaskItem,
@@ -54,23 +54,10 @@ import { AgentStudio } from './components/AgentStudio';
 import { AgentSessionMeta, ConsoleWorkspace } from './components/ConsoleWorkspace';
 import { MemoryVault } from './components/MemoryVault';
 import { BacklogBoard } from './components/BacklogBoard';
-import { MailInbox } from './components/MailInbox';
+import { InboxTab, MailInbox } from './components/MailInbox';
 import { NateroMascot } from './components/NateroMascot';
 import { InlineBrowserPane } from './components/InlineBrowserPane';
 import { M2ControlPanel } from './components/M2ControlPanel';
-import {
-  IsolatedWorkspace,
-  MultiWorkspaceRail,
-  WingId,
-  WingTemplateId,
-  buildDefaultWorkspaces,
-  buildTemplateWorkspaces,
-} from './components/MultiWorkspaceRail';
-import {
-  HandoffContractItem,
-  HandoffDrawer,
-  INITIAL_HANDOFF_CONTRACTS,
-} from './components/HandoffDrawer';
 import { M3SetupWizards } from './components/M3SetupWizards';
 import {
   DisagreementLedgerDrawer,
@@ -80,13 +67,14 @@ import {
   LedgerDecisionEntry,
 } from './components/DisagreementLedgerDrawer';
 import { getRoleAvatarUrl } from './utils/roleAvatar';
-import { VirtualOfficePane } from './components/VirtualOfficePane';
 import { SetupArchitectPane } from './components/SetupArchitectPane';
 import { QaRunnersDrawer } from './components/QaRunnersDrawer';
 import { M6RemoteDrawer } from './components/M6RemoteDrawer';
+import { CommandCenterPane } from './components/CommandCenterPane';
+import { TooltipProvider } from './components/TooltipProvider';
 
 type ScreenMode = 'projects' | 'workspace';
-type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
+type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
 
 export default function App() {
@@ -145,22 +133,20 @@ export default function App() {
     }
   });
   const [ideMenuOpen, setIdeMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [m2PanelOpen, setM2PanelOpen] = useState(false);
-  const [wingsOpen, setWingsOpen] = useState(false);
   const [architectOpen, setArchitectOpen] = useState(false);
-  const [handoffOpen, setHandoffOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
-  const [officeOpen, setOfficeOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [reviews, setReviews] = useState<DiversityReviewItem[]>(INITIAL_REVIEWS);
   const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
-  const [activeWing, setActiveWing] = useState<WingId>('ceo');
-  const [workspacesByRoom, setWorkspacesByRoom] = useState<Record<string, IsolatedWorkspace[]>>({});
-  const [handoffs, setHandoffs] = useState<HandoffContractItem[]>(INITIAL_HANDOFF_CONTRACTS);
+  const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
+  const [inboxFocusTab, setInboxFocusTab] = useState<InboxTab>('all');
   const ideDropdownRef = useRef<HTMLDivElement | null>(null);
+  const moreDropdownRef = useRef<HTMLDivElement | null>(null);
   const [statusByAgent, setStatusByAgent] = useState<Record<string, AgentRunStatus>>({});
   const [sessionMetaByAgent, setSessionMetaByAgent] = useState<Record<string, AgentSessionMeta>>({});
   const [delegationByAgent, setDelegationByAgent] = useState<Record<string, AgentDelegationEvent>>({});
@@ -412,23 +398,40 @@ export default function App() {
     notify(`Opening ${activeRoom.name} in ${targetIde.label}`);
   };
 
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (!moreDropdownRef.current?.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [moreMenuOpen]);
+
   const unreadMailCount = useMemo(() => {
     if (!activeRoom) return 0;
-    return activeRoom.mail.filter((m) => !m.read).length;
+    return activeRoom.mail.filter(
+      (m) =>
+        !m.read &&
+        m.status !== 'waked' &&
+        m.status !== 'accepted' &&
+        m.status !== 'rejected' &&
+        m.status !== 'revision_sent'
+    ).length;
   }, [activeRoom]);
 
   const filteredAgents = useMemo(() => {
     if (!activeRoom) return [];
     const q = agentSearch.trim().toLowerCase();
-    const wingFilter = (activeRoom.active_wing || activeWing || 'ceo').toLowerCase();
-    const wingMatches = (a: Agent) => {
-      if (wingFilter === 'ceo') return true;
-      const w = (a.scope?.wing || a.group || '').toLowerCase();
-      if (wingFilter === 'dev') return w === 'dev' || w === 'development' || w === 'engineering' || !w;
-      return w === wingFilter || a.role.toLowerCase().includes(wingFilter);
-    };
     return activeRoom.agents.filter((a) => {
-      if (!wingMatches(a)) return false;
       const st = statusByAgent[a.id] || 'idle';
       if (agentFilter === 'live' && st !== 'running') return false;
       if (agentFilter === 'idle' && st === 'running') return false;
@@ -437,10 +440,11 @@ export default function App() {
         a.name.toLowerCase().includes(q) ||
         a.role.toLowerCase().includes(q) ||
         (a.group || '').toLowerCase().includes(q) ||
+        (a.scope?.wing || '').toLowerCase().includes(q) ||
         a.provider.toLowerCase().includes(q)
       );
     });
-  }, [activeRoom, agentSearch, agentFilter, statusByAgent, activeWing]);
+  }, [activeRoom, agentSearch, agentFilter, statusByAgent]);
 
   const totalAgentsAllRooms = useMemo(
     () => (state ? state.rooms.reduce((acc, r) => acc + r.agents.length, 0) : 0),
@@ -526,20 +530,23 @@ export default function App() {
         setWizardState({ open: true, initial: false });
       } else if (key === '1') {
         e.preventDefault();
-        setActiveTab('console');
+        setActiveTab('command');
       } else if (key === '2') {
         e.preventDefault();
-        setActiveTab('studio');
+        setActiveTab('console');
       } else if (key === '3') {
         e.preventDefault();
-        setActiveTab('memory');
+        setActiveTab('studio');
       } else if (key === '4') {
         e.preventDefault();
-        setActiveTab('backlog');
+        setActiveTab('memory');
       } else if (key === '5') {
         e.preventDefault();
-        setActiveTab('mail');
+        setActiveTab('backlog');
       } else if (key === '6') {
+        e.preventDefault();
+        setActiveTab('mail');
+      } else if (key === '7') {
         e.preventDefault();
         setActiveTab('browser');
       }
@@ -715,6 +722,223 @@ export default function App() {
     }
   };
 
+  const handleChangeWorkspaceLogo = async (roomId: string) => {
+    if (!state || !window.nateroAPI.pickWorkspaceLogo) return;
+    const res = await window.nateroAPI.pickWorkspaceLogo();
+    if (!res || res.canceled) return;
+    if (!res.ok || !res.dataUrl) {
+      notify(res.error || 'Logo upload rejected');
+      return;
+    }
+    const next: AppState = {
+      ...state,
+      rooms: state.rooms.map((r) =>
+        r.id === roomId
+          ? { ...r, logo_data_url: res.dataUrl, updated_at: new Date().toISOString() }
+          : r
+      ),
+    };
+    persistState(next);
+    notify('Updated workspace logo (sanitized 128x128 PNG)');
+  };
+
+  const handleResetWorkspaceLogo = (roomId: string) => {
+    if (!state) return;
+    const next: AppState = {
+      ...state,
+      rooms: state.rooms.map((r) =>
+        r.id === roomId
+          ? { ...r, logo_data_url: null, updated_at: new Date().toISOString() }
+          : r
+      ),
+    };
+    persistState(next);
+    notify('Reset workspace logo to monogram');
+  };
+
+  const handleWakeAgentWithMail = async (mail: MailMessage, agent: Agent) => {
+    if (!activeRoom) return;
+    // Automatically mark mail read + waked so it immediately leaves Unread and stays in All
+    if (window.nateroAPI.mailDecide) {
+      await window.nateroAPI.mailDecide({
+        roomId: activeRoom.id,
+        mailId: mail.id,
+        action: 'wake',
+      });
+    } else {
+      updateActiveRoom((r) => ({
+        ...r,
+        mail: r.mail.map((m) =>
+          m.id === mail.id ? { ...m, read: true, status: 'waked', waked_at: new Date().toISOString() } : m
+        ),
+      }));
+    }
+    await handleWakeAgentWithPrompt(agent, `Agent Mail [${mail.subject}]: ${mail.body}`);
+    notify(`Waked ${agent.name} with mail (marked read & moved out of Unread)`);
+  };
+
+  const handleDecideMail = async (
+    mail: MailMessage,
+    action: 'accept' | 'reject',
+    reason = '',
+    humanOverride = false
+  ) => {
+    if (!activeRoom || !window.nateroAPI.mailDecide) return;
+    const res = await window.nateroAPI.mailDecide({
+      roomId: activeRoom.id,
+      mailId: mail.id,
+      action,
+      reason,
+      humanOverride,
+    });
+    if (!res.ok) {
+      notify(res.error || `Could not ${action} mail`);
+      return;
+    }
+    if (action === 'reject' && res.revisionMail) {
+      const senderAgent = activeRoom.agents.find(
+        (a) => a.name.toLowerCase() === mail.from.toLowerCase()
+      );
+      if (senderAgent) {
+        await handleWakeAgentWithPrompt(
+          senderAgent,
+          `[Revision Requested] ${mail.subject}\nBoss directive: ${reason || 'Please revise and resubmit.'}`
+        );
+      }
+      notify(`Rejected mail & sent revision reply to ${mail.from}`);
+    } else {
+      notify(`Accepted '${mail.subject}'`);
+    }
+  };
+
+  const handleCaptureCeoReport = async () => {
+    if (!activeRoom || !window.nateroAPI.reports?.publish) return;
+    const ceo = activeRoom.agents.find((a) => a.coordinator) || activeRoom.agents[0];
+    if (!ceo) {
+      notify('No coordinator / CEO agent found in this workspace.');
+      return;
+    }
+    const buf = await window.nateroAPI.ptyBuffer(ceo.id).catch(() => null);
+    const plain = (buf?.plain || '').trim();
+    const lines = plain
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 3);
+    const summaryText =
+      lines.slice(-4).join(' ').slice(0, 420) ||
+      `Executive snapshot captured from ${ceo.name} (${activeRoom.name}).`;
+    const res = await window.nateroAPI.reports.publish({
+      roomId: activeRoom.id,
+      trigger: 'sprint_review',
+      title: `${ceo.name} Executive Update`,
+      verdict: 'needs_human_decision',
+      executive_summary: summaryText,
+      findings: lines.slice(-3).map((l) => l.slice(0, 140)),
+      decisions_needed: [],
+      evidence_refs: [`pty:${ceo.name}`],
+      author_agent: ceo.name,
+      majorOnly: true,
+    });
+    if (!res.ok) {
+      notify(res.error || 'Could not publish CEO report');
+      return;
+    }
+    notify(`Captured Executive Report (${res.report?.id})`);
+  };
+
+  const handleAskCeoDecompose = async (ms: MilestoneItem) => {
+    if (!activeRoom) return;
+    const ceo = activeRoom.agents.find((a) => a.coordinator) || activeRoom.agents[0];
+    if (!ceo) {
+      notify('Add a CEO Lead / coordinator agent first.');
+      return;
+    }
+    const prompt = [
+      `Decompose Milestone ${ms.code} (${ms.sprint}): "${ms.title}"`,
+      ms.objective ? `Objective: ${ms.objective}` : '',
+      ms.success_criteria.length > 0 ? `Success criteria:\n- ${ms.success_criteria.join('\n- ')}` : '',
+      `Call MCP tool milestone_decompose with milestone_id="${ms.id}" and concrete atomic Backlog tasks (title, description, owner_role, acceptance_criteria, depends_on, max_cycles). Do NOT modify source files until Boss approves.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    await handleWakeAgentWithPrompt(ceo, prompt);
+    notify(`Dispatched decomposition request for ${ms.code} to ${ceo.name}`);
+  };
+
+  const handleSteerDecision = async (payload: {
+    kind: 'milestone' | 'task' | 'report';
+    id: string;
+    verdict: 'approve' | 'revise' | 'block';
+    note: string;
+  }) => {
+    if (!activeRoom) return;
+    const now = new Date().toISOString();
+    const ceo = activeRoom.agents.find((a) => a.coordinator) || activeRoom.agents[0] || null;
+
+    if (payload.kind === 'task') {
+      const task = activeRoom.tasks.find((t) => t.id === payload.id);
+      updateActiveRoom((r) => ({
+        ...r,
+        tasks: r.tasks.map((t) =>
+          t.id === payload.id
+            ? {
+                ...t,
+                status: payload.verdict === 'approve' ? 'done' : 'in-progress',
+                needs_decision: false,
+                decision_prompt: null,
+                blocked_reason: null,
+                updated_at: now,
+              }
+            : t
+        ),
+      }));
+      const targetAg =
+        (task?.assigned_agent_id && activeRoom.agents.find((a) => a.id === task.assigned_agent_id)) || ceo;
+      if (targetAg && payload.verdict === 'revise') {
+        await handleWakeAgentWithPrompt(
+          targetAg,
+          `[Boss Decision on ${task?.ticket_id || payload.id}] ${payload.note}`
+        );
+      }
+      notify(`Recorded Boss decision (${payload.verdict}) on ${task?.ticket_id || 'task'}`);
+      return;
+    }
+
+    if (payload.kind === 'report') {
+      updateActiveRoom((r) => ({
+        ...r,
+        executive_reports: (r.executive_reports || []).map((rep) =>
+          rep.id === payload.id
+            ? { ...rep, status: payload.verdict === 'approve' ? 'accepted' : 'rejected' }
+            : rep
+        ),
+      }));
+      if (ceo && payload.verdict === 'revise') {
+        await handleWakeAgentWithPrompt(ceo, `[Boss Revision on Report ${payload.id}] ${payload.note}`);
+      }
+      notify(`Marked CEO report ${payload.verdict === 'approve' ? 'accepted' : 'revision requested'}`);
+      return;
+    }
+
+    // Milestone steering
+    updateActiveRoom((r) => ({
+      ...r,
+      milestones: (r.milestones || []).map((m) =>
+        m.id === payload.id
+          ? {
+              ...m,
+              directives: [...(m.directives || []), { text: payload.note, at: now }],
+              updated_at: now,
+            }
+          : m
+      ),
+    }));
+    if (ceo) {
+      await handleWakeAgentWithPrompt(ceo, `[Boss Steering Directive on Milestone ${payload.id}] ${payload.note}`);
+    }
+    notify(`Sent Milestone steering directive to ${ceo?.name || 'CEO Lead'}`);
+  };
+
   if (!state) {
     return (
       <div style={{ display: 'grid', placeItems: 'center', height: '100vh', color: 'var(--text-muted)' }}>
@@ -727,6 +951,7 @@ export default function App() {
   if (screen === 'projects' || !activeRoom) {
     return (
       <>
+        <TooltipProvider />
         <ProjectMenu
           rooms={state.rooms}
           detectedClis={detectedClis}
@@ -740,6 +965,8 @@ export default function App() {
           }}
           onSelectProject={handleSelectProject}
           onDeleteProject={handleDeleteProject}
+          onChangeProjectLogo={handleChangeWorkspaceLogo}
+          onResetProjectLogo={handleResetWorkspaceLogo}
         />
         <M3SetupWizards
           open={setupOpen}
@@ -757,6 +984,7 @@ export default function App() {
 
   return (
     <div className={`app-shell ${railCollapsed ? 'rail-collapsed' : ''}`}>
+      <TooltipProvider />
       {/* Column 1: Collapsible Projects Rail */}
       <aside className="rail">
         <div className="brand-header">
@@ -838,8 +1066,15 @@ export default function App() {
                 onClick={() => handleSelectProject(room.id, false)}
                 title={`${room.name} — ${room.workspace_path}`}
               >
-                <div className="room-monogram" style={{ background: accent }}>
-                  {room.name.slice(0, 2).toUpperCase()}
+                <div
+                  className="room-monogram"
+                  style={{ background: room.logo_data_url ? 'transparent' : accent, overflow: 'hidden' }}
+                >
+                  {room.logo_data_url ? (
+                    <img src={room.logo_data_url} alt={`${room.name} logo`} className="ws-logo-img" />
+                  ) : (
+                    room.name.slice(0, 2).toUpperCase()
+                  )}
                   {roomRunning > 0 && <span className="status-dot running" />}
                 </div>
                 {!railCollapsed && (
@@ -1175,9 +1410,17 @@ export default function App() {
             <div className="tabs">
               <button
                 type="button"
+                className={`tab-btn ${activeTab === 'command' ? 'active' : ''}`}
+                onClick={() => setActiveTab('command')}
+                data-tip="Command Center|Macro Milestones, Decision Input Queue, Live Collaboration & 3D Virtual Office|Ctrl+1"
+              >
+                <Compass size={13} /> Command
+              </button>
+              <button
+                type="button"
                 className={`tab-btn ${activeTab === 'console' ? 'active' : ''}`}
                 onClick={() => setActiveTab('console')}
-                title="Live CLI (Ctrl+1)"
+                data-tip="Live CLI Console|Interactive PTY terminals with auto-resume & MCP tools|Ctrl+2"
               >
                 <Terminal size={13} /> Live CLI
               </button>
@@ -1185,7 +1428,7 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'studio' ? 'active' : ''}`}
                 onClick={() => setActiveTab('studio')}
-                title="Agent Studio (Ctrl+2)"
+                data-tip="Agent Studio|Configure role prompts, scope, models, and .natero/agents.json sync|Ctrl+3"
               >
                 <Sliders size={13} /> Studio
               </button>
@@ -1193,7 +1436,7 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'memory' ? 'active' : ''}`}
                 onClick={() => setActiveTab('memory')}
-                title="Memory Vault (Ctrl+3)"
+                data-tip="Memory Vault|Shared project knowledge and per-agent notes synced to disk|Ctrl+4"
               >
                 <Brain size={13} /> Memory
                 <span className="tab-count tabular">
@@ -1204,7 +1447,7 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'backlog' ? 'active' : ''}`}
                 onClick={() => setActiveTab('backlog')}
-                title="Backlog Board (Ctrl+4)"
+                data-tip="Tactical Backlog|Specific atomic Kanban tasks linked to Milestones & isolated worktrees|Ctrl+5"
               >
                 <Kanban size={13} /> Backlog
                 <span className="tab-count tabular">{activeRoom.tasks.length}</span>
@@ -1213,9 +1456,9 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'mail' ? 'active' : ''}`}
                 onClick={() => setActiveTab('mail')}
-                title="Agent Mail (Ctrl+5)"
+                data-tip="Unified Inbox|Agent mail triage (Accept/Reject/Wake), approvals & Major CEO Reports|Ctrl+6"
               >
-                <Mail size={13} /> Mail
+                <Mail size={13} /> Inbox
                 <span className={`tab-count tabular ${unreadMailCount > 0 ? 'unread' : ''}`}>
                   {unreadMailCount > 0 ? unreadMailCount : activeRoom.mail.length}
                 </span>
@@ -1224,7 +1467,7 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'browser' ? 'active' : ''}`}
                 onClick={() => setActiveTab('browser')}
-                title="Sandboxed Inline Browser (Ctrl+6)"
+                data-tip="Inline Browser|Sandboxed preview browser for localhost dev servers and docs|Ctrl+7"
               >
                 <Globe size={13} /> Browser
               </button>
@@ -1237,7 +1480,7 @@ export default function App() {
                 type="button"
                 className="quiet-focus-restore-btn"
                 onClick={() => setQuietFocus(false)}
-                title="Quiet Focus Mode active — click to show Natero Bot"
+                data-tip="Quiet Focus Active|Click to restore live Natero status indicator"
               >
                 <Eye size={12} /> Quiet
               </button>
@@ -1266,7 +1509,7 @@ export default function App() {
               type="button"
               className="m3-topbar-btn"
               onClick={() => setArchitectOpen(true)}
-              title="AI Setup Architect Chat (System Prompt, Scope, Roles & Approval Gate)"
+              data-tip="AI Setup Architect|Chat with an AI CLI to design teams, prompts & scopes with Proposal Approval Gate"
               aria-label="Open Setup Architect"
             >
               <Wand2 size={13} color="var(--accent)" aria-hidden={true} />
@@ -1275,90 +1518,76 @@ export default function App() {
             <button
               type="button"
               className="m3-topbar-btn"
-              onClick={() => setWingsOpen(true)}
-              title="Multi-Workspace Wings & Templates"
-              aria-label="Open Multi-Workspace Wings"
-            >
-              <Layers size={13} color="var(--accent)" aria-hidden={true} />
-              <span className="m3-topbar-label">Wings</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setHandoffOpen(true)}
-              title="CEO Copilot Handoff Approvals"
-              aria-label="Open Handoff Approvals"
-            >
-              <GitPullRequest size={13} color="var(--signal-coral)" aria-hidden={true} />
-              <span className="m3-topbar-label">Handoffs</span>
-              {handoffs.filter((h) => h.status === 'pending').length > 0 && (
-                <span className="m3-coral-pill tabular">
-                  {handoffs.filter((h) => h.status === 'pending').length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setLedgerOpen(true)}
-              title="Cross-Model Disagreement Diff & Decision Ledger"
-              aria-label="Open Reviews and Decision Ledger"
-            >
-              <Scale size={13} color="var(--signal-coral)" aria-hidden={true} />
-              <span className="m3-topbar-label">Ledger</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setOfficeOpen(true)}
-              title="3D Virtual Office (Blender Themes & 2D Isometric Fallback)"
-              aria-label="Open Virtual Office"
-            >
-              <Box size={13} color="var(--accent)" aria-hidden={true} />
-              <span className="m3-topbar-label">Office</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
               onClick={() => setQaOpen(true)}
-              title="QA Runners (Playwright, Opt-In Chrome CDP, Mobile, Desktop E2E, Publish Gate)"
-              aria-label="Open QA Runners"
+              data-tip="QA, CI & Enterprise Hub|Run local QA/Security probes, inspect GitHub/Argo CD & manage Enterprise integrations"
+              aria-label="Open QA and Enterprise Hub"
             >
               <MonitorPlay size={13} color="var(--brand-cyan)" aria-hidden={true} />
-              <span className="m3-topbar-label">QA</span>
+              <span className="m3-topbar-label">QA &amp; CI</span>
             </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setRemoteOpen(true)}
-              title="Tailscale Remote, Android Companion, Jira QA & Loophole Auditor"
-              aria-label="Open Remote and QA Hub"
-            >
-              <Smartphone size={13} color="var(--accent)" aria-hidden={true} />
-              <span className="m3-topbar-label">Remote</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => {
-                setSetupJourneyId(null);
-                setSetupOpen(true);
-              }}
-              title="3-Step Setup Journeys (13 workflows)"
-              aria-label="Open 3-Step Setup Catalog"
-            >
-              <Compass size={13} color="var(--brand-cyan)" aria-hidden={true} />
-              <span className="m3-topbar-label">Setup</span>
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setM2PanelOpen(true)}
-              title="Security & CLI Hub (26 CLIs, Turbo Policy, Secret Brokers, Safety Lab)"
-              aria-label="Open Security & CLI Hub"
-            >
-              <Shield size={14} color="var(--accent)" />
-            </button>
+            <div className="topbar-more-wrap" ref={moreDropdownRef}>
+              <button
+                type="button"
+                className="m3-topbar-btn"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                aria-expanded={moreMenuOpen}
+                aria-label="More workspace tools"
+                data-tip="More Tools|Decision Ledger, Security & CLI Hub, Remote & Mobile, and 3-Step Setup Journeys"
+              >
+                <MoreHorizontal size={13} color="var(--text-secondary)" aria-hidden={true} />
+                <span className="m3-topbar-label">More</span>
+                <ChevronDown size={11} aria-hidden={true} />
+              </button>
+              {moreMenuOpen && (
+                <div className="topbar-more-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setLedgerOpen(true);
+                    }}
+                  >
+                    <Scale size={13} color="var(--signal-coral)" /> Decision Ledger
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setM2PanelOpen(true);
+                    }}
+                  >
+                    <Shield size={13} color="var(--accent)" /> Security &amp; CLI Hub
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setRemoteOpen(true);
+                    }}
+                  >
+                    <Smartphone size={13} color="var(--accent)" /> Remote &amp; Mobile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setSetupJourneyId(null);
+                      setSetupOpen(true);
+                    }}
+                  >
+                    <Compass size={13} color="var(--brand-cyan)" /> 3-Step Setup Journeys
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="ide-split-wrap" ref={ideDropdownRef}>
               <button
                 type="button"
@@ -1427,6 +1656,33 @@ export default function App() {
         </header>
 
         <div className={`stage ${activeTab === 'console' || activeTab === 'browser' ? 'stage-flush' : ''}`}>
+          {activeTab === 'command' && (
+            <CommandCenterPane
+              room={activeRoom}
+              activeBranch={activeBranch}
+              statusByAgent={statusByAgent}
+              delegationByAgent={delegationByAgent}
+              onSelectAgentConsole={(agentId) => {
+                setSelectedAgentId(agentId);
+                setActiveTab('console');
+              }}
+              onOpenBacklogForMilestone={(msId) => {
+                setBacklogMilestoneFilter(msId);
+                setActiveTab('backlog');
+              }}
+              onOpenInbox={(focus) => {
+                setInboxFocusTab(focus || 'all');
+                setActiveTab('mail');
+              }}
+              onOpenQaHub={() => setQaOpen(true)}
+              onChangeWorkspaceLogo={() => handleChangeWorkspaceLogo(activeRoom.id)}
+              onResetWorkspaceLogo={() => handleResetWorkspaceLogo(activeRoom.id)}
+              onAskCeoDecompose={handleAskCeoDecompose}
+              onSteerDecision={handleSteerDecision}
+              onNotify={notify}
+            />
+          )}
+
           {activeTab === 'console' && (
             <ConsoleWorkspace
               room={activeRoom}
@@ -1638,10 +1894,13 @@ export default function App() {
           {activeTab === 'backlog' && (
             <BacklogBoard
               room={activeRoom}
+              milestoneFilterId={backlogMilestoneFilter}
+              onSelectMilestoneFilter={setBacklogMilestoneFilter}
+              onJumpToCommandCenter={() => setActiveTab('command')}
               onUpdateRoomSettings={(patch) => {
                 updateActiveRoom((r) => ({ ...r, ...patch }));
               }}
-              onAddTask={(title, description, assignedAgentId, maxCycles = 3) => {
+              onAddTask={(title, description, assignedAgentId, maxCycles = 3, milestoneId = null) => {
                 const now = new Date().toISOString();
                 const rawPfx = (activeRoom.ticket_prefix || activeRoom.name || 'NTR')
                   .toUpperCase()
@@ -1661,6 +1920,8 @@ export default function App() {
                 const item: TaskItem = {
                   id: crypto.randomUUID(),
                   ticket_id: ticketId,
+                  milestone_id: milestoneId,
+                  sprint_label: `S${sprint}`,
                   title,
                   description,
                   status: 'todo',
@@ -1679,6 +1940,17 @@ export default function App() {
                   tasks: [...r.tasks, item],
                 }));
                 notify(`Added ticket ${ticketId}: '${title}'`);
+              }}
+              onEscalateTaskDecision={(taskId, prompt) => {
+                updateActiveRoom((r) => ({
+                  ...r,
+                  tasks: r.tasks.map((t) =>
+                    t.id === taskId
+                      ? { ...t, needs_decision: true, decision_prompt: prompt, updated_at: new Date().toISOString() }
+                      : t
+                  ),
+                }));
+                notify('Escalated task to Command Center Decision Input Queue');
               }}
               onUpdateTask={(taskId, title, description, assignedAgentId) => {
                 updateActiveRoom((r) => ({
@@ -1744,6 +2016,7 @@ export default function App() {
             <MailInbox
               room={activeRoom}
               selectedAgent={selectedAgent}
+              initialFilter={inboxFocusTab}
               onSendMail={(from, to, subject, body) => {
                 const now = new Date().toISOString();
                 updateActiveRoom((r) => ({
@@ -1758,6 +2031,7 @@ export default function App() {
                       body,
                       created_at: now,
                       read: false,
+                      status: 'pending',
                     },
                   ],
                 }));
@@ -1772,9 +2046,11 @@ export default function App() {
               onMarkAllRead={() => {
                 updateActiveRoom((r) => ({
                   ...r,
-                  mail: r.mail.map((m) => ({ ...m, read: true })),
+                  mail: r.mail.map((m) =>
+                    (m.risk_score || 0) >= 50 ? m : { ...m, read: true }
+                  ),
                 }));
-                notify('Marked all mail as read');
+                notify('Marked non-quarantined mail as read');
               }}
               onDeleteMail={(mailId) => {
                 updateActiveRoom((r) => ({
@@ -1783,8 +2059,12 @@ export default function App() {
                 }));
                 notify('Deleted mail');
               }}
-              onRunAgentWithMail={(agent, subject, body) => {
-                handleWakeAgentWithPrompt(agent, `Agent Mail [${subject}]: ${body}`);
+              onWakeAgentWithMail={handleWakeAgentWithMail}
+              onDecideMail={handleDecideMail}
+              onCaptureCeoReport={handleCaptureCeoReport}
+              onOpenConsoleForAgent={(aid) => {
+                setSelectedAgentId(aid);
+                setActiveTab('console');
               }}
             />
           )}
@@ -1796,11 +2076,13 @@ export default function App() {
                 screen === 'workspace' &&
                 !wizardState.open &&
                 !ideMenuOpen &&
+                !moreMenuOpen &&
                 !m2PanelOpen &&
-                !wingsOpen &&
-                !handoffOpen &&
                 !setupOpen &&
-                !ledgerOpen && !officeOpen && !architectOpen && !qaOpen && !remoteOpen
+                !ledgerOpen &&
+                !architectOpen &&
+                !qaOpen &&
+                !remoteOpen
               }
               onNotify={notify}
             />
@@ -1844,67 +2126,6 @@ export default function App() {
       />
 
       {m2PanelOpen && <M2ControlPanel onClose={() => setM2PanelOpen(false)} />}
-
-      <MultiWorkspaceRail
-        open={wingsOpen}
-        projectName={activeRoom.name}
-        workspaces={
-          workspacesByRoom[activeRoom.id] ||
-          buildDefaultWorkspaces(activeRoom.name, activeRoom.workspace_path, activeRoom.agents.length)
-        }
-        activeWing={activeWing}
-        pendingHandoffs={handoffs.filter((h) => h.status === 'pending').length}
-        onSelectWing={(wing) => {
-          setActiveWing(wing);
-          updateActiveRoom((r) => ({ ...r, active_wing: wing }));
-          notify(`Filtered workspace to ${wing.toUpperCase()} wing`);
-          setWingsOpen(false);
-        }}
-        onApplyTemplate={(tpl: WingTemplateId) => {
-          const nextList = buildTemplateWorkspaces(tpl, activeRoom.name, activeRoom.workspace_path);
-          setWorkspacesByRoom((prev) => ({ ...prev, [activeRoom.id]: nextList }));
-          const m3 = (window.nateroAPI as unknown as { m3?: { listTemplates?: () => Promise<unknown> } }).m3;
-          void m3?.listTemplates?.().catch((err: unknown) => {
-            console.warn('[natero] m3.listTemplates unavailable:', err);
-          });
-          notify(`Applied ${tpl === 'board-of-directors' ? 'Board of Directors' : 'General-Purpose'} pack (${nextList.length} wings)`);
-        }}
-        onOpenHandoffs={() => {
-          setWingsOpen(false);
-          setHandoffOpen(true);
-        }}
-        onOpenSetupJourney={() => {
-          setWingsOpen(false);
-          setSetupJourneyId('multi-workspace-ceo');
-          setSetupOpen(true);
-        }}
-        onClose={() => setWingsOpen(false)}
-      />
-
-      <HandoffDrawer
-        open={handoffOpen}
-        projectName={activeRoom.name}
-        contracts={handoffs}
-        activeWingsCount={
-          (
-            workspacesByRoom[activeRoom.id] ||
-            buildDefaultWorkspaces(activeRoom.name, activeRoom.workspace_path, activeRoom.agents.length)
-          ).length
-        }
-        onApprove={(id) => {
-          setHandoffs((prev) => prev.map((c) => (c.id === id && c.riskLevel !== 'quarantined' ? { ...c, status: 'approved' } : c)));
-          notify(`Approved HandoffContract ${id}`);
-        }}
-        onReject={(id) => {
-          setHandoffs((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'rejected' } : c)));
-          notify(`Rejected HandoffContract ${id}`);
-        }}
-        onEditScope={(id, nextScope) => {
-          setHandoffs((prev) => prev.map((c) => (c.id === id ? { ...c, scope: nextScope } : c)));
-          notify(`Updated scope for ${id}`);
-        }}
-        onClose={() => setHandoffOpen(false)}
-      />
 
       <M3SetupWizards
         open={setupOpen}
@@ -1974,22 +2195,10 @@ export default function App() {
         onClose={() => setLedgerOpen(false)}
       />
 
-      <VirtualOfficePane
-        open={officeOpen}
-        roomName={activeRoom.name}
-        workspacePath={activeRoom.workspace_path}
-        agents={activeRoom.agents}
-        statusByAgent={statusByAgent}
-        onSelectAgent={(id) => {
-          setSelectedAgentId(id);
-          setActiveTab('console');
-        }}
-        onNotify={notify}
-        onClose={() => setOfficeOpen(false)}
-      />
-
       <QaRunnersDrawer
         open={qaOpen}
+        roomId={activeRoom.id}
+        workspacePath={activeRoom.workspace_path}
         onNotify={notify}
         onClose={() => setQaOpen(false)}
       />

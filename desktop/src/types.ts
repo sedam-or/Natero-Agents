@@ -219,15 +219,130 @@ export interface WorktreeLeaseInfo {
   ttlRemainingMs?: number;
 }
 
+export type MilestoneStatus =
+  | 'draft'
+  | 'proposed'
+  | 'active'
+  | 'needs_decision'
+  | 'blocked'
+  | 'ready_for_review'
+  | 'completed'
+  | 'archived';
+
+export interface MilestoneProposedTask {
+  key: string;
+  title: string;
+  description: string;
+  owner_role?: string | null;
+  assigned_agent_id?: string | null;
+  acceptance_criteria: string[];
+  depends_on: string[];
+  max_cycles: number;
+  requires_human_gate: boolean;
+}
+
+export interface MilestoneItem {
+  id: string;
+  code: string;
+  title: string;
+  sprint: string;
+  objective: string;
+  success_criteria: string[];
+  status: MilestoneStatus;
+  target_date?: string | null;
+  owner_agent_id?: string | null;
+  proposed_tasks?: MilestoneProposedTask[];
+  directives?: Array<{ text: string; at: string }>;
+  summary_report_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ReportTrigger =
+  | 'milestone_complete'
+  | 'sprint_review'
+  | 'blocker_escalation'
+  | 'human_decision_required';
+
+export interface ExecutiveReport {
+  id: string;
+  trigger: ReportTrigger;
+  milestone_id?: string | null;
+  mail_id?: string | null;
+  ticket_id?: string | null;
+  author_agent: string;
+  title: string;
+  verdict: 'approve' | 'revise' | 'block' | 'needs_human_decision';
+  executive_summary: string;
+  findings: string[];
+  decisions_needed: string[];
+  evidence_refs: string[];
+  disk_path?: string | null;
+  status: 'pending' | 'accepted' | 'rejected';
+  created_at: string;
+}
+
+export type EnterpriseIntegrationState =
+  | 'unconfigured'
+  | 'configured'
+  | 'connected'
+  | 'degraded'
+  | 'rate_limited'
+  | 'auth_expired'
+  | 'disabled';
+
+export interface EnterpriseIntegrationConfig {
+  id: string;
+  name: string;
+  category: 'tracker' | 'gitops' | 'ci' | 'design' | 'observability' | 'chatops';
+  authMode: string;
+  state: EnterpriseIntegrationState;
+  baseUrl: string;
+  secretRef: string;
+  readOnlyDefault: boolean;
+  retryAfterSec?: number;
+  lastProbeAt?: string | null;
+  lastMessage?: string;
+  humanGatedActions: string[];
+}
+
+export interface QaToolInfo {
+  id: string;
+  label: string;
+  category: string;
+  available: boolean;
+  version: string | null;
+}
+
+export interface TestRunSummary {
+  id: string;
+  runnerId: string;
+  category: string;
+  status: 'passed' | 'failed';
+  exitCode: number;
+  durationMs: number;
+  excerpt: string;
+  evidencePath?: string | null;
+  sha256: string;
+  timestamp: string;
+}
+
 export interface TaskItem {
   id: string;
   ticket_id?: string;
+  milestone_id?: string | null;
+  sprint_label?: string | null;
   title: string;
   description: string;
+  acceptance_criteria?: Array<{ text: string; done: boolean }>;
   status: TaskStatus;
   assigned_agent_id: string | null;
   cycle_count?: number;
   max_cycles?: number;
+  requires_human_gate?: boolean;
+  needs_decision?: boolean;
+  decision_prompt?: string | null;
+  blocked_reason?: string | null;
   handoff_history?: StructuredHandoffPayload[];
   worktree_path?: string | null;
   branch_name?: string | null;
@@ -245,16 +360,28 @@ export interface MailMessage {
   body: string;
   created_at: string;
   read: boolean;
+  status?: 'pending' | 'waked' | 'accepted' | 'rejected' | 'quarantined' | 'revision_sent';
+  waked_at?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  parent_mail_id?: string | null;
+  ticket_id?: string | null;
+  risk_score?: number;
+  risk_notes?: string[];
 }
 
 export interface Room {
   id: string;
   name: string;
   workspace_path: string;
+  logo_data_url?: string | null;
   agents: Agent[];
   shared_memory: MemoryNote[];
   tasks: TaskItem[];
   mail: MailMessage[];
+  milestones?: MilestoneItem[];
+  executive_reports?: ExecutiveReport[];
+  enterprise_integrations?: EnterpriseIntegrationConfig[];
   ticket_prefix?: string;
   sprint_number?: number;
   next_ticket_seq?: number;
@@ -329,6 +456,7 @@ export interface NateroAPI {
   getGitBranch: (dir: string) => Promise<string | null>;
   materializeMemory: (room: Room) => Promise<string>;
   pickFolder: (defaultPath?: string) => Promise<string | null>;
+  pickWorkspaceLogo?: () => Promise<{ ok: boolean; canceled?: boolean; dataUrl?: string; bytes?: number; error?: string; code?: string }>;
   importTextFile: () => Promise<{ path: string; content: string } | null>;
   exportTextFile: (defaultName: string, content: string) => Promise<string | null>;
   ptyStart: (payload: {
@@ -489,6 +617,87 @@ export interface NateroAPI {
       ticketId: string;
       force?: boolean;
     }) => Promise<{ ok: boolean; removed?: boolean; error?: string; code?: string }>;
+  };
+  milestones?: {
+    create: (payload: {
+      roomId: string;
+      title: string;
+      code?: string;
+      sprint?: string;
+      objective?: string;
+      success_criteria?: string[];
+      target_date?: string | null;
+      owner_agent_id?: string | null;
+    }) => Promise<{ ok: boolean; milestone?: MilestoneItem; room?: Room; error?: string }>;
+    propose: (payload: {
+      roomId: string;
+      milestoneId: string;
+      tasks: Array<Partial<MilestoneProposedTask> & { title: string }>;
+    }) => Promise<{ ok: boolean; milestone?: MilestoneItem; room?: Room; error?: string }>;
+    approve: (payload: {
+      roomId: string;
+      milestoneId: string;
+      humanApproved: boolean;
+      editedTasks?: Array<Partial<MilestoneProposedTask> & { title: string }> | null;
+    }) => Promise<{ ok: boolean; createdTasks?: TaskItem[]; room?: Room; error?: string }>;
+    transition: (payload: {
+      roomId: string;
+      milestoneId: string;
+      targetStatus: MilestoneStatus;
+      humanApproved?: boolean;
+      humanOverride?: boolean;
+      reason?: string;
+    }) => Promise<{ ok: boolean; idempotent?: boolean; room?: Room; error?: string }>;
+  };
+  reports?: {
+    publish: (payload: {
+      roomId: string;
+      trigger: ReportTrigger;
+      title: string;
+      verdict: ExecutiveReport['verdict'];
+      executive_summary: string;
+      findings?: string[];
+      decisions_needed?: string[];
+      evidence_refs?: string[];
+      milestone_id?: string | null;
+      ticket_id?: string | null;
+      mail_id?: string | null;
+      author_agent?: string;
+      majorOnly?: boolean;
+    }) => Promise<{ ok: boolean; report?: ExecutiveReport; room?: Room; error?: string }>;
+  };
+  mailDecide?: (payload: {
+    roomId: string;
+    mailId: string;
+    action: 'wake' | 'accept' | 'reject';
+    reason?: string;
+    humanOverride?: boolean;
+  }) => Promise<{ ok: boolean; idempotent?: boolean; mail?: MailMessage; revisionMail?: MailMessage | null; room?: Room; error?: string; code?: string }>;
+  qa?: {
+    discover: (workspacePath?: string) => Promise<{ ok: boolean; tools: QaToolInfo[] }>;
+    run: (payload: {
+      runnerId: string;
+      workspacePath?: string;
+      options?: Record<string, string>;
+    }) => Promise<{ ok: boolean; summary?: TestRunSummary; error?: string; code?: string }>;
+  };
+  integrations?: {
+    list: (roomId: string) => Promise<{ ok: boolean; integrations: EnterpriseIntegrationConfig[]; brokers: string[] }>;
+    configure: (payload: {
+      roomId: string;
+      id: string;
+      patch: { baseUrl?: string; secretRef?: string; enabled?: boolean };
+    }) => Promise<{ ok: boolean; integration?: EnterpriseIntegrationConfig; integrations?: EnterpriseIntegrationConfig[]; error?: string; code?: string }>;
+    probe: (payload: {
+      roomId: string;
+      id: string;
+    }) => Promise<{ ok: boolean; integration?: EnterpriseIntegrationConfig; integrations?: EnterpriseIntegrationConfig[]; error?: string }>;
+    authorize: (payload: {
+      integrationId: string;
+      action: string;
+      humanApproved: boolean;
+      reason?: string;
+    }) => Promise<{ ok: boolean; gated?: boolean; error?: string; code?: string }>;
   };
 }
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.8] - 2026-12-22
+
+### Added
+
+- **Command Center with Embedded 3D Virtual Office & Macro-to-Micro Decision Engine (`CommandCenterPane.tsx`, `milestone-engine.cjs`):** Unified first tab (`Command`) with 3 sub-views (**Overview & Milestones**, **Live Collaboration**, and **3D Virtual Office** embedded with optional fullscreen). Introduces deterministic Macro Milestone state machine (`draft` → `proposed` → `active` → `needs_decision` / `blocked` → `ready_for_review` → `completed` → `archived`), MCP `milestone_decompose` approval gate before seeding specific atomic tasks into `Backlog`, automatic bidirectional progress/blocker roll-up, and Central Decision Input Queue.
+- **Custom Workspace Logos (`workspace-logo.cjs`, `dialog:pickWorkspaceLogo`):** Upload, change, or reset a custom PNG/JPEG/WebP logo per workspace across the Projects Rail, Project Launcher, and Command Center. Strict magic-byte verification, 2 MiB input cap, raw SVG XSS rejection, and `128×128` PNG re-encoding via Electron `nativeImage` strip EXIF/polyglot payloads.
+- **Enterprise App Integrations 6-State Machine & QA/CI Provisioner (`enterprise-hub.cjs`, `tool-provisioner.cjs`, `QaRunnersDrawer.tsx`):** Explicit lifecycle (`unconfigured` → `configured` → `connected` → `degraded` / `rate_limited` → `auth_expired` → `disabled`) for Jira, Argo CD/K3s, GitHub Actions, Linear/GitLab, Figma/Penpot, Grafana/SigNoz, and ChatOps, wired with Zero-Read Secret Brokers (`broker-adapters.cjs`), IPv4/IPv6-mapped SSRF guards, allowlisted `shell: false` runners, SHA-256 Evidence JSON, and 7 new scoped MCP tools (`milestone_decompose`, `report_publish`, `qa_run`, `ci_status`, `ci_logs`, `security_scan`, `integration_status`).
+- **Unified Inbox, Concise Major-Only CEO Reports & Global 500 ms Tooltips (`MailInbox.tsx`, `TooltipProvider.tsx`):** Clicking **Wake CEO Lead with Mail** automatically marks mail read (`status: 'waked'`) and moves it out of `Unread` into `All`; `Unread` focuses on incoming agent items awaiting `Accept` / `Reject` (with 1-line revision directive auto-reply); CEO Executive Reports enforce concise major-only triggers mirrored to `.natero/reports/<id>.md` (`.git/info/exclude`). Global WCAG 1.4.13 500 ms hover/focus tooltip engine covers every button and icon.
+- **Deterministic Seeded Monkey-Test & Loophole Stress-Test Suite (`v108-monkey-stress.test.cjs`):** 550+ seeded randomized operations verifying Macro↔Micro invariants, Inbox/Quarantine safety, Enterprise Hub SSRF/secret redaction, Workspace Logo fuzzing, Scoped MCP enforcement, and business-process loophole resistance.
+
+### Changed & Cleaned Up
+
+- **Removed Static `Wings` & Standalone `Handoffs` Drawers:** Deleted `MultiWorkspaceRail.tsx`, `HandoffDrawer.tsx`, and dead `.mw-*` / `.hd-*` CSS; replaced static wing counters with dynamic real-agent grouping inside `Command → Live Collaboration` and merged handoff/quarantine approvals into `Inbox`.
+- **Simplified Top Bar:** Trimmed right-hand top bar from 13 controls to 6 clean controls (`Natero` status · `Architect` · `QA & CI` · `More ▾` · `IDE ▾` · `Workspace Path`) and relocated `3D Office` into `Command`.
+
 ## [1.0.7] - 2026-12-22
 
 ### Added

@@ -1,53 +1,50 @@
 # 🧩 Guide: Multi-Agent Workflows
 
-Use Natero's built-in orchestration views to coordinate larger teams, prevent single-model bias, visualize live activity, and gate risky actions behind human approval.
+Use Natero's unified **Command Center**, **AI Setup Architect**, **Tactical Backlog**, **Unified Inbox**, and **Enterprise Integrations Hub** to steer multi-agent teams from high-level Milestones down to atomic Git worktree execution.
 
 **Navigation:** [🏠 Docs Home](../index.md) · [← 🎓 First Multi-Agent Project](../tutorials/01-first-multi-agent-project.md) · **Next:** [🖥️ Linux & Windows Platform Guide →](./platform-linux-windows.md)
 
 ![Natero Virtual Office](../assets/natero-virtual-office.png)
 
-## Multi-Workspace Wings
+## 🧭 Command Center (Macro → Micro Control Hub)
 
-Separate engineering, growth/marketing, and QA inside a single project while keeping one **Coordinator (CEO Copilot)** view:
+The **`Command`** tab (`Ctrl+1`) provides one central boss cockpit with three focused sub-views:
 
-- Click the **Wings** icon in the workspace top bar to switch context or apply a starter pack (`Board of Directors` or `General-Purpose`).
-- Use **Handoffs** to review, approve, reject, or narrow the scope of cross-wing handoff requests before execution.
+1. **Overview & Milestones:** Define high-level **Milestones & Sprints** (`M1`, `M2`), ask **CEO Lead** to propose concrete task breakdowns via MCP `milestone_decompose`, approve & seed them atomically into **`Backlog`**, monitor live computed progress bars, and resolve rolled-up escalations in the **Central Decision Input Queue**.
+2. **Live Collaboration:** Inspect every real workspace agent grouped dynamically by role scope, along with active tickets, worktree branches, and delegation links — with one-click jump to **Live CLI**.
+3. **3D Virtual Office (Embedded):** Visualize real-time agent activity across the 2-floor architectural studio (**Coastal Glass**, **Industrial Loft**, **Midnight Studio**) directly inside **`Command`**, with optional fullscreen expansion and `.glb` scene validation.
 
-## Anti-Yes-Man Cross-Model Reviews & Decision Ledger
+> **Custom Workspace Logos:** Click the workspace emblem in **Command Center**, **Project Launcher**, or the **Projects Rail** to upload a PNG/JPG/WebP logo (strict magic-byte check, zero raw SVG XSS, re-encoded cleanly to `128×128` PNG) or reset to the default monogram.
 
-Avoid blind agreement by pairing independent models and logging important verdicts:
+## 🪄 AI Setup Architect (Proposal-First Gate)
 
-- Open **Ledger** from the top bar to compare author vs reviewer critiques side by side.
-- Trigger a fresh cross-model re-review whenever conclusions look weak or unsupported.
-- Record final verdicts (`approved`, `revised`, `blocked`) into the tamper-evident hash-chained Decision Ledger.
+Open **Architect** from the simplified top bar to chat with `agy`, `kilocode`, `opencode`, `freebuff`, `claude`, `codex`, or `gemini` while Natero automatically injects MCP rules, roster context, and least-privilege scopes. Every blueprint passes through the **Proposal Review Gate** (Executive Summary + Interactive SVG Architecture Diagram + Diff Preview) before any agent or file is written.
 
-## Virtual Office
+## 📋 Tactical Backlog, Bounded Handoffs & Isolated Worktrees
 
-Visualize every agent's real-time state across architectural wings (**CEO**, **Dev**, **Ads/Marketing**, **QA/Audit**, **Meeting Hub**):
+The **`Backlog`** tab (`Ctrl+5`) stays strictly tactical — holding specific atomic tickets (`TRL-S1-01..N`) linked to their parent Milestone:
 
-- Open **Office** from the workspace top bar.
-- Switch between three themes: **Coastal Glass**, **Industrial Loft**, and **Midnight Studio**.
-- Works reliably everywhere via the built-in **2D Isometric SVG Fallback**, with automatic LOD scaling for larger teams (`15`, `35`, `50+` agents).
-- Validate custom local `.glb` (glTF 2.0) scene files through the sandboxed header & URI checker before importing.
+- **Per-Task Git Worktrees:** Dispatching an IC ticket provisions an isolated worktree (`.worktrees/<ticket-id>` registered in `.git/info/exclude`, or sibling `../wt-<agent>-<ticket>`) protected by a dirty-safe 24-hour TTL reaper.
+- **Bounded Handoff Edges:** Agents hand off via MCP `tasks_handoff` carrying `featureSummary`, capped `git diff` (64 KiB), `touchedFiles`, `residualRisks`, and `testInstructions` under strict `max_cycles` and anti-circular guards.
+- **Escalation Roll-Up:** Any ticket flagged `Needs Decision`, `Blocked`, or hitting `max_cycles` automatically surfaces in the **Command Center Decision Queue**.
 
-## 🧪 QA Runners & Safety Gates
+## 📬 Unified Inbox & Major-Only CEO Reports
+
+The **`Inbox`** tab (`Ctrl+6`) unifies Agent Mail, handoff/quarantine approvals, and CEO Lead updates:
+
+- Clicking **Wake CEO Lead with Mail** dispatches the message and automatically marks it `read` (`status: waked`), moving it out of **`Unread`** into **`All`**.
+- **`Unread`** shows only incoming agent items awaiting **`Accept`** or **`Reject`** (Reject supports a 1-line optional directive that automatically replies to the sender for revision; quarantined messages with risk `>= 50` block Accept without explicit human override).
+- **Major-Only CEO Reports:** CEO Lead publishes concise executive reports (`report_publish`, mirrored to `.natero/reports/<id>.md`) strictly for major lifecycle events (`milestone_complete`, `sprint_review`, `blocker_escalation`, `human_decision_required`).
+
+## 🧪 QA, CI/CD & Enterprise Integrations Hub
 
 ![Natero QA Runners & Safety Gates](../assets/natero-qa-runners.png)
 
-Open **QA** from the workspace top bar to inspect available test runners and enforce safety invariants:
+Open **QA & CI** from the top bar to manage local verification and enterprise tools:
 
-- **Playwright Browser** — Sandboxed headless browser automation.
-- **Real Chrome (CDP)** — Strictly **opt-in**, isolated per account, requires acknowledging the active session banner.
-- **Mobile Simulator** — Detects local Android (`adb`) or iOS (`xcrun`) simulators.
-- **Desktop E2E / ADE Bridge** — Launches IDE bridges (`VS Code`, `Cursor`, `VSCodium`, `Windsurf`, `Zed`).
-- **Live Site Editor** — Blocks publishing unless **both** staging preview and explicit human approval are verified.
-
-## Memory, Backlog & Agent Mail
-
-- **Memory** (`Ctrl+3`) — Shared project facts and per-agent notes synced cleanly to disk.
-- **Backlog** (`Ctrl+4`) — Lightweight Kanban task board agents can read and update via MCP or `natero-ctl`.
-- **Mail** (`Ctrl+5`) — Asynchronous structured handoffs and messages between sibling agents.
-- **Browser** (`Ctrl+6`) — Built-in sandboxed inline preview browser for checking local dev servers and docs.
+- **Runners & Signed Evidence:** Allowlisted `shell: false` runners (`node-test`, `tsc`, `playwright`, `gitleaks`, `semgrep`, `trivy`) writing SHA-256 evidence records to `.natero/evidence/`.
+- **6-State Enterprise Integrations:** Track `unconfigured` → `configured` → `connected` → `degraded` / `rate_limited` / `auth_expired` / `disabled` across **Jira**, **Argo CD / K3s**, **GitHub Actions**, **Linear / GitLab**, **Figma / Penpot**, **Grafana / SigNoz**, and **ChatOps** using Zero-Read Secret Brokers and explicit human approval gates for destructive actions.
+- **More ▾ Menu & 500 ms Tooltips:** Secondary tools (**Decision Ledger**, **Security & CLI Hub**, **Remote & Mobile**, **3-Step Setup Journeys**) sit cleanly under **More ▾**, and every button displays a WCAG 1.4.13 tooltip after 500 ms hover or keyboard focus.
 
 ---
 
