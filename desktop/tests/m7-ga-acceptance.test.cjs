@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 
 test('M7 #61: desktop package version is bumped to 1.0.0 and core GA docs exist', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8'));
-  assert.match(pkg.version, /^1\.\d+\.\d+$/);
+  assert.match(pkg.version, /^[12]\.\d+\.\d+$/);
 
   const requiredDocs = [
     'docs/privacy.md',
@@ -81,10 +81,10 @@ test('M7 #33/#37/#38/#43: Privacy, Enterprise/Cloud & GA Checklist meet complian
   assert.match(privacy, /REQUEST_INSTALL_PACKAGES/);
 
   const ent = fs.readFileSync(path.join(ROOT, 'docs', 'guides', 'enterprise-and-cloud.md'), 'utf8');
-  assert.match(ent, /Zero-Knowledge/i);
+  assert.match(ent, /Zero-Trust/i);
   assert.match(ent, /Apache-2\.0/);
-  assert.match(ent, /Model Diversity Policy/i);
-  assert.match(ent, /SIEM Audit Logs/i);
+  assert.match(ent, /Cross-Model Independent Verification/i);
+  assert.match(ent, /Tamper-Evident Audit Ledgers/i);
 
   const ga = fs.readFileSync(path.join(ROOT, 'docs', 'guides', 'ga-release-checklist.md'), 'utf8');
   assert.match(ga, /\[YANKED\]/);

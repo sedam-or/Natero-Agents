@@ -487,12 +487,88 @@ const TOOLS = [
   },
   {
     name: 'integration_status',
-    description: 'Inspect the 6-state Enterprise App Integrations health map (Jira, Argo CD, GitHub Actions, Linear/GitLab, Figma, Grafana, ChatOps).',
+    description: 'Inspect the 7-state Tool Ecosystem & Integrations health map (Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana, ChatOps, Knowledge, Custom MCP).',
     inputSchema: {
       type: 'object',
       properties: {},
       additionalProperties: false,
     },
+  },
+  {
+    name: 'milestones_list',
+    description: 'List all Macro Milestones & Sprints in the active Natero project.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'milestones_create',
+    description: 'Create a new Macro Milestone or Sprint in the Command Center.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: 'Short milestone code (e.g. M1, S1).' },
+        title: { type: 'string', description: 'Milestone title.' },
+        goal: { type: 'string', description: 'Outcome-oriented goal description.' },
+        owner_agent: { type: 'string', description: 'Owner agent name.' },
+        target_date: { type: 'string', description: 'Optional ISO target date.' },
+      },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'milestones_approve',
+    description: 'Approve a proposed milestone decomposition and seed atomic tasks into the Backlog.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        milestone_id: { type: 'string', description: 'Milestone ID or code.' },
+      },
+      required: ['milestone_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'milestones_transition',
+    description: 'Transition a milestone status (draft, proposed, active, review, completed, blocked).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        milestone_id: { type: 'string', description: 'Milestone ID or code.' },
+        status: { type: 'string', description: 'Next lifecycle status.' },
+      },
+      required: ['milestone_id', 'status'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'reports_list',
+    description: 'List published executive CEO reports in the active project.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'tools_list',
+    description: 'List configured ecosystem tools (Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana, Custom MCP) and their live health states.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'tools_authorize',
+    description: 'Check role-binding & human approval policy before running a sensitive external tool action.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tool_id: { type: 'string', description: 'Tool ID (e.g. figma, jira, argocd, github).' },
+        action: { type: 'string', description: 'Action identifier (e.g. argocd:sync, jira:close_issue).' },
+        human_approved: { type: 'boolean', description: 'Must be true only after explicit human approval.' },
+        reason: { type: 'string', description: 'Brief rationale.' },
+      },
+      required: ['tool_id', 'action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'preview_list',
+    description: 'List recent Photo, Video, and Website deliverables plus detected localhost dev servers across workspace & worktrees.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ];
 
@@ -925,6 +1001,46 @@ async function handleToolCall(name, args) {
     case 'integration_status':
       return await httpRequest('GET', `/api/rooms/${rId}/integrations/status`);
 
+    case 'milestones_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/milestones`);
+
+    case 'milestones_create':
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones`, {
+        code: args.code,
+        title: args.title,
+        goal: args.goal || '',
+        owner_agent: args.owner_agent || AGENT_NAME,
+        target_date: args.target_date || '',
+      });
+
+    case 'milestones_approve':
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones/approve`, {
+        milestoneId: args.milestone_id,
+      });
+
+    case 'milestones_transition':
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones/transition`, {
+        milestoneId: args.milestone_id,
+        status: args.status,
+      });
+
+    case 'reports_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/reports`);
+
+    case 'tools_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/tools`);
+
+    case 'tools_authorize':
+      return await httpRequest('POST', `/api/rooms/${rId}/tools/authorize`, {
+        toolId: args.tool_id,
+        action: args.action,
+        humanApproved: Boolean(args.human_approved),
+        reason: args.reason || '',
+      });
+
+    case 'preview_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/preview`);
+
     default:
       throw new Error(`Unknown Natero MCP tool: "${name}"`);
   }
@@ -946,7 +1062,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '1.0.8',
+          version: '2.0.0',
         },
       });
       return;

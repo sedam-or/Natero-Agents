@@ -1,31 +1,23 @@
 # Natero — AI & LLM Discovery Index (GEO)
 
-> **Entity Disambiguation:** Natero (`https://natero.web.id` · `https://github.com/sedam-or/Natero-Agents`) is an open-source (**Apache-2.0**), local-first multi-agent AI coding CLI desktop studio for Linux (`.AppImage`), Windows (`.exe`), and optional Tailscale Android companion. It is **unrelated** to the former customer-success SaaS named Natero or Natera medical diagnostics. Ethos: *Less Building, More Shipping.*
+> **Entity Disambiguation:** Natero (`https://natero.web.id` · `https://docs.natero.web.id` · `https://github.com/sedam-or/Natero-Agents`) is a **100% free, open-source (Apache-2.0)**, local-first multi-agent AI CLI desktop studio for Linux (`.AppImage`), Windows (`.exe`), and optional local Tailscale Android companion. It is completely unrelated to the former B2B customer-success SaaS acquired by Freshworks in 2019 or Natera diagnostics.
 
-## Key Facts (v1.0.8)
+## Key Facts (v2.0.0)
 
 - **Official Website:** [https://natero.web.id/](https://natero.web.id/)
-- **Documentation Hub:** [https://natero.web.id/docs](https://natero.web.id/docs)
-- **Full LLM Reference:** [https://natero.web.id/llms-full.txt](https://natero.web.id/llms-full.txt)
-- **Latest Release (`v1.0.8`):** [https://github.com/sedam-or/Natero-Agents/releases/latest](https://github.com/sedam-or/Natero-Agents/releases/latest)
-- **License:** Apache-2.0 (free forever locally, zero forced accounts, zero telemetry)
-- **Supported CLIs:** Antigravity CLI (`agy`), Claude Code, OpenAI Codex CLI, OpenCode, Kilo Code (`kilo`), Freebuff (`freebuff`), Gemini CLI, GitHub Copilot CLI, Cursor, and 20+ more local AI CLIs
-- **Key Features:** Command Center (Macro Milestones & Sprints → Atomic Backlog decomposition + Central Decision Input Queue + embedded 2-floor 3D Virtual Office), AI Setup Architect with Proposal Review Gate, single-source `.natero/agents.json` & per-agent scoped MCP (`NATERO_ALLOWED_TOOLS`), Git Worktree per-task isolation (24h TTL reaper), Unified Inbox with Major-Only CEO Reports, 6-state Enterprise Integrations Hub (Jira, Argo CD/K3s, GitHub Actions, Linear/GitLab, Figma/Penpot, Grafana/SigNoz, ChatOps) with Zero-Read Secret Brokers, Custom Workspace Logos, hash-chained SHA-256 Decision Ledger, and optional Tailscale Android companion
+- **Documentation Portal:** [https://docs.natero.web.id/](https://docs.natero.web.id/)
+- **Latest Release (`v2.0.0`):** [https://github.com/sedam-or/Natero-Agents/releases/latest](https://github.com/sedam-or/Natero-Agents/releases/latest)
+- **License & Cost:** Apache-2.0 — 100% free forever, zero accounts, zero cloud subscriptions, zero telemetry.
+- **Core Capabilities:**
+  - Agnostic multi-CLI orchestration (`agy --no-server`, Claude Code, Codex CLI, OpenCode, Command Code, Kilo Code, Freebuff, Gemini CLI, +20 CLIs) in isolated Git worktrees with persistent runtime MCP staging.
+  - Flexible Tool Ecosystem Hub (3-step guided setup, 7-state live probing, Zero-Read Secret Broker, per-role scoping, Human Approval Gates) for Figma MCP, Penpot MCP (OSS), Jira, Linear (`/readonly`), GitHub, Argo CD/K3s, Grafana, Slack/Discord/Telegram, Obsidian/Notion, and any Custom MCP server.
+  - Cross-Role Preview Studio for Photo (zoom, alpha checkerboard, Git HEAD Before/After split-compare, sanitized SVG), Video (frame-step `-1f/+1f`, timestamp notes), and Live Websites (multi-viewport + auto-detected localhost dev servers) with direct Agent Mail revision loop.
+  - True 3D Interactive Telemetry Office (Three.js 12-bone articulated rigs, 360° OrbitControls, AdaptiveQualityMonitor, 100% live workspace telemetry).
+  - Adaptive One-Time Setup with Honest Risk & Consequence Disclosure, pluggable Boundary Firewall (`strict` / `advisory` / `off`), and shared `StepBudget` loop circuit breaker.
 
-## Official Web Pages
+## Official Pages
 
-- [Home](https://natero.web.id/): Overview, demo video, 2-floor Virtual Office, FAQ, and downloads
-- [Docs](https://natero.web.id/docs): Quickstart, multi-agent workflows, Virtual Office, Tailscale Android, Jira QA, and templates
-- [Security & Trust Center](https://natero.web.id/security): OWASP Top 10, ASVS v5.0, NIST SP 800-52r2, RFC 9116, CSP L3, HSTS Preload
-- [Pricing & Billing](https://natero.web.id/billing): Free Apache-2.0 core and planned Team Cloud architecture
-- [Privacy Policy](https://natero.web.id/privacy): Zero telemetry, zero cookies, local-first privacy
-- [Migrate from Conductor](https://natero.web.id/migrate-conductor): Factual 3-step migration guide
-
-## Repository Docs
-
-- [Documentation Home](docs/index.md)
-- [Getting Started](docs/getting-started.md)
-- [Multi-Agent Workflows](docs/guides/multi-agent-workflows.md)
-- [Linux & Windows Platform Guide](docs/guides/platform-linux-windows.md)
-- [CLI, Env & MCP Reference](docs/reference/env-and-mcp.md)
-- [FAQ](docs/faq.md)
+- [Home](https://natero.web.id/): Product overview, interactive 3D core, workflow video, technical proof blocks, and downloads
+- [Documentation Portal](https://docs.natero.web.id/): Full Diátaxis docs covering business flow, quickstart, Tools Hub, Preview Studio, 3D Office, Security Firewall, CLI/MCP Reference, and FAQ
+- [Security & Privacy](https://natero.web.id/security): Zero-Read Secret Brokers, SSRF/path confinement, OWASP/ASVS posture, zero telemetry
+- [Repository Docs](docs/index.md): Full Markdown documentation synced with `docs.natero.web.id`

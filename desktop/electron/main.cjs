@@ -67,6 +67,10 @@ const agentManifest = require('./orchestration/agent-manifest.cjs');
 const worktreeManager = require('./orchestration/worktree-manager.cjs');
 const milestoneEngine = require('./orchestration/milestone-engine.cjs');
 const enterpriseHub = require('./integrations/enterprise-hub.cjs');
+const toolHub = require('./integrations/tool-hub.cjs');
+const boundaryFirewall = require('./security/boundary-firewall.cjs');
+const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
+const artifactWatcher = require('./preview/artifact-watcher.cjs');
 const toolProvisioner = require('./qa/tool-provisioner.cjs');
 const secretBrokerAdapters = createBrokerAdapters();
 const officeSm = require('./m5/office-state-machine.cjs');
@@ -188,6 +192,68 @@ const NON_GIT_CHECKPOINT_WARN_BYTES = 1024 * 1024 * 1024; // 1 GiB
 const NON_GIT_SCAN_MAX_ENTRIES = 20000;
 const STATE_BACKUP_COUNT = 3;
 const DEFAULT_DAILY_DELEGATION_CAP = 500;
+const STAGED_RUNTIME_BIN_DIR = path.join(RUNTIME_DIR, 'bin');
+
+/**
+ * Copy runtime helper scripts out of ephemeral AppImage FUSE mounts (/tmp/.mount_*)
+ * into a stable, user-owned path (~/.local/share/natero/runtime/bin) so MCP configs
+ * and CLI shells never break across AppImage restarts.
+ */
+function stagePersistentRuntime() {
+  try {
+    ensureDir(STAGED_RUNTIME_BIN_DIR, 0o700);
+    const srcDir = getElectronDir();
+    const files = ['natero-mcp.cjs', 'natero-ctl', 'natero-ctl.cjs', 'natero-ctl.cmd'];
+    for (const name of files) {
+      const src = path.join(srcDir, name);
+      const dst = path.join(STAGED_RUNTIME_BIN_DIR, name);
+      let fd;
+      try {
+        fd = fs.openSync(src, 'r');
+        const content = fs.readFileSync(fd);
+        atomicWriteFileSync(dst, content, name.endsWith('.cjs') ? 0o644 : 0o755);
+        if (process.platform !== 'win32' && (name === 'natero-ctl' || name === 'natero-ctl.cjs' || name === 'natero-mcp.cjs')) {
+          try {
+            fs.chmodSync(dst, 0o755);
+          } catch {}
+        }
+      } catch {
+        // Skip optional platform file if absent
+      } finally {
+        if (fd !== undefined) {
+          try {
+            fs.closeSync(fd);
+          } catch {}
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[Natero] stagePersistentRuntime warning: ${err && err.message ? err.message : err}`);
+  }
+  return STAGED_RUNTIME_BIN_DIR;
+}
+
+function getStagedRuntimeFile(fileName) {
+  const staged = path.join(STAGED_RUNTIME_BIN_DIR, fileName);
+  try {
+    if (fs.statSync(staged).isFile()) return staged;
+  } catch {}
+  stagePersistentRuntime();
+  try {
+    if (fs.statSync(staged).isFile()) return staged;
+  } catch {}
+  return path.join(getElectronDir(), fileName);
+}
+
+function emitOfficeTelemetry(event) {
+  try {
+    sendToRenderer('office:telemetry', {
+      id: makeUuid(),
+      timestamp: Date.now(),
+      ...event,
+    });
+  } catch {}
+}
 const DELEGATION_ALERT_RATIO = 0.8;
 
 const {
@@ -838,8 +904,21 @@ function createPreTaskCheckpoint(workspaceDir, room, agent, label = 'task') {
 function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
   const nodeBin = resolveBinary('node') || process.execPath;
   const useElectronAsNode = nodeBin === process.execPath;
-  const mcpScript = path.join(getElectronDir(), 'natero-mcp.cjs');
+  const mcpScript = getStagedRuntimeFile('natero-mcp.cjs');
   const nonSecretEnv = useElectronAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : undefined;
+  const scopedToolMcps = toolHub.generateScopedMcpEntries(room?.tools || [], agent?.role || '');
+
+  // Keep .agents/hooks.json synced with workspace firewall policy
+  try {
+    const agentsDir = path.join(cwd, '.agents');
+    ensureDir(agentsDir, 0o700);
+    const hooksObj = boundaryFirewall.buildPreToolUseHooks({
+      agents: room?.agents || [],
+      firewallMode: room?.firewall_mode || 'advisory',
+    });
+    atomicWriteFileSync(path.join(agentsDir, 'hooks.json'), JSON.stringify(hooksObj, null, 2) + '\n', 0o600);
+    ensureGitInfoExclude(cwd, '.agents/hooks.json');
+  } catch {}
 
   if (provider === 'antigravity' || provider === 'agy') {
     try {
@@ -874,6 +953,7 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
         ...existing,
         mcpServers: {
           ...filteredPrev,
+          ...scopedToolMcps,
           ...(allowNatero ? { natero: nateroEntry } : {}),
         },
       };
@@ -1346,6 +1426,9 @@ function buildInteractiveCmd(room, agent, opts) {
     case 'agy': {
       const bin = resolveBinary('agy') || 'agy';
       const args = [bin, ...extraOpts];
+      if (!hasFlag('--no-server')) {
+        args.push('--no-server');
+      }
       if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
         args.push('--dangerously-skip-permissions');
       }
@@ -3048,6 +3131,65 @@ function startOrchestrationServer() {
             return sendJson(200, { ok: true, leases: listRes.value });
           }
 
+          if (rest === '/milestones' && req.method === 'GET') {
+            return sendJson(200, { ok: true, milestones: room.milestones || [] });
+          }
+
+          if (rest === '/milestones' && req.method === 'POST') {
+            const created = milestoneEngine.createMilestone(room, {
+              code: body.code,
+              title: body.title,
+              objective: body.goal || body.objective || '',
+              owner_agent_id: sessionAuth.agentId || null,
+              target_date: body.target_date,
+            });
+            if (!created.ok) return sendJson(400, created);
+            room.milestones = [...(room.milestones || []), created.milestone];
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'milestone',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'Lead',
+              label: `Milestone: ${created.milestone.title}`,
+            });
+            return sendJson(201, { ok: true, milestone: created.milestone });
+          }
+
+          if (rest === '/milestones/approve' && req.method === 'POST') {
+            const appRes = milestoneEngine.approveMilestoneDecomposition(room, body.milestoneId, {
+              humanApproved: Boolean(body.humanApproved),
+            });
+            if (!appRes.ok) return sendJson(400, appRes);
+            room.milestones = appRes.room.milestones;
+            room.tasks = appRes.room.tasks;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'milestone',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'Lead',
+              label: `Approved ${appRes.milestone.code} (+${(appRes.createdTasks || []).length} tasks)`,
+            });
+            return sendJson(200, { ok: true, milestone: appRes.milestone, createdTasks: appRes.createdTasks || [] });
+          }
+
+          if (rest === '/milestones/transition' && req.method === 'POST') {
+            const tr = milestoneEngine.transitionMilestoneStatus(room, body.milestoneId, body.status, {
+              humanApproved: Boolean(body.humanApproved),
+              humanOverride: Boolean(body.humanOverride),
+              reason: body.reason || '',
+            });
+            if (!tr.ok) return sendJson(400, tr);
+            room.milestones = tr.room.milestones;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(200, { ok: true, milestone: tr.milestone });
+          }
+
           if (rest === '/milestones/decompose' && req.method === 'POST') {
             const milestones = Array.isArray(room.milestones) ? room.milestones : [];
             const ms = milestones.find((m) => m.id === body.milestoneId || m.code === body.milestoneId);
@@ -3057,7 +3199,17 @@ function startOrchestrationServer() {
             room.updated_at = nowIso();
             saveState(state);
             sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'milestone',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'Lead',
+              label: `Decomposed ${prop.milestone.code}`,
+            });
             return sendJson(200, { ok: true, milestone: prop.milestone });
+          }
+
+          if (rest === '/reports' && req.method === 'GET') {
+            return sendJson(200, { ok: true, reports: room.executive_reports || [] });
           }
 
           if (rest === '/reports' && req.method === 'POST') {
@@ -3072,7 +3224,100 @@ function startOrchestrationServer() {
             room.updated_at = nowIso();
             saveState(state);
             sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'report',
+              agentId: sessionAuth.agentId || null,
+              agentName: stored.author_agent,
+              label: `Report: ${stored.title}`,
+            });
             return sendJson(201, { ok: true, report: stored });
+          }
+
+          if (rest === '/tools' && req.method === 'GET') {
+            return sendJson(200, {
+              ok: true,
+              tools: toolHub.buildDefaultTools(room.tools || room.enterprise_integrations || []),
+              brokers: Object.keys(secretBrokerAdapters),
+            });
+          }
+
+          if (rest === '/tools/probe' && req.method === 'POST') {
+            const res = await toolHub.probeToolLive(room.tools || [], body.toolId || body.id, {
+              cwd: room.workspace_path || process.cwd(),
+            });
+            if (!res.ok) return sendJson(400, res);
+            room.tools = res.tools;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'tool',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'System',
+              label: `${res.tool.name}: ${res.tool.state}`,
+            });
+            return sendJson(200, { ok: true, tool: res.tool });
+          }
+
+          if (rest === '/tools/authorize' && req.method === 'POST') {
+            const tools = toolHub.buildDefaultTools(room.tools || []);
+            const targetTool = tools.find((t) => t.id === (body.toolId || body.id));
+            const authRes = toolHub.authorizeToolAction({
+              toolId: body.toolId || body.id,
+              action: body.action,
+              agentRole: body.agentRole || sessionAuth.agentRole || '',
+              roleBindings: targetTool ? targetTool.roleBindings : [],
+              accessMode: targetTool ? targetTool.accessMode : 'read-only',
+              humanApproved: Boolean(body.humanApproved),
+              reason: body.reason || '',
+            });
+            if (!authRes.ok) {
+              emitOfficeTelemetry({
+                kind: 'blocked',
+                agentId: sessionAuth.agentId || null,
+                agentName: sessionAuth.agentName || 'Agent',
+                label: `Gate blocked: ${body.action}`,
+              });
+              return sendJson(403, authRes);
+            }
+            return sendJson(200, authRes);
+          }
+
+          if (rest === '/preview' && req.method === 'GET') {
+            const ptyBufs = {};
+            for (const [aid, sess] of ptySessions.entries()) {
+              ptyBufs[aid] = sess.buffer || '';
+            }
+            const disc = await artifactWatcher.discoverDeliverables({
+              workspaceRoot: room.workspace_path,
+              agents: room.agents || [],
+              ptyBuffers: ptyBufs,
+            });
+            return sendJson(200, disc);
+          }
+
+          if (rest === '/firewall/check' && req.method === 'POST') {
+            const agentObj = (room.agents || []).find(
+              (a) => a.id === sessionAuth.agentId || a.name === (body.agent || sessionAuth.agentName)
+            );
+            const verdict = boundaryFirewall.evaluatePathAccess({
+              filePath: body.filePath,
+              workspaceRoot: room.workspace_path,
+              mode: body.mode || room.firewall_mode || 'strict',
+              dataTier: body.dataTier || agentObj?.data_tier || (agentObj?.provider === 'freebuff' ? 'C' : 'A'),
+              allowedPaths: body.allowedPaths || agentObj?.scope?.allowedPaths || [],
+              deniedPaths: body.deniedPaths || agentObj?.scope?.deniedPaths || [],
+            });
+            if (!verdict.allowed) {
+              emitOfficeTelemetry({
+                kind: 'blocked',
+                agentId: agentObj?.id || sessionAuth.agentId || null,
+                agentName: agentObj?.name || sessionAuth.agentName || 'Agent',
+                label: `Firewall BLOCK: ${body.filePath}`,
+              });
+              return sendJson(403, { ok: false, verdict });
+            }
+            return sendJson(200, { ok: true, verdict });
           }
 
           if (rest === '/qa/run' && req.method === 'POST') {
@@ -4797,6 +5042,158 @@ handleIpc('integrations:authorize', (_e, payload) => {
   return enterpriseHub.authorizeIntegrationAction(payload || {});
 });
 
+// ---- v2.0.0 Flexible Tool Hub IPC ----
+handleIpc('tools:list', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  return {
+    ok: true,
+    tools: toolHub.buildDefaultTools(room?.tools || room?.enterprise_integrations || []),
+    brokers: Object.keys(secretBrokerAdapters),
+  };
+});
+
+handleIpc('tools:checkPrereqs', async (_e, toolId) => {
+  return await toolHub.checkToolPrerequisites(toolId);
+});
+
+handleIpc('tools:configure', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = toolHub.configureTool(room.tools || room.enterprise_integrations || [], payload?.id, payload?.patch || {});
+  if (!res.ok) return res;
+  room.tools = res.tools;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, tool: res.tool, tools: res.tools };
+});
+
+handleIpc('tools:probe', async (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = await toolHub.probeToolLive(room.tools || room.enterprise_integrations || [], payload?.id, {
+    cwd: room.workspace_path || process.cwd(),
+  });
+  if (!res.ok) return res;
+  room.tools = res.tools;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  emitOfficeTelemetry({
+    kind: 'tool',
+    agentId: null,
+    agentName: 'Tool Hub',
+    label: `${res.tool.name}: ${res.tool.state}`,
+  });
+  return { ok: true, tool: res.tool, tools: res.tools };
+});
+
+handleIpc('tools:authorize', (_e, payload) => {
+  return toolHub.authorizeToolAction(payload || {});
+});
+
+handleIpc('tools:generateMcp', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  const entries = toolHub.generateScopedMcpEntries(room?.tools || [], payload?.agentRole || '');
+  return { ok: true, mcpServers: entries };
+});
+
+// ---- v2.0.0 Preview Studio IPC ----
+handleIpc('preview:discover', async (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  const ws = payload?.workspacePath || room?.workspace_path || '';
+  const ptyBufs = {};
+  for (const [aid, sess] of ptySessions.entries()) {
+    ptyBufs[aid] = sess.buffer || '';
+  }
+  const wts = ws ? worktreeManager.listManagedWorktrees(ws)?.worktrees || [] : [];
+  return await artifactWatcher.discoverDeliverables({
+    workspaceRoot: ws,
+    worktrees: wts,
+    agents: room?.agents || [],
+    ptyBuffers: ptyBufs,
+  });
+});
+
+handleIpc('preview:readFile', (_e, payload) => {
+  return artifactWatcher.readSafeMediaFile({
+    workspaceRoot: payload?.workspaceRoot,
+    relPath: payload?.relPath,
+  });
+});
+
+handleIpc('preview:getGitHead', async (_e, payload) => {
+  return await artifactWatcher.getGitHeadFileBase64({
+    workspaceRoot: payload?.workspaceRoot,
+    relPath: payload?.relPath,
+  });
+});
+
+handleIpc('preview:sendRevision', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const mailPayload = artifactWatcher.buildRevisionMailPayload(payload || {});
+  const msg = {
+    id: makeUuid(),
+    from: mailPayload.from,
+    to: mailPayload.to,
+    subject: mailPayload.subject,
+    body: mailPayload.body,
+    created_at: nowIso(),
+    read: false,
+    status: 'pending',
+  };
+  room.mail = [...(room.mail || []), msg];
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  emitOfficeTelemetry({
+    kind: 'mail',
+    agentId: null,
+    agentName: mailPayload.to,
+    label: mailPayload.subject,
+  });
+  return { ok: true, mail: msg };
+});
+
+// ---- v2.0.0 Boundary Firewall, Honest Risk Analyzer & One-Time Setup Lifecycle IPC ----
+handleIpc('firewall:evaluate', (_e, payload) => {
+  return boundaryFirewall.evaluatePathAccess(payload || {});
+});
+
+handleIpc('risks:analyze', (_e, payload) => {
+  return riskAnalyzer.analyzeSetupRisks(payload || {});
+});
+
+handleIpc('setup:setState', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const allowed = new Set(['uninitialized', 'setup_in_progress', 'bootstrapped']);
+  if (!allowed.has(payload?.setupState)) return { ok: false, error: 'Invalid setupState' };
+  const room = state.rooms[rIdx];
+  room.setup_state = payload.setupState;
+  if (payload?.firewallMode && boundaryFirewall.FIREWALL_MODES.has(payload.firewallMode)) {
+    room.firewall_mode = payload.firewallMode;
+  }
+  if (Array.isArray(payload?.acceptedRisks)) {
+    room.accepted_risks = payload.acceptedRisks;
+  }
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, room };
+});
+
 function cleanupAllSessions() {
   powerSaveCtrl.releaseAll();
   destroyBrowserView();
@@ -4820,6 +5217,7 @@ function cleanupAllSessions() {
 }
 
 app.whenReady().then(async () => {
+  stagePersistentRuntime();
   await startOrchestrationServer();
   // Safe 24h worktree TTL reaper on startup & every 30 min (never deletes dirty/unmerged worktrees)
   const runSafeReaper = () => {

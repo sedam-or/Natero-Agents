@@ -137,6 +137,34 @@ const api = {
     probe: (payload) => ipcRenderer.invoke('integrations:probe', payload),
     authorize: (payload) => ipcRenderer.invoke('integrations:authorize', payload),
   },
+  tools: {
+    list: (roomId) => ipcRenderer.invoke('tools:list', roomId),
+    checkPrereqs: (toolId) => ipcRenderer.invoke('tools:checkPrereqs', toolId),
+    configure: (payload) => ipcRenderer.invoke('tools:configure', payload),
+    probe: (payload) => ipcRenderer.invoke('tools:probe', payload),
+    authorize: (payload) => ipcRenderer.invoke('tools:authorize', payload),
+    generateMcp: (payload) => ipcRenderer.invoke('tools:generateMcp', payload),
+  },
+  preview: {
+    discover: (payload) => ipcRenderer.invoke('preview:discover', payload),
+    readFile: (payload) => ipcRenderer.invoke('preview:readFile', payload),
+    getGitHead: (payload) => ipcRenderer.invoke('preview:getGitHead', payload),
+    sendRevision: (payload) => ipcRenderer.invoke('preview:sendRevision', payload),
+  },
+  firewall: {
+    evaluate: (payload) => ipcRenderer.invoke('firewall:evaluate', payload),
+  },
+  risks: {
+    analyze: (payload) => ipcRenderer.invoke('risks:analyze', payload),
+  },
+  setup: {
+    setState: (payload) => ipcRenderer.invoke('setup:setState', payload),
+  },
+  onOfficeTelemetry: (cb) => {
+    const handler = (_e, event) => cb(event);
+    ipcRenderer.on('office:telemetry', handler);
+    return () => ipcRenderer.removeListener('office:telemetry', handler);
+  },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);

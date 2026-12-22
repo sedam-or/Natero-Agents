@@ -20,6 +20,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Play,
+  Plug,
   Plus,
   Scale,
   Search,
@@ -72,9 +73,12 @@ import { QaRunnersDrawer } from './components/QaRunnersDrawer';
 import { M6RemoteDrawer } from './components/M6RemoteDrawer';
 import { CommandCenterPane } from './components/CommandCenterPane';
 import { TooltipProvider } from './components/TooltipProvider';
+import { NateroLogoMark } from './components/NateroLogoMark';
+import { ToolsHubPane } from './components/ToolsHubPane';
+import { PreviewStudioPane } from './components/PreviewStudioPane';
 
 type ScreenMode = 'projects' | 'workspace';
-type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
+type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'browser';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
 
 export default function App() {
@@ -997,7 +1001,7 @@ export default function App() {
                   onClick={() => setScreen('projects')}
                   title="Back to Project Launcher"
                 >
-                  <img src="./natero-logo.png" alt="Natero" className="brand-logo-img" />
+                  <NateroLogoMark size={26} variant="app-icon" />
                 </button>
                 <div className="brand-title">Natero</div>
               </div>
@@ -1105,35 +1109,13 @@ export default function App() {
         </div>
 
         <div className="rail-footer">
-          {!railCollapsed && (
-            <div className="stat-strip">
-              <div className="stat-box">
-                <div className="stat-box-label">Agents</div>
-                <div className="stat-box-val tabular">
-                  {totalAgentsAllRooms}
-                  <span style={{ fontSize: 11, color: 'var(--accent)' }}>/ ∞</span>
-                </div>
-              </div>
-              <div className="stat-box">
-                <div className="stat-box-label">Live CLIs</div>
-                <div
-                  className="stat-box-val tabular"
-                  style={{ color: runningCount > 0 ? 'var(--success)' : undefined }}
-                >
-                  {runningCount}
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>/ ∞</span>
-                </div>
-              </div>
-            </div>
-          )}
-
           <div className="rail-actions" style={{ flexDirection: railCollapsed ? 'column' : 'row' }}>
             <button
               type="button"
-              className={railCollapsed ? 'icon-btn' : 'btn btn-sm'}
+              className={railCollapsed ? 'icon-btn' : 'btn btn-sm btn-secondary'}
               style={railCollapsed ? undefined : { flex: 1 }}
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              title="Toggle Warm Obsidian / Warm Paper theme"
+              title="Toggle Obsidian Instrument / Architectural Paper theme"
             >
               {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
               {!railCollapsed && (theme === 'dark' ? 'Light' : 'Dark')}
@@ -1142,10 +1124,10 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => setWizardState({ open: true, initial: false })}
-                title="Add agents (Ctrl+N)"
+                onClick={handleOpenNewProject}
+                title="Open Project Folder (Ctrl+O)"
               >
-                <Plus size={13} /> Agents
+                <Plus size={13} /> Project
               </button>
             )}
           </div>
@@ -1456,7 +1438,7 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'mail' ? 'active' : ''}`}
                 onClick={() => setActiveTab('mail')}
-                data-tip="Unified Inbox|Agent mail triage (Accept/Reject/Wake), approvals & Major CEO Reports|Ctrl+6"
+                data-tip="Unified Inbox|Agent mail triage (Accept/Reject/Wake), approvals & Major CEO Reports|Ctrl+4"
               >
                 <Mail size={13} /> Inbox
                 <span className={`tab-count tabular ${unreadMailCount > 0 ? 'unread' : ''}`}>
@@ -1465,65 +1447,53 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className={`tab-btn ${activeTab === 'preview' ? 'active' : ''}`}
+                onClick={() => setActiveTab('preview')}
+                data-tip="Preview Studio|Inspect Photos (split Before/After), Videos (frame-step) & Live Websites created by any role|Ctrl+5"
+              >
+                <Eye size={13} /> Preview
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${activeTab === 'tools' ? 'active' : ''}`}
+                onClick={() => setActiveTab('tools')}
+                data-tip="Tools & Ecosystem Hub|3-step guided setup for Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana & Custom MCP|Ctrl+6"
+              >
+                <Plug size={13} /> Tools
+              </button>
+              <button
+                type="button"
                 className={`tab-btn ${activeTab === 'browser' ? 'active' : ''}`}
                 onClick={() => setActiveTab('browser')}
-                data-tip="Inline Browser|Sandboxed preview browser for localhost dev servers and docs|Ctrl+7"
+                data-tip="Inline Browser|Embedded Chromium view for external docs & live web apps|Ctrl+7"
               >
-                <Globe size={13} /> Browser
+                <Globe size={13} /> Web
               </button>
             </div>
           </div>
 
           <div className="topbar-right">
-            {quietFocus ? (
+            {(!activeRoom.setup_state || activeRoom.setup_state === 'uninitialized' || activeRoom.agents.length === 0) && (
               <button
                 type="button"
-                className="quiet-focus-restore-btn"
-                onClick={() => setQuietFocus(false)}
-                data-tip="Quiet Focus Active|Click to restore live Natero status indicator"
+                className="btn btn-sm btn-primary"
+                onClick={() => setArchitectOpen(true)}
+                data-tip="One-Time Adaptive Setup|Configure roles, scopes & review honest risks before applying"
+                aria-label="Open One-Time Setup Architect"
               >
-                <Eye size={12} /> Quiet
+                <Wand2 size={13} aria-hidden={true} />
+                <span>Setup Team</span>
               </button>
-            ) : (
-              <NateroMascot
-                variant="mini"
-                mood={
-                  Object.values(delegationByAgent).some(
-                    (d) => d.status === 'queued' || (d.status === 'delivered' && statusByAgent[d.toAgentId] === 'running')
-                  )
-                    ? 'thinking'
-                    : runningCount > 0
-                    ? 'working'
-                    : 'greeting'
-                }
-                liveCount={runningCount}
-                delegatedCount={
-                  Object.values(delegationByAgent).filter(
-                    (d) => d.status === 'queued' || (d.status === 'delivered' && statusByAgent[d.toAgentId] === 'running')
-                  ).length
-                }
-                onToggleQuietFocus={() => setQuietFocus(true)}
-              />
             )}
             <button
               type="button"
               className="m3-topbar-btn"
-              onClick={() => setArchitectOpen(true)}
-              data-tip="AI Setup Architect|Chat with an AI CLI to design teams, prompts & scopes with Proposal Approval Gate"
-              aria-label="Open Setup Architect"
-            >
-              <Wand2 size={13} color="var(--accent)" aria-hidden={true} />
-              <span className="m3-topbar-label">Architect</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
               onClick={() => setQaOpen(true)}
-              data-tip="QA, CI & Enterprise Hub|Run local QA/Security probes, inspect GitHub/Argo CD & manage Enterprise integrations"
-              aria-label="Open QA and Enterprise Hub"
+              data-tip="QA & CI Runners|Run local test/security probes & inspect CI status"
+              aria-label="Open QA and CI Runners"
             >
-              <MonitorPlay size={13} color="var(--brand-cyan)" aria-hidden={true} />
-              <span className="m3-topbar-label">QA &amp; CI</span>
+              <MonitorPlay size={13} aria-hidden={true} />
+              <span className="m3-topbar-label">QA</span>
             </button>
             <div className="topbar-more-wrap" ref={moreDropdownRef}>
               <button
@@ -1532,9 +1502,9 @@ export default function App() {
                 onClick={() => setMoreMenuOpen((v) => !v)}
                 aria-expanded={moreMenuOpen}
                 aria-label="More workspace tools"
-                data-tip="More Tools|Decision Ledger, Security & CLI Hub, Remote & Mobile, and 3-Step Setup Journeys"
+                data-tip="More Tools|Re-Architect Team, Decision Ledger, Security & CLI Hub, Remote Companion"
               >
-                <MoreHorizontal size={13} color="var(--text-secondary)" aria-hidden={true} />
+                <MoreHorizontal size={13} aria-hidden={true} />
                 <span className="m3-topbar-label">More</span>
                 <ChevronDown size={11} aria-hidden={true} />
               </button>
@@ -1546,10 +1516,28 @@ export default function App() {
                     className="topbar-more-item"
                     onClick={() => {
                       setMoreMenuOpen(false);
+                      if (
+                        activeRoom.agents.length === 0 ||
+                        window.confirm(
+                          'Unlock One-Time Setup Architect to re-architect this team? Existing sessions will remain intact unless modified.'
+                        )
+                      ) {
+                        setArchitectOpen(true);
+                      }
+                    }}
+                  >
+                    <Wand2 size={13} /> Re-Architect Team
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
                       setLedgerOpen(true);
                     }}
                   >
-                    <Scale size={13} color="var(--signal-coral)" /> Decision Ledger
+                    <Scale size={13} /> Decision Ledger
                   </button>
                   <button
                     type="button"
@@ -1659,6 +1647,7 @@ export default function App() {
           {activeTab === 'command' && (
             <CommandCenterPane
               room={activeRoom}
+              theme={theme}
               activeBranch={activeBranch}
               statusByAgent={statusByAgent}
               delegationByAgent={delegationByAgent}
@@ -2069,6 +2058,33 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'preview' && (
+            <PreviewStudioPane
+              roomId={activeRoom.id}
+              workspacePath={activeRoom.workspace_path}
+              agents={activeRoom.agents.map((a) => ({ id: a.id, name: a.name, role: a.role }))}
+              onSendRevision={async (payload) => {
+                const api = (window as unknown as {
+                  nateroAPI?: { preview?: { sendRevision: (p: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }> } };
+                }).nateroAPI;
+                if (!api?.preview?.sendRevision) return { ok: false, error: 'Preview mail bridge unavailable' };
+                return await api.preview.sendRevision({ roomId: activeRoom.id, ...payload });
+              }}
+              onApproveDeliverable={async (deliv) => {
+                notify(`Approved deliverable: ${deliv.name}`);
+                return { ok: true };
+              }}
+            />
+          )}
+
+          {activeTab === 'tools' && (
+            <ToolsHubPane
+              roomId={activeRoom.id}
+              agents={activeRoom.agents.map((a) => ({ id: a.id, name: a.name, role: a.role }))}
+              onToolEvent={(msg) => notify(msg)}
+            />
+          )}
+
           {activeTab === 'browser' && (
             <InlineBrowserPane
               visible={
@@ -2109,12 +2125,17 @@ export default function App() {
         theme={theme}
         onApplied={(nextRoom, launchIds) => {
           if (!state) return;
+          const bootstrappedRoom: Room = { ...nextRoom, setup_state: 'bootstrapped' };
           const nextState: AppState = {
             ...state,
-            rooms: state.rooms.map((r) => (r.id === nextRoom.id ? nextRoom : r)),
+            rooms: state.rooms.map((r) => (r.id === bootstrappedRoom.id ? bootstrappedRoom : r)),
           };
           setState(nextState);
-          const first = launchIds[0] || nextRoom.agents[0]?.id;
+          const api = (window as unknown as {
+            nateroAPI?: { setup?: { setState: (p: { roomId: string; setupState: string }) => Promise<unknown> } };
+          }).nateroAPI;
+          api?.setup?.setState?.({ roomId: bootstrappedRoom.id, setupState: 'bootstrapped' }).catch(() => {});
+          const first = launchIds[0] || bootstrappedRoom.agents[0]?.id;
           if (first) {
             setSelectedAgentId(first);
             setActiveTab('console');
