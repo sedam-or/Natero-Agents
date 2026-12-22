@@ -59,6 +59,9 @@ const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
 const m3 = require('./m3/index.cjs');
 const m4 = require('./m4/index.cjs');
 const architect = require('./architect/system-context.cjs');
+const handoffEngine = require('./orchestration/handoff-engine.cjs');
+const agentManifest = require('./orchestration/agent-manifest.cjs');
+const worktreeManager = require('./orchestration/worktree-manager.cjs');
 const officeSm = require('./m5/office-state-machine.cjs');
 const qaRunners = require('./m5/qa-runners.cjs');
 const tailscaleBridge = require('./m6/tailscale-bridge.cjs');
@@ -856,11 +859,15 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
         args: [mcpScript],
         ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
       };
+      const filteredPrev = Array.isArray(agent.allowed_mcp_servers)
+        ? agentManifest.filterMcpServersForAgent(prevServers, agent.allowed_mcp_servers)
+        : prevServers;
+      const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
       const nextConfig = {
         ...existing,
         mcpServers: {
-          ...prevServers,
-          natero: nateroEntry,
+          ...filteredPrev,
+          ...(allowNatero ? { natero: nateroEntry } : {}),
         },
       };
       atomicWriteFileSync(configPath, JSON.stringify(nextConfig, null, 2) + '\n', 0o600);
@@ -901,6 +908,7 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
       'NATERO_ROOM_ID',
       'NATERO_AGENT_ID',
       'NATERO_AGENT_NAME',
+      'NATERO_ALLOWED_TOOLS',
     ];
     const extraArgs = [
       '-c',
@@ -1624,7 +1632,7 @@ function startAgentPty(room, agent, opts = {}) {
   }
 
   // Fail closed when workspace_path is missing or invalid (never fall back to $HOME or DATA_DIR)
-  const cwd = resolveValidWorkspacePath(liveRoom);
+  let cwd = resolveValidWorkspacePath(liveRoom);
   if (!cwd) {
     const errText =
       'Project workspace_path is missing or does not exist. Select a valid workspace folder before launching agents.';
@@ -1635,6 +1643,28 @@ function startAgentPty(room, agent, opts = {}) {
       sessionId: null,
       mcpConnected: false,
     };
+  }
+
+  // Per-task git worktree isolation for IC read-write agents
+  if (opts.cwdOverride && typeof opts.cwdOverride === 'string') {
+    const candidate = path.resolve(opts.cwdOverride);
+    try {
+      if (fs.statSync(candidate).isDirectory()) cwd = candidate;
+    } catch {}
+  } else if (
+    opts.ticketId &&
+    !liveAgent.coordinator &&
+    (!liveAgent.scope || liveAgent.scope.access !== 'read-only')
+  ) {
+    const wtRes = worktreeManager.ensureWorktreeForTask({
+      repoPath: cwd,
+      ticketId: opts.ticketId,
+      agentId: liveAgent.manifest_id || liveAgent.name || liveAgent.id,
+      mode: liveRoom.worktree_mode || 'internal',
+    });
+    if (wtRes.ok && wtRes.value?.lease?.worktreePath) {
+      cwd = wtRes.value.lease.worktreePath;
+    }
   }
 
   const cols = Math.max(10, Math.min(500, Number(opts.cols) || 120));
@@ -1819,6 +1849,7 @@ function startAgentPty(room, agent, opts = {}) {
     NATERO_AGENT_ID: liveAgent.id,
     NATERO_AGENT_NAME: liveAgent.name,
     NATERO_AGENT_ROLE: liveAgent.role,
+    NATERO_ALLOWED_TOOLS: agentManifest.resolveAllowedToolsForAgent(liveAgent).join(','),
     NATERO_MEMORY_MODE: liveAgent.memory_mode || 'read-write',
     NATERO_SYSTEM_PROMPT: envPrompt,
     ...(promptFile ? { NATERO_SYSTEM_PROMPT_FILE: promptFile } : {}),
@@ -2907,12 +2938,29 @@ function startOrchestrationServer() {
           if (rest === '/tasks' && req.method === 'POST') {
             const now = nowIso();
             const assigned = body.assign ? findAgentInRoom(room, body.assign)?.id || null : null;
+            const gen = handoffEngine.generateTicketId({
+              prefix: body.ticket_prefix || room.ticket_prefix,
+              projectName: room.name,
+              sprint: room.sprint_number || 1,
+              existingTasks: room.tasks || [],
+              lastSeq: room.next_ticket_seq || 0,
+            });
+            room.ticket_prefix = gen.prefix;
+            room.next_ticket_seq = gen.nextSeq;
             const task = {
               id: makeUuid(),
+              ticket_id: typeof body.ticket_id === 'string' && body.ticket_id.trim() ? body.ticket_id.trim() : gen.ticketId,
               title: body.title || 'Untitled Task',
               description: body.description || '',
               status: 'todo',
               assigned_agent_id: assigned,
+              cycle_count: 0,
+              max_cycles: Math.max(1, Math.min(10, Number(body.max_cycles) || 3)),
+              handoff_history: [],
+              worktree_path: null,
+              branch_name: null,
+              worktree_expires_at: null,
+              worktree_status: 'none',
               created_at: now,
               updated_at: now,
             };
@@ -2924,13 +2972,73 @@ function startOrchestrationServer() {
           }
 
           if (rest === '/tasks/move' && req.method === 'POST') {
-            const t = (room.tasks || []).find((x) => x.id.startsWith(body.id || ''));
+            const needle = String(body.id || '').trim();
+            const t = (room.tasks || []).find(
+              (x) => (x.ticket_id && x.ticket_id.toLowerCase() === needle.toLowerCase()) || x.id.startsWith(needle)
+            );
             if (!t) return sendJson(404, { error: 'Task not found' });
             t.status = body.status || t.status;
             t.updated_at = nowIso();
             saveState(state);
             sendToRenderer('state:changed', state);
             return sendJson(200, { ok: true, task: t });
+          }
+
+          if (rest === '/tasks/handoff' && req.method === 'POST') {
+            const needle = String(body.ticket || body.taskId || '').trim();
+            const idx = (room.tasks || []).findIndex(
+              (x) => (x.ticket_id && x.ticket_id.toLowerCase() === needle.toLowerCase()) || x.id === needle || x.id.startsWith(needle)
+            );
+            if (idx < 0) return sendJson(404, { error: `Ticket '${needle}' not found` });
+            const task = room.tasks[idx];
+            let autoDiff = { gitDiff: '', touchedFiles: [] };
+            if (task.worktree_path) {
+              const collected = handoffEngine.collectWorktreeDiff(task.worktree_path);
+              if (collected.ok) autoDiff = collected.value;
+            }
+            const mergedFiles = Array.from(
+              new Set([...(Array.isArray(body.touchedFiles) ? body.touchedFiles : []), ...(autoDiff.touchedFiles || [])])
+            );
+            const res = handoffEngine.validateAndRecordHandoff({
+              task,
+              fromAgent: body.fromAgent || sessionAuth.agentName || 'Agent',
+              toAgent: body.toAgent || '',
+              featureSummary: body.featureSummary || '',
+              gitDiff: body.gitDiff || autoDiff.gitDiff || '',
+              touchedFiles: mergedFiles,
+              residualRisks: body.residualRisks || [],
+              testInstructions: body.testInstructions || [],
+              maxCycles: body.maxCycles,
+              humanOverride: Boolean(body.humanOverride),
+            });
+            if (!res.ok) {
+              return sendJson(400, { ok: false, code: res.error.code, error: res.error.message });
+            }
+            const nextTasks = [...room.tasks];
+            nextTasks[idx] = res.value.task;
+            room.tasks = nextTasks;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+
+            // Auto-dispatch compact brief to target agent if not quarantined
+            const targetAg = findAgentInRoom(room, res.value.entry.toAgent);
+            if (targetAg && res.value.dispatchAllowed) {
+              const brief = handoffEngine.formatHandoffBrief(res.value.entry);
+              try {
+                startAgentPty(room, targetAg, {
+                  initialPrompt: brief,
+                  ticketId: res.value.task.ticket_id,
+                });
+              } catch {}
+            }
+            return sendJson(200, { ok: true, ...res.value });
+          }
+
+          if (rest === '/worktrees' && req.method === 'GET') {
+            const listRes = worktreeManager.listWorktrees(room.workspace_path);
+            if (!listRes.ok) return sendJson(400, { ok: false, code: listRes.error.code, error: listRes.error.message });
+            return sendJson(200, { ok: true, leases: listRes.value });
           }
 
           // Mail endpoints
@@ -3196,8 +3304,8 @@ handleIpc('dialog:exportTextFile', async (_e, defaultName, content) => {
   return res.filePath;
 });
 
-handleIpc('pty:start', (_e, { room, agent, cols, rows, initialPrompt, forceRestart, forceFreshSession }) => {
-  return startAgentPty(room, agent, { cols, rows, initialPrompt, forceRestart, forceFreshSession });
+handleIpc('pty:start', (_e, { room, agent, cols, rows, initialPrompt, forceRestart, forceFreshSession, ticketId, cwdOverride }) => {
+  return startAgentPty(room, agent, { cols, rows, initialPrompt, forceRestart, forceFreshSession, ticketId, cwdOverride });
 });
 
 handleIpc('pty:write', (_e, { agentId, data }) => {
@@ -3395,6 +3503,7 @@ text = "#0f172a"
     NATERO_AGENT_ID: liveAgent.id,
     NATERO_AGENT_NAME: liveAgent.name,
     NATERO_AGENT_ROLE: liveAgent.role,
+    NATERO_ALLOWED_TOOLS: agentManifest.resolveAllowedToolsForAgent(liveAgent).join(','),
     NATERO_MEMORY_MODE: liveAgent.memory_mode || 'read-write',
     ...(promptFile ? { NATERO_SYSTEM_PROMPT_FILE: promptFile } : {}),
     ...(provider === 'gemini' && promptFile ? { GEMINI_SYSTEM_MD: promptFile } : {}),
@@ -4164,6 +4273,15 @@ handleIpc('architect:applyBlueprint', (_e, payload) => {
         const compiled = architect.compileScopedAgentPrompt(applied.room, ag);
         atomicWriteFileSync(path.join(promptsDir, `${safeName}.md`), compiled + '\n', 0o600);
       }
+      // Keep single-source .natero/agents.json & canonical .agents/{agents,skills} 1:1 in sync
+      agentManifest.syncManifestToCanonicalDirs(
+        applied.room.workspace_path,
+        agentManifest.exportRoomToManifest(applied.room),
+        {
+          excludeAgentsDir: applied.room.exclude_agents_dir !== false,
+          ensureExcludeFn: worktreeManager.ensureGitInfoExclude,
+        }
+      );
     }
   } catch {
     // Workspace prompt materialization is best-effort; state.json is already persisted.
@@ -4279,6 +4397,126 @@ handleIpc('architect:startSession', (_e, payload) => {
   };
 });
 
+// v1.0.7 — Enterprise Orchestration IPCs (Handoffs, Single-Source Manifest, Worktrees)
+handleIpc('orchestration:handoff', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const tIdx = (room.tasks || []).findIndex(
+    (t) => t.id === payload?.taskId || (t.ticket_id && t.ticket_id === payload?.taskId)
+  );
+  if (tIdx < 0) return { ok: false, error: 'Ticket not found.' };
+  const task = room.tasks[tIdx];
+  let autoDiff = { gitDiff: '', touchedFiles: [] };
+  if (task.worktree_path) {
+    const collected = handoffEngine.collectWorktreeDiff(task.worktree_path);
+    if (collected.ok) autoDiff = collected.value;
+  }
+  const mergedFiles = Array.from(
+    new Set([...(Array.isArray(payload?.touchedFiles) ? payload.touchedFiles : []), ...(autoDiff.touchedFiles || [])])
+  );
+  const res = handoffEngine.validateAndRecordHandoff({
+    task,
+    fromAgent: payload?.fromAgent || 'Human',
+    toAgent: payload?.toAgent || '',
+    featureSummary: payload?.featureSummary || '',
+    gitDiff: payload?.gitDiff || autoDiff.gitDiff || '',
+    touchedFiles: mergedFiles,
+    residualRisks: payload?.residualRisks || [],
+    testInstructions: payload?.testInstructions || [],
+    maxCycles: payload?.maxCycles,
+    humanOverride: Boolean(payload?.humanOverride),
+  });
+  if (!res.ok) return { ok: false, code: res.error.code, error: res.error.message };
+  room.tasks[tIdx] = res.value.task;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, entry: res.value.entry, task: res.value.task, quarantined: res.value.quarantined };
+});
+
+handleIpc('orchestration:manifestSync', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room || !room.workspace_path) return { ok: false, error: 'Active workspace room not found.' };
+  const manifest = agentManifest.exportRoomToManifest(room);
+  const res = agentManifest.syncManifestToCanonicalDirs(room.workspace_path, manifest, {
+    excludeAgentsDir: payload?.excludeAgentsDir !== undefined ? Boolean(payload.excludeAgentsDir) : room.exclude_agents_dir !== false,
+    ensureExcludeFn: worktreeManager.ensureGitInfoExclude,
+  });
+  if (!res.ok) return { ok: false, error: res.error.message };
+  return { ok: true, ...res.value };
+});
+
+handleIpc('orchestration:manifestImport', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const readRes = agentManifest.readWorkspaceManifest(room.workspace_path);
+  if (!readRes.ok) return { ok: false, error: readRes.error.message };
+  const imp = agentManifest.importManifestIntoRoom(room, readRes.value);
+  if (!imp.ok) return { ok: false, error: imp.error.message };
+  state.rooms[rIdx] = imp.value.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, room: imp.value.room, created: imp.value.created, updated: imp.value.updated };
+});
+
+handleIpc('orchestration:worktreeEnsure', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = worktreeManager.ensureWorktreeForTask({
+    repoPath: room.workspace_path,
+    ticketId: payload?.ticketId,
+    agentId: payload?.agentId || 'ic',
+    mode: payload?.mode || room.worktree_mode || 'internal',
+    ttlHours: payload?.ttlHours || 24,
+  });
+  if (!res.ok) return { ok: false, code: res.error.code, error: res.error.message };
+  const lease = res.value.lease;
+  const tIdx = (room.tasks || []).findIndex((t) => t.ticket_id === lease.ticketId);
+  if (tIdx >= 0) {
+    room.tasks[tIdx] = {
+      ...room.tasks[tIdx],
+      worktree_path: lease.worktreePath,
+      branch_name: lease.branchName,
+      worktree_expires_at: lease.expiresAt,
+      worktree_status: 'active',
+      updated_at: nowIso(),
+    };
+    saveState(state);
+    sendToRenderer('state:changed', state);
+  }
+  return { ok: true, reused: res.value.reused, lease };
+});
+
+handleIpc('orchestration:worktreeList', (_e, payload) => {
+  const res = worktreeManager.listWorktrees(payload?.workspacePath || '');
+  if (!res.ok) return { ok: false, error: res.error.message };
+  return { ok: true, leases: res.value };
+});
+
+handleIpc('orchestration:worktreeReap', (_e, payload) => {
+  const res = worktreeManager.reapExpiredWorktrees(payload?.workspacePath || '', {
+    dryRun: Boolean(payload?.dryRun),
+  });
+  if (!res.ok) return { ok: false, error: res.error.message };
+  return { ok: true, ...res.value };
+});
+
+handleIpc('orchestration:worktreeRemove', (_e, payload) => {
+  const res = worktreeManager.removeWorktreeForTask(payload?.workspacePath || '', {
+    ticketId: payload?.ticketId,
+    force: Boolean(payload?.force),
+  });
+  if (!res.ok) return { ok: false, code: res.error.code, error: res.error.message };
+  return { ok: true, ...res.value };
+});
+
 function cleanupAllSessions() {
   powerSaveCtrl.releaseAll();
   destroyBrowserView();
@@ -4303,6 +4541,17 @@ function cleanupAllSessions() {
 
 app.whenReady().then(async () => {
   await startOrchestrationServer();
+  // Safe 24h worktree TTL reaper on startup & every 30 min (never deletes dirty/unmerged worktrees)
+  const runSafeReaper = () => {
+    try {
+      const st = loadState();
+      for (const r of st.rooms || []) {
+        if (r && r.workspace_path) worktreeManager.reapExpiredWorktrees(r.workspace_path);
+      }
+    } catch {}
+  };
+  setTimeout(runSafeReaper, 15_000).unref();
+  setInterval(runSafeReaper, 30 * 60 * 1000).unref();
   if (process.env.NATERO_HEADLESS_CTL_TEST === '1') {
     headlessTestToken = crypto.randomBytes(32).toString('hex');
     process.stdout.write(

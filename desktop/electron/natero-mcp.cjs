@@ -18,6 +18,15 @@ const AGENT_TOKEN = process.env.NATERO_AGENT_TOKEN || '';
 const ROOM_ID = process.env.NATERO_ROOM_ID || '';
 const AGENT_ID = process.env.NATERO_AGENT_ID || '';
 const AGENT_NAME = process.env.NATERO_AGENT_NAME || 'Lead';
+const ALLOWED_TOOLS_RAW = (process.env.NATERO_ALLOWED_TOOLS || '').trim();
+const ALLOWED_TOOLS_SET = ALLOWED_TOOLS_RAW
+  ? new Set(ALLOWED_TOOLS_RAW.split(',').map((s) => s.trim()).filter(Boolean))
+  : null;
+
+function isToolAllowed(toolName) {
+  if (!ALLOWED_TOOLS_SET) return true;
+  return ALLOWED_TOOLS_SET.has(toolName);
+}
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
@@ -260,10 +269,50 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'Task ID (full UUID or unique prefix).' },
+        id: { type: 'string', description: 'Task ID (ticket_id like TRL-S1-01, full UUID, or unique prefix).' },
         status: { type: 'string', enum: TASK_STATUS_ENUM, description: 'New status column.' },
       },
       required: ['id', 'status'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_handoff',
+    description:
+      'Execute a bounded structured handoff for an explicit ticket (e.g. TRL-S1-01) to another agent with max-cycles guard, anti-circular check, automatic worktree git diff collection, touchedFiles, residualRisks, and testInstructions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'Explicit ticket_id (e.g. TRL-S1-01) or task UUID.' },
+        to_agent: { type: 'string', description: 'Recipient agent name or ID (e.g. QA).' },
+        feature_summary: { type: 'string', description: 'Concise summary of what was implemented or verified.' },
+        touched_files: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Workspace-relative paths touched (auto-augmented from worktree git status when available).',
+        },
+        residual_risks: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Known residual risks, assumptions, or edge cases.',
+        },
+        test_instructions: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Concrete verification commands or test steps for the next agent.',
+        },
+        max_cycles: { type: 'integer', description: 'Optional max handoff cycles override (1-10, default 3).' },
+      },
+      required: ['ticket', 'to_agent', 'feature_summary', 'test_instructions'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'worktree_status',
+    description: 'Inspect active per-task git worktrees, branches, dirty file counts, and remaining 24h TTL leases in the current workspace.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
       additionalProperties: false,
     },
   },
@@ -606,6 +655,36 @@ async function handleToolCall(name, args) {
       });
     }
 
+    case 'tasks_handoff': {
+      if (!a.ticket || typeof a.ticket !== 'string' || !a.ticket.trim()) {
+        throw new Error('Missing required argument: "ticket"');
+      }
+      if (!a.to_agent || typeof a.to_agent !== 'string' || !a.to_agent.trim()) {
+        throw new Error('Missing required argument: "to_agent"');
+      }
+      if (!a.feature_summary || typeof a.feature_summary !== 'string' || !a.feature_summary.trim()) {
+        throw new Error('Missing required argument: "feature_summary"');
+      }
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/tasks/handoff`,
+        {
+          ticket: a.ticket.trim(),
+          fromAgent: AGENT_NAME,
+          toAgent: a.to_agent.trim(),
+          featureSummary: a.feature_summary.trim(),
+          touchedFiles: Array.isArray(a.touched_files) ? a.touched_files : [],
+          residualRisks: Array.isArray(a.residual_risks) ? a.residual_risks : [],
+          testInstructions: Array.isArray(a.test_instructions) ? a.test_instructions : [],
+          maxCycles: typeof a.max_cycles === 'number' ? a.max_cycles : undefined,
+        },
+        30000
+      );
+    }
+
+    case 'worktree_status':
+      return await httpRequest('GET', `/api/rooms/${rId}/worktrees`);
+
     case 'mail_send': {
       if (!a.to || typeof a.to !== 'string' || !a.to.trim()) {
         throw new Error('Missing required argument: "to"');
@@ -666,7 +745,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '1.0.6',
+          version: '1.0.7',
         },
       });
       return;
@@ -683,7 +762,7 @@ async function handleMessage(msg) {
 
     case 'tools/list':
       firePresenceBeacon();
-      replyResult(id, { tools: TOOLS });
+      replyResult(id, { tools: TOOLS.filter((t) => isToolAllowed(t.name)) });
       return;
 
     case 'tools/call': {
@@ -693,6 +772,18 @@ async function handleMessage(msg) {
       if (!toolName || typeof toolName !== 'string') {
         replyResult(id, {
           content: [{ type: 'text', text: 'Invalid tools/call request: missing tool name' }],
+          isError: true,
+        });
+        return;
+      }
+      if (!isToolAllowed(toolName)) {
+        replyResult(id, {
+          content: [
+            {
+              type: 'text',
+              text: `TOOL_DENIED_BY_SCOPE: Tool "${toolName}" is not in this agent's NATERO_ALLOWED_TOOLS allowlist.`,
+            },
+          ],
           isError: true,
         });
         return;

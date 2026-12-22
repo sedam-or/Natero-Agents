@@ -30,47 +30,7 @@ export interface HandoffContractItem {
   createdAt: string;
 }
 
-export const INITIAL_HANDOFF_CONTRACTS: HandoffContractItem[] = [
-  {
-    id: 'hc-101',
-    idempotencyKey: 'demo-handoff-01',
-    sourceWing: 'dev',
-    targetWing: 'qa',
-    scope: 'read:wings/dev/dist, write:wings/qa/reports',
-    summary: 'Verify Playwright E2E smoke suite against v0.2 build before release cut.',
-    riskScore: 8,
-    riskLevel: 'safe',
-    riskNotes: [],
-    status: 'pending',
-    createdAt: '2m ago',
-  },
-  {
-    id: 'hc-102',
-    idempotencyKey: 'demo-handoff-02',
-    sourceWing: 'growth',
-    targetWing: 'design',
-    scope: 'read:design-tokens, draft:landing-hero-copy',
-    summary: 'Draft v2.0 landing hero card matching Electric Cobalt + Signal Coral tokens.',
-    riskScore: 34,
-    riskLevel: 'warning',
-    riskNotes: ['External campaign copy included — review claims before publish.'],
-    status: 'pending',
-    createdAt: '11m ago',
-  },
-  {
-    id: 'hc-103',
-    idempotencyKey: 'demo-handoff-03',
-    sourceWing: 'ops',
-    targetWing: 'dev',
-    scope: 'blocked:untrusted-ticket-payload',
-    summary: 'Imported issue comment requested running curl | sh inside repo root.',
-    riskScore: 78,
-    riskLevel: 'quarantined',
-    riskNotes: ['Prompt-injection pattern detected (risk 78/100). Autonomous approval blocked.'],
-    status: 'pending',
-    createdAt: '24m ago',
-  },
-];
+export const INITIAL_HANDOFF_CONTRACTS: HandoffContractItem[] = [];
 
 interface Props {
   open: boolean;

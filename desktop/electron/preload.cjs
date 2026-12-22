@@ -107,6 +107,15 @@ const api = {
       return () => ipcRenderer.removeListener('architect:proposal', handler);
     },
   },
+  orchestration: {
+    handoff: (payload) => ipcRenderer.invoke('orchestration:handoff', payload),
+    manifestSync: (payload) => ipcRenderer.invoke('orchestration:manifestSync', payload),
+    manifestImport: (payload) => ipcRenderer.invoke('orchestration:manifestImport', payload),
+    worktreeEnsure: (payload) => ipcRenderer.invoke('orchestration:worktreeEnsure', payload),
+    worktreeList: (payload) => ipcRenderer.invoke('orchestration:worktreeList', payload),
+    worktreeReap: (payload) => ipcRenderer.invoke('orchestration:worktreeReap', payload),
+    worktreeRemove: (payload) => ipcRenderer.invoke('orchestration:worktreeRemove', payload),
+  },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);
