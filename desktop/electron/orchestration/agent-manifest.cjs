@@ -395,7 +395,7 @@ function renderAgentMarkdown(entry) {
   return [
     '---',
     `id: ${entry.id}`,
-    `name: "${entry.name.replace(/"/g, '\\"')}"`,
+    `name: ${JSON.stringify(entry.name)}`,
     `role: ${entry.role}`,
     `wing: ${entry.scope.wing}`,
     `color: "${entry.color}"`,
