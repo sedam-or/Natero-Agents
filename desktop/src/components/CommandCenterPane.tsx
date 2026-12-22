@@ -40,6 +40,7 @@ type CommandSubTab = 'overview' | 'collaboration' | 'office';
 
 interface Props {
   room: Room;
+  theme?: 'light' | 'dark';
   activeBranch: string | null;
   statusByAgent: Record<string, AgentRunStatus>;
   delegationByAgent: Record<string, AgentDelegationEvent>;
@@ -100,6 +101,7 @@ function computeRollup(ms: MilestoneItem, tasks: TaskItem[]) {
 
 export const CommandCenterPane: React.FC<Props> = ({
   room,
+  theme = 'dark',
   activeBranch,
   statusByAgent,
   delegationByAgent,
@@ -901,8 +903,16 @@ export const CommandCenterPane: React.FC<Props> = ({
             embedded={true}
             roomName={room.name}
             workspacePath={room.workspace_path}
+            theme={theme}
             agents={room.agents}
             statusByAgent={statusByAgent}
+            milestonesCount={(room.milestones || []).length}
+            backlogCount={(room.tasks || []).length}
+            connectedToolsCount={
+              Array.isArray(room.tools)
+                ? (room.tools as Array<{ state?: string }>).filter((t) => t.state === 'connected_healthy').length
+                : 0
+            }
             onSelectAgent={onSelectAgentConsole}
             onNotify={onNotify}
           />

@@ -1,49 +1,40 @@
-# 📚 Natero Documentation
+# Natero Documentation (`v2.0.0`)
 
-Welcome to the official **Natero** documentation (**Apache-2.0**, local-first multi-agent desktop studio for **Linux `.AppImage`** and **Windows `.exe`**).
+Welcome to the official **Natero** documentation — a **100% free, Apache-2.0**, local-first multi-agent AI CLI desktop studio for **Linux (`.AppImage`)** and **Windows (`.exe`)**.
 
-> 🚀 **Ethos:** *Less Building, More Shipping.* Zero cloud lock-in, zero forced accounts, full local control.
+> **Live Documentation Portal:** [https://docs.natero.web.id/](https://docs.natero.web.id/)  
+> **Official Website:** [https://natero.web.id/](https://natero.web.id/)
 
-<div align="center">
-  <img src="assets/natero-demo.gif" alt="Natero real desktop demo walkthrough" width="92%">
-</div>
-
-## 🗺️ Recommended Reading Path
+## End-to-End Product & Business Flow
 
 ```mermaid
 flowchart LR
-  Start["⚡ 1. Getting Started"] --> Tut["🎓 2. First Multi-Agent Project"]
-  Tut --> Workflows["🧩 3. Multi-Agent Workflows"]
-  Workflows --> Platform["🖥️ 4. Linux & Windows Guide"]
-  Platform --> Ref["📖 5. CLI, Env & MCP Reference"]
-  Ref --> Help["🛠️ Troubleshooting & FAQ"]
+  Setup["1. One-Time Adaptive Setup\n& Honest Risk Matrix"] --> Tools["2. Connect Real Tools\n(Figma, Penpot, Jira, Argo CD, MCP)"]
+  Tools --> Exec["3. Parallel Execution\n(Isolated Git Worktrees + Firewall)"]
+  Exec --> Preview["4. Preview Studio\n(Photo · Video · Live Web)"]
+  Preview --> Approve["5. Human Decision Gate\n& Ship"]
 ```
 
-## 📂 Documentation Map (Diátaxis)
+## Documentation Map (Diátaxis)
 
-### 🎓 Learn by Doing (Tutorials)
+### Tutorials (Learn by Doing)
 
-- ⚡ [Getting Started](./getting-started.md) — Install Natero on Linux (`.AppImage`) or Windows (`.exe`), verify SHA-256 checksums, and launch your first project.
-- 🎓 [Your First Multi-Agent Project](./tutorials/01-first-multi-agent-project.md) — Assemble a Coordinator, Developer, and QA team, delegate tasks live, and verify session auto-resume.
+- [3-Minute Quickstart](./getting-started.md) — Install Linux `.AppImage` or Windows `.exe`, verify SHA-256, and launch without an account.
+- [Your First Multi-Agent Project](./tutorials/01-first-multi-agent-project.md) — Run your first adaptive setup, review honest risks, and delegate tasks.
 
-### 🧩 Accomplish Specific Tasks (Guides)
+### How-To Guides (Accomplish Specific Tasks)
 
-- 🧩 [Multi-Agent Workflows](./guides/multi-agent-workflows.md) — Command Center (Macro Milestones + embedded 3D Virtual Office), Setup Architect, Tactical Backlog + Worktrees, Unified Inbox & Major CEO Reports, Enterprise Integrations Hub, and Custom Workspace Logos.
-- 🖥️ [Linux & Windows Platform Guide](./guides/platform-linux-windows.md) — OS-native shells, Alacritty / Windows Terminal pop-outs, WSL2, and Light/Dark glass themes.
-- 🏢 [Team Cloud & Enterprise Architecture](./guides/enterprise-and-cloud.md) — Zero-knowledge sync boundary, Org Tailscale ACL/SSO, and SIEM audit schema.
-- ✅ [GA Release Readiness Checklist](./guides/ga-release-checklist.md) — STRIDE/ASVS verification, rollback GameDay (`MTTR <= 15m`), and launch gates.
-- 🧩 [Community Team Templates](../templates/README.md) — 12 ready-to-use multi-agent starter templates with schema validation.
+- [Tools & Ecosystem Hub](./guides/tools-hub.md) — Friendly 3-step setup for Figma, Penpot, Jira, Linear, GitHub, Argo CD/K3s, Grafana, ChatOps, and Custom MCP.
+- [Preview Studio (Photo, Video & Live Web)](./guides/preview-studio.md) — Inspect deliverables across roles, split-compare Before/After, step video frames, and send revisions to Agent Mail.
+- [Multi-Agent Workflows & True 3D Office](./guides/multi-agent-workflows.md) — Command Center, Macro-to-Micro Backlog, Boundary Firewall, Step-Budget Breaker, and 3D Telemetry.
+- [Linux & Windows Platform Guide](./guides/platform-linux-windows.md) — Persistent AppImage runtime staging, Windows 11 ConPTY, and Named Pipes.
 
-### 📖 Look Up Exact Specs (Reference)
+### Technical Reference
 
-- 📖 [Environment Variables, `natero-ctl` & MCP Reference](./reference/env-and-mcp.md) — Every injected `NATERO_*` variable, CLI subcommand, and MCP tool schema.
-- 🔒 [Privacy Policy & Play Data Safety](./privacy.md) — Zero-telemetry guarantee, GDPR/UU PDP posture, and Reviewer Demo Mode.
+- [CLI (`natero-ctl`), Env & MCP Reference](./reference/env-and-mcp.md) — Complete subcommand list, MCP tool schemas, and environment variables.
+- [Privacy & Zero-Telemetry Guarantee](./privacy.md) — 100% local-first, Apache-2.0, zero cloud lock-in, zero forced accounts.
 
-### 🛟 Get Unstuck
+### Troubleshooting & FAQ
 
-- 🛠️ [Troubleshooting](./troubleshooting.md) — Fast symptom-to-fix guide for installation, CLI detection, terminals, and session recovery.
-- ❓ [Frequently Asked Questions (FAQ)](./faq.md) — Privacy, licensing, updates, uninstallation, and supported AI CLIs.
-
----
-
-🔗 **Quick Links:** [GitHub Releases](https://github.com/sedam-or/Natero-Agents/releases/latest) · [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Security Policy](../SECURITY.md)
+- [Troubleshooting](./troubleshooting.md) — Recovering non-strict agents, MCP heartbeats, and tool auth states.
+- [Frequently Asked Questions](./faq.md) — Licensing, supported CLIs, privacy, and architecture.

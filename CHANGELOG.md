@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0] - 2026-12-22
+
+### Added
+
+- **Flexible Tool Ecosystem Hub (`tool-hub.cjs`, `ToolsHubPane.tsx`):** 7-state deterministic lifecycle (`not_configured` -> `setup_required` -> `configuring` -> `verifying` -> `connected_healthy` / `degraded_retry` / `rate_limited` / `auth_expired` / `paused_disabled`) with friendly 3-step guided setup, real live HTTP/MCP/CLI handshake probing, Zero-Read Secret Broker validation, per-role tool scoping, and explicit Human Approval Gates for **Figma MCP**, **Penpot MCP (OSS)**, **Jira**, **Linear (`/readonly`)**, **GitHub**, **Argo CD / K3s**, **Grafana**, **ChatOps**, **Obsidian/Notion**, and **Custom MCP** servers.
+- **Cross-Role Preview Studio (`artifact-watcher.cjs`, `PreviewStudioPane.tsx`):** Dedicated `Preview` tab auto-discovering Photo, Video, and HTML deliverables plus live `localhost` dev servers across workspace &amp; Git worktrees, featuring zoom/pan, alpha checkerboard, Git `HEAD` Before/After split-compare, XSS-sanitized SVG preview, `-1f/+1f` video frame stepping with pinned timestamps, multi-viewport web testing (`1440px` / `1280px` / `768px` / `390px`), and 1-click `Approve` / `Request Revision -> Agent Mail`.
+- **True 3D Interactive Telemetry Office (`ThreeOfficeScene.ts`, `HumanoidRig.ts`, `AdaptiveQualityMonitor.ts`):** Lazy-loaded Three.js WebGL 2-floor studio with 360° `OrbitControls`, camera presets, 12+ bone articulated humanoid rigs (seated typing/mousepad gestures, collision-free A* staircase navigation), monotonic `AdaptiveQualityMonitor`, automatic 2D WebGL fallback, and 100% live workspace telemetry (zero hardcoded dialogue).
+- **Agnostic Boundary Firewall, Step-Budget Breaker &amp; Honest Risk Engine (`boundary-firewall.cjs`, `risk-analyzer.cjs`):** Pluggable `strict` / `advisory` / `off` firewall, Tier-C env scrubbing, auto-generated `.agents/hooks.json`, ping-pong &amp; step-budget circuit breaker, resilient fuzzy output parser for non-strict agents, and Honest Risk &amp; Consequence disclosure during One-Time Setup.
+- **New Signature Brand Identity (*The Convergence Aperture*) &amp; *Precision Instrumentalist* Design System (`NateroLogoMark.tsx`, `ActionButton.tsx`):** Replaced generic `N` gradient logo and radial glass mesh with a flat geometric tri-relay mark, 95/5 neutral-first surfaces, Graphite/Chalk Ink primary CTAs, zero-friction hover transitions, and 4-state `ActionButton` + `ActionReceiptStack`.
+- **Full MCP / `natero-ctl` / HTTP Parity &amp; Persistent Runtime Staging:** Staged `natero-mcp.cjs` &amp; `natero-ctl` into persistent user-data runtime (`~/.local/share/natero/runtime/bin`) so AppImage restarts never break MCP paths, isolated `agy --no-server`, and added full `milestones`, `reports`, `tools`, `preview`, and `/firewall/check` parity.
+
+### Changed &amp; Removed
+
+- **100% Free &amp; Open-Source Commitment:** Removed all Cloud, Billing, Pricing, Auth, and Supabase plans across website, CSP, and documentation.
+- **One-Time Setup Lifecycle &amp; Cleaner Chrome:** Removed the bottom-left `AGENTS / LIVE CLIS` counter box, removed `Setup Architect` from the top bar once bootstrapped (reopenable via `More ▾ -> Re-Architect Team`), and eliminated top-bar label clipping.
+
 ## [1.0.8] - 2026-12-22
 
 ### Added

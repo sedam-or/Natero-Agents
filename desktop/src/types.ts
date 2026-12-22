@@ -375,6 +375,10 @@ export interface Room {
   name: string;
   workspace_path: string;
   logo_data_url?: string | null;
+  setup_state?: 'uninitialized' | 'setup_in_progress' | 'bootstrapped';
+  firewall_mode?: 'strict' | 'advisory' | 'off';
+  accepted_risks?: string[];
+  tools?: unknown[];
   agents: Agent[];
   shared_memory: MemoryNote[];
   tasks: TaskItem[];

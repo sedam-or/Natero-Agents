@@ -208,6 +208,42 @@ def main():
     p_ms.add_argument("--subject", required=True)
     p_ms.add_argument("--body", required=True)
 
+    # milestones
+    p_mile = sub.add_parser("milestones", help="Manage Command Center milestones & sprints")
+    ml_sub = p_mile.add_subparsers(dest="action", required=True)
+    ml_sub.add_parser("list")
+    p_mlc = ml_sub.add_parser("create")
+    p_mlc.add_argument("--title", required=True)
+    p_mlc.add_argument("--code", default="")
+    p_mlc.add_argument("--goal", default="")
+    p_mlc.add_argument("--owner", default="")
+    p_mla = ml_sub.add_parser("approve")
+    p_mla.add_argument("milestone_id")
+    p_mlt = ml_sub.add_parser("transition")
+    p_mlt.add_argument("milestone_id")
+    p_mlt.add_argument("status")
+
+    # reports
+    p_rep = sub.add_parser("reports", help="List or publish major executive reports")
+    rep_sub = p_rep.add_subparsers(dest="action", required=True)
+    rep_sub.add_parser("list")
+    p_repp = rep_sub.add_parser("publish")
+    p_repp.add_argument("--title", required=True)
+    p_repp.add_argument("--summary", required=True)
+    p_repp.add_argument("--trigger", default="milestone_completed")
+
+    # tools
+    p_tools = sub.add_parser("tools", help="Inspect or probe connected ecosystem tools")
+    tl_sub = p_tools.add_subparsers(dest="action", required=True)
+    tl_sub.add_parser("list")
+    p_tlp = tl_sub.add_parser("probe")
+    p_tlp.add_argument("tool_id")
+
+    # preview
+    p_prev = sub.add_parser("preview", help="Discover photo, video, and web deliverables")
+    pv_sub = p_prev.add_subparsers(dest="action", required=True)
+    pv_sub.add_parser("list")
+
     args = p.parse_args()
     res = {}
     room_id = urllib.parse.quote(os.environ.get("NATERO_ROOM_ID", ""), safe="")
@@ -319,6 +355,43 @@ def main():
                 "subject": args.subject,
                 "body": args.body,
             })
+    elif args.group == "milestones":
+        if args.action == "list":
+            res = api_call("GET", f"/api/rooms/{room_id}/milestones")
+        elif args.action == "create":
+            res = api_call("POST", f"/api/rooms/{room_id}/milestones", {
+                "code": args.code or None,
+                "title": args.title,
+                "goal": args.goal,
+                "owner_agent": args.owner or caller,
+            })
+        elif args.action == "approve":
+            res = api_call("POST", f"/api/rooms/{room_id}/milestones/approve", {
+                "milestoneId": args.milestone_id,
+            })
+        elif args.action == "transition":
+            res = api_call("POST", f"/api/rooms/{room_id}/milestones/transition", {
+                "milestoneId": args.milestone_id,
+                "status": args.status,
+            })
+    elif args.group == "reports":
+        if args.action == "list":
+            res = api_call("GET", f"/api/rooms/{room_id}/reports")
+        elif args.action == "publish":
+            res = api_call("POST", f"/api/rooms/{room_id}/reports", {
+                "title": args.title,
+                "summary": args.summary,
+                "trigger": args.trigger,
+                "author_agent": caller,
+            })
+    elif args.group == "tools":
+        if args.action == "list":
+            res = api_call("GET", f"/api/rooms/{room_id}/tools")
+        elif args.action == "probe":
+            res = api_call("POST", f"/api/rooms/{room_id}/tools/probe", {"toolId": args.tool_id})
+    elif args.group == "preview":
+        if args.action == "list":
+            res = api_call("GET", f"/api/rooms/{room_id}/preview")
     print(json.dumps(res, indent=2))
 
 
