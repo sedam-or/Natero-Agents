@@ -2,15 +2,15 @@
 
 > **Entity Disambiguation:** Natero (`https://natero.web.id` · `https://github.com/sedam-or/Natero-Agents`) is an open-source (**Apache-2.0**), local-first multi-agent AI coding CLI desktop studio for Linux (`.AppImage`), Windows (`.exe`), and optional Tailscale Android companion. It is **unrelated** to the former customer-success SaaS named Natero or Natera medical diagnostics. Ethos: *Less Building, More Shipping.*
 
-## Key Facts (v1.0.0 GA)
+## Key Facts (v1.0.8)
 
 - **Official Website:** [https://natero.web.id/](https://natero.web.id/)
 - **Documentation Hub:** [https://natero.web.id/docs](https://natero.web.id/docs)
 - **Full LLM Reference:** [https://natero.web.id/llms-full.txt](https://natero.web.id/llms-full.txt)
-- **Latest Release (`v1.0.0`):** [https://github.com/sedam-or/Natero-Agents/releases/tag/v1.0.0](https://github.com/sedam-or/Natero-Agents/releases/tag/v1.0.0)
+- **Latest Release (`v1.0.8`):** [https://github.com/sedam-or/Natero-Agents/releases/latest](https://github.com/sedam-or/Natero-Agents/releases/latest)
 - **License:** Apache-2.0 (free forever locally, zero forced accounts, zero telemetry)
-- **Supported CLIs:** Antigravity CLI (`agy`), Claude Code, OpenAI Codex CLI, OpenCode, Gemini CLI, GitHub Copilot CLI, Cursor, and 20+ more local AI CLIs
-- **Key Features:** Isolated multi-wing workspaces, native `natero` MCP delegation, automatic CLI session resume, Git worktree isolation, 2-floor A* isometric Virtual Office, Jira/Linear/GitHub QA auditor, hash-chained Disagreement Ledger, and optional Tailscale Android companion
+- **Supported CLIs:** Antigravity CLI (`agy`), Claude Code, OpenAI Codex CLI, OpenCode, Kilo Code (`kilo`), Freebuff (`freebuff`), Gemini CLI, GitHub Copilot CLI, Cursor, and 20+ more local AI CLIs
+- **Key Features:** Command Center (Macro Milestones & Sprints → Atomic Backlog decomposition + Central Decision Input Queue + embedded 2-floor 3D Virtual Office), AI Setup Architect with Proposal Review Gate, single-source `.natero/agents.json` & per-agent scoped MCP (`NATERO_ALLOWED_TOOLS`), Git Worktree per-task isolation (24h TTL reaper), Unified Inbox with Major-Only CEO Reports, 6-state Enterprise Integrations Hub (Jira, Argo CD/K3s, GitHub Actions, Linear/GitLab, Figma/Penpot, Grafana/SigNoz, ChatOps) with Zero-Read Secret Brokers, Custom Workspace Logos, hash-chained SHA-256 Decision Ledger, and optional Tailscale Android companion
 
 ## Official Web Pages
 

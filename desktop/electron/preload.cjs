@@ -10,6 +10,7 @@ const api = {
   getGitBranch: (dir) => ipcRenderer.invoke('git:branch', dir),
   materializeMemory: (room) => ipcRenderer.invoke('memory:materialize', room),
   pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pickFolder', defaultPath),
+  pickWorkspaceLogo: () => ipcRenderer.invoke('dialog:pickWorkspaceLogo'),
   importTextFile: () => ipcRenderer.invoke('dialog:importTextFile'),
   exportTextFile: (name, content) => ipcRenderer.invoke('dialog:exportTextFile', name, content),
   ptyStart: (payload) => ipcRenderer.invoke('pty:start', payload),
@@ -115,6 +116,26 @@ const api = {
     worktreeList: (payload) => ipcRenderer.invoke('orchestration:worktreeList', payload),
     worktreeReap: (payload) => ipcRenderer.invoke('orchestration:worktreeReap', payload),
     worktreeRemove: (payload) => ipcRenderer.invoke('orchestration:worktreeRemove', payload),
+  },
+  milestones: {
+    create: (payload) => ipcRenderer.invoke('milestones:create', payload),
+    propose: (payload) => ipcRenderer.invoke('milestones:propose', payload),
+    approve: (payload) => ipcRenderer.invoke('milestones:approve', payload),
+    transition: (payload) => ipcRenderer.invoke('milestones:transition', payload),
+  },
+  reports: {
+    publish: (payload) => ipcRenderer.invoke('reports:publish', payload),
+  },
+  mailDecide: (payload) => ipcRenderer.invoke('mail:decide', payload),
+  qa: {
+    discover: (workspacePath) => ipcRenderer.invoke('qa:discover', workspacePath),
+    run: (payload) => ipcRenderer.invoke('qa:run', payload),
+  },
+  integrations: {
+    list: (roomId) => ipcRenderer.invoke('integrations:list', roomId),
+    configure: (payload) => ipcRenderer.invoke('integrations:configure', payload),
+    probe: (payload) => ipcRenderer.invoke('integrations:probe', payload),
+    authorize: (payload) => ipcRenderer.invoke('integrations:authorize', payload),
   },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Compass,
   Copy,
   Edit3,
   GitBranch,
@@ -20,8 +21,17 @@ import { WorktreePanel } from './WorktreePanel';
 
 interface Props {
   room: Room;
+  milestoneFilterId?: string | null;
+  onSelectMilestoneFilter?: (milestoneId: string | null) => void;
+  onJumpToCommandCenter?: () => void;
   onUpdateRoomSettings?: (patch: { ticket_prefix?: string; sprint_number?: number; worktree_mode?: 'internal' | 'external' }) => void;
-  onAddTask: (title: string, description: string, assignedAgentId: string | null, maxCycles?: number) => void;
+  onAddTask: (
+    title: string,
+    description: string,
+    assignedAgentId: string | null,
+    maxCycles?: number,
+    milestoneId?: string | null
+  ) => void;
   onUpdateTask: (
     taskId: string,
     title: string,
@@ -29,6 +39,7 @@ interface Props {
     assignedAgentId: string | null
   ) => void;
   onMoveTask: (taskId: string, status: TaskStatus) => void;
+  onEscalateTaskDecision?: (taskId: string, prompt: string) => void;
   onDeleteTask: (taskId: string) => void;
   onDispatchTask: (task: TaskItem, agent: Agent, useWorktree: boolean) => void;
   onNotify?: (msg: string) => void;
@@ -63,10 +74,14 @@ function formatTtlShort(iso?: string | null): string {
 
 export const BacklogBoard: React.FC<Props> = ({
   room,
+  milestoneFilterId = null,
+  onSelectMilestoneFilter,
+  onJumpToCommandCenter,
   onUpdateRoomSettings,
   onAddTask,
   onUpdateTask,
   onMoveTask,
+  onEscalateTaskDecision,
   onDeleteTask,
   onDispatchTask,
   onNotify,
@@ -74,8 +89,10 @@ export const BacklogBoard: React.FC<Props> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [assignedId, setAssignedId] = useState('');
+  const [selectedMilestoneId, setSelectedMilestoneId] = useState(milestoneFilterId || '');
   const [maxCycles, setMaxCycles] = useState(3);
   const [filterAgentId, setFilterAgentId] = useState('all');
+  const [onlyNeedsDecision, setOnlyNeedsDecision] = useState(false);
   const [worktreePanelOpen, setWorktreePanelOpen] = useState(false);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
 
@@ -99,11 +116,17 @@ export const BacklogBoard: React.FC<Props> = ({
     [room.tasks]
   );
 
+  const milestones = room.milestones || [];
+
   const visibleTasks = useMemo(() => {
-    if (filterAgentId === 'all') return room.tasks;
-    if (filterAgentId === 'unassigned') return room.tasks.filter((t) => !t.assigned_agent_id);
-    return room.tasks.filter((t) => t.assigned_agent_id === filterAgentId);
-  }, [room.tasks, filterAgentId]);
+    return room.tasks.filter((t) => {
+      if (milestoneFilterId && t.milestone_id !== milestoneFilterId) return false;
+      if (onlyNeedsDecision && !t.needs_decision && !t.blocked_reason) return false;
+      if (filterAgentId === 'all') return true;
+      if (filterAgentId === 'unassigned') return !t.assigned_agent_id;
+      return t.assigned_agent_id === filterAgentId;
+    });
+  }, [room.tasks, filterAgentId, milestoneFilterId, onlyNeedsDecision]);
 
   const inspectedTask = useMemo(
     () => room.tasks.find((t) => t.id === inspectTaskId) || null,
@@ -112,7 +135,13 @@ export const BacklogBoard: React.FC<Props> = ({
 
   const handleCreate = () => {
     if (!title.trim()) return;
-    onAddTask(title.trim(), description.trim(), assignedId || null, maxCycles);
+    onAddTask(
+      title.trim(),
+      description.trim(),
+      assignedId || null,
+      maxCycles,
+      selectedMilestoneId || milestoneFilterId || null
+    );
     setTitle('');
     setDescription('');
   };
@@ -276,6 +305,23 @@ export const BacklogBoard: React.FC<Props> = ({
               ))}
             </select>
           </div>
+          {milestones.length > 0 && (
+            <div className="field">
+              <label>Parent Milestone</label>
+              <select
+                className="select"
+                value={selectedMilestoneId}
+                onChange={(e) => setSelectedMilestoneId(e.target.value)}
+              >
+                <option value="">No milestone link</option>
+                {milestones.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.code} · {m.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field" style={{ justifyContent: 'flex-end' }}>
             <button
               type="button"
@@ -283,13 +329,37 @@ export const BacklogBoard: React.FC<Props> = ({
               onClick={handleCreate}
               disabled={!title.trim()}
             >
-              <Plus size={14} /> Add Ticket
+              <Plus size={14} /> Add Specific Task
             </button>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <span className="micro-label">Filter:</span>
+          {milestones.length > 0 && (
+            <select
+              className="select"
+              style={{ width: 170, padding: '4px 7px', fontSize: 11.5 }}
+              value={milestoneFilterId || ''}
+              onChange={(e) => onSelectMilestoneFilter?.(e.target.value || null)}
+              aria-label="Filter by Milestone"
+            >
+              <option value="">All Milestones</option>
+              {milestones.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.code} · {m.title}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            className={`btn btn-sm ${onlyNeedsDecision ? 'btn-primary' : ''}`}
+            onClick={() => setOnlyNeedsDecision((v) => !v)}
+            data-tip="Needs Boss Decision|Show only tasks escalated to Command Center Decision Queue or blocked"
+          >
+            <AlertTriangle size={11} /> Needs Decision
+          </button>
           <button
             type="button"
             className={`btn btn-sm ${filterAgentId === 'all' ? 'btn-primary' : ''}`}
@@ -393,10 +463,48 @@ export const BacklogBoard: React.FC<Props> = ({
                             <span className={`cycle-pill ${maxed ? 'maxed' : cycles >= maxC - 1 ? 'warn' : ''}`}>
                               {cycles}/{maxC} cycles
                             </span>
+                            {task.milestone_id && (() => {
+                              const parentMs = milestones.find((m) => m.id === task.milestone_id);
+                              if (!parentMs) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  className="mini-chip"
+                                  style={{ cursor: 'pointer' }}
+                                  onClick={() => onJumpToCommandCenter?.()}
+                                  data-tip={`Parent Milestone: ${parentMs.code}|Click to zoom out to Macro Milestone in Command Center`}
+                                >
+                                  <Compass size={9} /> {parentMs.code}
+                                </button>
+                              );
+                            })()}
+                            {(task.needs_decision || task.blocked_reason) && (
+                              <span className="mini-chip warn">
+                                <AlertTriangle size={9} /> {task.needs_decision ? 'Decision' : 'Blocked'}
+                              </span>
+                            )}
                           </div>
 
                           <div className="task-card-title">{task.title}</div>
                           {task.description && <div className="task-card-desc">{task.description}</div>}
+                          {onEscalateTaskDecision && task.status !== 'done' && !task.needs_decision && (
+                            <div style={{ marginTop: 4 }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{ fontSize: 10.5, padding: '2px 7px' }}
+                                onClick={() =>
+                                  onEscalateTaskDecision(
+                                    task.id,
+                                    `Decision requested for ${task.ticket_id || task.title}`
+                                  )
+                                }
+                                data-tip="Escalate to Command Center|Roll this task up into the Boss Decision Input Queue"
+                              >
+                                <ShieldAlert size={10} /> Escalate Decision
+                              </button>
+                            </div>
+                          )}
 
                           {task.worktree_path && task.worktree_status !== 'removed' && (
                             <div className={`ticket-wt-strip ${task.worktree_status === 'expired-dirty' ? 'dirty' : ''}`}>

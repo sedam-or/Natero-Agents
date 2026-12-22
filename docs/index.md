@@ -28,7 +28,7 @@ flowchart LR
 
 ### 🧩 Accomplish Specific Tasks (Guides)
 
-- 🧩 [Multi-Agent Workflows](./guides/multi-agent-workflows.md) — Multi-workspace wings, handoff approvals, cross-model reviews, Virtual Office, and QA Runners.
+- 🧩 [Multi-Agent Workflows](./guides/multi-agent-workflows.md) — Command Center (Macro Milestones + embedded 3D Virtual Office), Setup Architect, Tactical Backlog + Worktrees, Unified Inbox & Major CEO Reports, Enterprise Integrations Hub, and Custom Workspace Logos.
 - 🖥️ [Linux & Windows Platform Guide](./guides/platform-linux-windows.md) — OS-native shells, Alacritty / Windows Terminal pop-outs, WSL2, and Light/Dark glass themes.
 - 🏢 [Team Cloud & Enterprise Architecture](./guides/enterprise-and-cloud.md) — Zero-knowledge sync boundary, Org Tailscale ACL/SSO, and SIEM audit schema.
 - ✅ [GA Release Readiness Checklist](./guides/ga-release-checklist.md) — STRIDE/ASVS verification, rollback GameDay (`MTTR <= 15m`), and launch gates.

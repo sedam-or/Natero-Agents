@@ -372,6 +372,128 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'milestone_decompose',
+    description:
+      'Propose a concrete breakdown of specific atomic Backlog tasks for an existing Macro Milestone. Enters proposed state for explicit Boss review and approval before seeding tasks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        milestone_id: { type: 'string', description: 'Target Milestone ID (e.g. ms-1234abcd).' },
+        tasks: {
+          type: 'array',
+          description: 'Specific atomic tasks derived from the milestone.',
+          items: {
+            type: 'object',
+            properties: {
+              key: { type: 'string' },
+              title: { type: 'string' },
+              description: { type: 'string' },
+              owner_role: { type: 'string' },
+              acceptance_criteria: { type: 'array', items: { type: 'string' } },
+              depends_on: { type: 'array', items: { type: 'string' } },
+              max_cycles: { type: 'integer' },
+              requires_human_gate: { type: 'boolean' },
+            },
+            required: ['title'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['milestone_id', 'tasks'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'report_publish',
+    description:
+      'Publish a concise Major-Only CEO Executive Report (milestone_complete, sprint_review, blocker_escalation, or human_decision_required). Enforces <= 450 chars summary, <= 5 findings, <= 3 decisions and mirrors to .natero/reports/<id>.md.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        trigger: {
+          type: 'string',
+          enum: ['milestone_complete', 'sprint_review', 'blocker_escalation', 'human_decision_required'],
+          description: 'Major lifecycle trigger.',
+        },
+        title: { type: 'string', description: 'Short report headline.' },
+        verdict: {
+          type: 'string',
+          enum: ['approve', 'revise', 'block', 'needs_human_decision'],
+          description: 'Executive recommendation.',
+        },
+        executive_summary: { type: 'string', description: 'Concise summary (<= 450 characters).' },
+        findings: { type: 'array', items: { type: 'string' }, description: 'Up to 5 key findings.' },
+        decisions_needed: { type: 'array', items: { type: 'string' }, description: 'Up to 3 Boss decisions needed.' },
+        evidence_refs: { type: 'array', items: { type: 'string' }, description: 'File paths, ticket IDs, or SHA-256 evidence IDs.' },
+        milestone_id: { type: 'string' },
+        ticket_id: { type: 'string' },
+        mail_id: { type: 'string' },
+      },
+      required: ['trigger', 'title', 'verdict', 'executive_summary'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'qa_run',
+    description: 'Run an allowlisted local QA verification runner (node-test, tsc, playwright) and return a signed Evidence JSON summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        runner: { type: 'string', enum: ['node-test', 'tsc', 'playwright'], description: 'Allowlisted QA runner ID.' },
+        target: { type: 'string', description: 'Optional relative test path (no .. or shell metacharacters).' },
+      },
+      required: ['runner'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ci_status',
+    description: 'Inspect read-only CI check status (GitHub Actions PR checks or Argo CD app status).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', enum: ['gh-pr-checks', 'argocd-status'], description: 'CI/CD provider probe.' },
+        pr_number: { type: 'string', description: 'Optional numeric PR number for GitHub Actions.' },
+        app_name: { type: 'string', description: 'Safe Argo CD application name.' },
+      },
+      required: ['provider'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ci_logs',
+    description: 'Fetch failed GitHub Actions run logs wrapped inside NATERO_UNTRUSTED_DATA prompt-injection quarantine boundaries.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        run_id: { type: 'string', description: 'Numeric GitHub Actions run ID.' },
+      },
+      required: ['run_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'security_scan',
+    description: 'Run an allowlisted read-only DevSecOps scanner (gitleaks, semgrep, trivy) in the active workspace.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scanner: { type: 'string', enum: ['gitleaks', 'semgrep', 'trivy'], description: 'Security scanner ID.' },
+      },
+      required: ['scanner'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'integration_status',
+    description: 'Inspect the 6-state Enterprise App Integrations health map (Jira, Argo CD, GitHub Actions, Linear/GitLab, Figma, Grafana, ChatOps).',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
 ];
 
 function writeMsg(obj) {
@@ -724,6 +846,85 @@ async function handleToolCall(name, args) {
       });
     }
 
+    case 'milestone_decompose': {
+      if (!a.milestone_id || typeof a.milestone_id !== 'string') {
+        throw new Error('Missing required argument: "milestone_id"');
+      }
+      if (!Array.isArray(a.tasks) || a.tasks.length === 0) {
+        throw new Error('Missing required array argument: "tasks"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones/decompose`, {
+        milestoneId: a.milestone_id.trim(),
+        tasks: a.tasks,
+      });
+    }
+
+    case 'report_publish': {
+      return await httpRequest('POST', `/api/rooms/${rId}/reports`, {
+        trigger: a.trigger,
+        title: a.title,
+        verdict: a.verdict,
+        executive_summary: a.executive_summary,
+        findings: Array.isArray(a.findings) ? a.findings : [],
+        decisions_needed: Array.isArray(a.decisions_needed) ? a.decisions_needed : [],
+        evidence_refs: Array.isArray(a.evidence_refs) ? a.evidence_refs : [],
+        milestone_id: a.milestone_id || null,
+        ticket_id: a.ticket_id || null,
+        mail_id: a.mail_id || null,
+        author_agent: AGENT_NAME,
+      });
+    }
+
+    case 'qa_run': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/qa/run`,
+        {
+          runner: a.runner,
+          target: a.target || undefined,
+        },
+        120000
+      );
+    }
+
+    case 'ci_status': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/ci/status`,
+        {
+          provider: a.provider,
+          prNumber: a.pr_number || undefined,
+          appName: a.app_name || undefined,
+        },
+        30000
+      );
+    }
+
+    case 'ci_logs': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/ci/logs`,
+        {
+          runId: a.run_id,
+        },
+        30000
+      );
+    }
+
+    case 'security_scan': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/security/scan`,
+        {
+          scanner: a.scanner,
+        },
+        120000
+      );
+    }
+
+    case 'integration_status':
+      return await httpRequest('GET', `/api/rooms/${rId}/integrations/status`);
+
     default:
       throw new Error(`Unknown Natero MCP tool: "${name}"`);
   }
@@ -745,7 +946,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '1.0.7',
+          version: '1.0.8',
         },
       });
       return;

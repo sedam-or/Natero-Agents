@@ -6,6 +6,8 @@ import {
   Box,
   CheckCircle2,
   Coffee,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   ShieldCheck,
@@ -30,13 +32,14 @@ import { getRoleAvatarUrl } from '../utils/roleAvatar';
 
 interface Props {
   open: boolean;
+  embedded?: boolean;
   roomName?: string;
   workspacePath?: string;
   agents: Agent[];
   statusByAgent: Record<string, AgentRunStatus>;
   liveSnippets?: Record<string, string>;
   onSelectAgent?: (agentId: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -44,6 +47,7 @@ const THEME_LIST: OfficeThemeId[] = ['coastal-glass', 'industrial-loft', 'midnig
 
 export const VirtualOfficePane: React.FC<Props> = ({
   open,
+  embedded = false,
   roomName = 'Workspace',
   workspacePath = '',
   agents,
@@ -56,6 +60,7 @@ export const VirtualOfficePane: React.FC<Props> = ({
   const [themeId, setThemeId] = useState<OfficeThemeId>('coastal-glass');
   const [floorFilter, setFloorFilter] = useState<FloorFilter>('both');
   const [paused, setPaused] = useState(false);
+  const [expandedFs, setExpandedFs] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [glbStatus, setGlbStatus] = useState<string | null>(null);
 
@@ -104,12 +109,16 @@ export const VirtualOfficePane: React.FC<Props> = ({
 
   useEffect(() => {
     if (!open) return;
+    if (embedded && !expandedFs) return;
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onClose();
+      if (ev.key === 'Escape') {
+        if (embedded && expandedFs) setExpandedFs(false);
+        else onClose?.();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, embedded, expandedFs, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -219,19 +228,23 @@ export const VirtualOfficePane: React.FC<Props> = ({
     }
   };
 
+  const isFullOverlay = !embedded || expandedFs;
+
   return (
     <section
-      className="office-fullscreen"
+      className={isFullOverlay ? 'office-fullscreen' : 'office-embedded'}
       role="region"
-      aria-label={`Full-screen 3D Virtual Office — ${roomName}`}
+      aria-label={`3D Virtual Office — ${roomName}`}
     >
       <header className="office-fs-bar">
         <div className="office-fs-left">
-          <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Back to workspace">
-            <ArrowLeft size={14} aria-hidden={true} /> Workspace
-          </button>
+          {!embedded && onClose && (
+            <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Back to workspace">
+              <ArrowLeft size={14} aria-hidden={true} /> Workspace
+            </button>
+          )}
           <Box size={16} color="var(--accent)" aria-hidden={true} />
-          <strong className="office-fs-title">{roomName} · Live Studio</strong>
+          <strong className="office-fs-title">{roomName} · 3D Studio</strong>
           <span className="mini-chip live">{liveCount} live</span>
           <span className="mini-chip">{idleCount} idle</span>
           {failedCount > 0 && <span className="mini-chip warn">{failedCount} error</span>}
@@ -265,10 +278,21 @@ export const VirtualOfficePane: React.FC<Props> = ({
           <button type="button" className="btn btn-sm" onClick={() => setPaused((v) => !v)}>
             {paused ? <Play size={12} /> : <Pause size={12} />} {paused ? 'Resume' : 'Pause'}
           </button>
-          <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
+          <label className="btn btn-sm" style={{ cursor: 'pointer' }} data-tip="Validate .glb Scene|Inspect custom glTF 2.0 3D scene safely before import">
             <ShieldCheck size={12} aria-hidden={true} /> .glb
             <input type="file" accept=".glb" style={{ display: 'none' }} onChange={handleGlbFile} />
           </label>
+          {embedded && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setExpandedFs((v) => !v)}
+              data-tip={expandedFs ? 'Exit Fullscreen|Return 3D Office into Command Center|Esc' : 'Expand Fullscreen|View 3D Office across the full window'}
+            >
+              {expandedFs ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+              {expandedFs ? 'Dock' : 'Fullscreen'}
+            </button>
+          )}
         </div>
       </header>
 
@@ -361,7 +385,8 @@ export const VirtualOfficePane: React.FC<Props> = ({
                     className="btn btn-sm btn-primary"
                     onClick={() => {
                       onSelectAgent(selectedAgent.id);
-                      onClose();
+                      if (expandedFs) setExpandedFs(false);
+                      onClose?.();
                     }}
                   >
                     <Terminal size={12} /> Open Terminal
