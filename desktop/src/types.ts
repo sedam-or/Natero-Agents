@@ -145,6 +145,11 @@ export interface Agent {
   coordinator: boolean;
   is_throwaway: boolean;
   scope?: AgentScope;
+  manifest_id?: string | null;
+  allowed_mcp_servers?: string[];
+  allowed_natero_tools?: string[];
+  workflow_path?: string | null;
+  workflow_content?: string | null;
   last_session_id?: string | null;
   auto_resume?: boolean;
   created_at: string;
@@ -178,12 +183,56 @@ export interface PtyStateEvent {
   error?: string;
 }
 
+export interface StructuredHandoffPayload {
+  id: string;
+  ticketId: string;
+  fromAgent: string;
+  toAgent: string;
+  cycle: number;
+  maxCycles: number;
+  featureSummary: string;
+  gitDiff: string;
+  diffTruncated?: boolean;
+  touchedFiles: string[];
+  residualRisks: string[];
+  testInstructions: string[];
+  branchName?: string | null;
+  worktreePath?: string | null;
+  riskScore?: number;
+  riskNotes?: string[];
+  status: 'delivered' | 'quarantined' | 'blocked-max-cycles';
+  timestamp: string;
+}
+
+export interface WorktreeLeaseInfo {
+  ticketId: string;
+  agentId: string;
+  branchName: string;
+  worktreePath: string;
+  mode: 'internal' | 'external';
+  createdAt: string;
+  expiresAt: string;
+  ttlHours: number;
+  status: 'active' | 'expired-clean' | 'expired-dirty' | 'removed';
+  dirtyFiles?: string[];
+  merged?: boolean;
+  ttlRemainingMs?: number;
+}
+
 export interface TaskItem {
   id: string;
+  ticket_id?: string;
   title: string;
   description: string;
   status: TaskStatus;
   assigned_agent_id: string | null;
+  cycle_count?: number;
+  max_cycles?: number;
+  handoff_history?: StructuredHandoffPayload[];
+  worktree_path?: string | null;
+  branch_name?: string | null;
+  worktree_expires_at?: string | null;
+  worktree_status?: 'none' | 'active' | 'expired-clean' | 'expired-dirty' | 'removed';
   created_at: string;
   updated_at: string;
 }
@@ -206,6 +255,36 @@ export interface Room {
   shared_memory: MemoryNote[];
   tasks: TaskItem[];
   mail: MailMessage[];
+  ticket_prefix?: string;
+  sprint_number?: number;
+  next_ticket_seq?: number;
+  exclude_agents_dir?: boolean;
+  worktree_mode?: 'internal' | 'external';
+  handoffs?: Array<{
+    id: string;
+    idempotencyKey: string;
+    sourceWing: string;
+    targetWing: string;
+    scope: string;
+    summary: string;
+    riskScore: number;
+    riskLevel: 'safe' | 'warning' | 'quarantined';
+    riskNotes: string[];
+    status: 'pending' | 'approved' | 'rejected';
+    createdAt: string;
+  }>;
+  decision_ledger?: Array<{
+    id: string;
+    wing: string;
+    verdict: 'approved' | 'revised' | 'blocked';
+    summary: string;
+    authorProvider: string;
+    reviewerProvider: string;
+    timestamp: string;
+    prevHash: string;
+    hash: string;
+  }>;
+  active_wing?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -260,6 +339,8 @@ export interface NateroAPI {
     initialPrompt?: string;
     forceRestart?: boolean;
     forceFreshSession?: boolean;
+    ticketId?: string | null;
+    cwdOverride?: string | null;
   }) => Promise<{
     ok: boolean;
     pid?: number;
@@ -361,6 +442,53 @@ export interface NateroAPI {
       error?: string;
     }>;
     onProposal?: (cb: (payload: ArchitectParseResult & { roomId: string; source: 'mcp' | 'file' | 'transcript' | 'terminal' }) => void) => () => void;
+  };
+  orchestration?: {
+    handoff: (payload: {
+      roomId: string;
+      taskId: string;
+      fromAgent: string;
+      toAgent: string;
+      featureSummary: string;
+      gitDiff?: string;
+      touchedFiles?: string[];
+      residualRisks?: string[];
+      testInstructions: string[];
+      maxCycles?: number;
+      humanOverride?: boolean;
+    }) => Promise<{ ok: boolean; entry?: StructuredHandoffPayload; task?: TaskItem; quarantined?: boolean; error?: string; code?: string }>;
+    manifestSync: (payload: {
+      roomId: string;
+      excludeAgentsDir?: boolean;
+    }) => Promise<{ ok: boolean; manifestPath?: string; agentCount?: number; writtenFiles?: string[]; error?: string }>;
+    manifestImport: (payload: {
+      roomId: string;
+    }) => Promise<{ ok: boolean; room?: Room; created?: string[]; updated?: string[]; error?: string }>;
+    worktreeEnsure: (payload: {
+      roomId: string;
+      ticketId: string;
+      agentId: string;
+      mode?: 'internal' | 'external';
+      ttlHours?: number;
+    }) => Promise<{ ok: boolean; reused?: boolean; lease?: WorktreeLeaseInfo; error?: string; code?: string }>;
+    worktreeList: (payload: {
+      workspacePath: string;
+    }) => Promise<{ ok: boolean; leases?: WorktreeLeaseInfo[]; error?: string }>;
+    worktreeReap: (payload: {
+      workspacePath: string;
+      dryRun?: boolean;
+    }) => Promise<{
+      ok: boolean;
+      removed?: Array<{ ticketId: string; branchName: string }>;
+      protectedDirty?: Array<{ ticketId: string; dirtyFiles: string[] }>;
+      awaitingMerge?: Array<{ ticketId: string; branchName: string }>;
+      error?: string;
+    }>;
+    worktreeRemove: (payload: {
+      workspacePath: string;
+      ticketId: string;
+      force?: boolean;
+    }) => Promise<{ ok: boolean; removed?: boolean; error?: string; code?: string }>;
   };
 }
 

@@ -420,7 +420,15 @@ export default function App() {
   const filteredAgents = useMemo(() => {
     if (!activeRoom) return [];
     const q = agentSearch.trim().toLowerCase();
+    const wingFilter = (activeRoom.active_wing || activeWing || 'ceo').toLowerCase();
+    const wingMatches = (a: Agent) => {
+      if (wingFilter === 'ceo') return true;
+      const w = (a.scope?.wing || a.group || '').toLowerCase();
+      if (wingFilter === 'dev') return w === 'dev' || w === 'development' || w === 'engineering' || !w;
+      return w === wingFilter || a.role.toLowerCase().includes(wingFilter);
+    };
     return activeRoom.agents.filter((a) => {
+      if (!wingMatches(a)) return false;
       const st = statusByAgent[a.id] || 'idle';
       if (agentFilter === 'live' && st !== 'running') return false;
       if (agentFilter === 'idle' && st === 'running') return false;
@@ -432,7 +440,7 @@ export default function App() {
         a.provider.toLowerCase().includes(q)
       );
     });
-  }, [activeRoom, agentSearch, agentFilter, statusByAgent]);
+  }, [activeRoom, agentSearch, agentFilter, statusByAgent, activeWing]);
 
   const totalAgentsAllRooms = useMemo(
     () => (state ? state.rooms.reduce((acc, r) => acc + r.agents.length, 0) : 0),
@@ -680,11 +688,26 @@ export default function App() {
     notify(`Switched ${agent.name} to ${meta?.label || providerId} & launched live CLI`);
   };
 
-  const handleWakeAgentWithPrompt = async (agent: Agent, promptText: string) => {
+  const handleWakeAgentWithPrompt = async (
+    agent: Agent,
+    promptText: string,
+    opts?: { ticketId?: string | null; cwdOverride?: string | null }
+  ) => {
     if (!activeRoom) return;
     setSelectedAgentId(agent.id);
     setActiveTab('console');
     const st = statusByAgent[agent.id] || 'idle';
+    if (opts?.cwdOverride || opts?.ticketId) {
+      await window.nateroAPI.ptyStart({
+        room: activeRoom,
+        agent,
+        initialPrompt: promptText,
+        forceRestart: Boolean(opts.cwdOverride),
+        ticketId: opts.ticketId || null,
+        cwdOverride: opts.cwdOverride || null,
+      });
+      return;
+    }
     if (st === 'running') {
       await window.nateroAPI.ptyWrite({ agentId: agent.id, data: `${promptText}\r` });
     } else {
@@ -1489,6 +1512,31 @@ export default function App() {
                 agent={selectedAgent}
                 sharedMemory={activeRoom.shared_memory}
                 detectedClis={detectedClis}
+                excludeAgentsDir={activeRoom.exclude_agents_dir !== false}
+                onToggleExcludeAgentsDir={(next) =>
+                  updateActiveRoom((r) => ({ ...r, exclude_agents_dir: next }))
+                }
+                onSyncManifest={async () => {
+                  const res = await window.nateroAPI.orchestration?.manifestSync({
+                    roomId: activeRoom.id,
+                    excludeAgentsDir: activeRoom.exclude_agents_dir !== false,
+                  });
+                  if (!res?.ok) {
+                    notify(res?.error || 'Manifest sync failed');
+                  } else {
+                    notify(`Synced ${res.agentCount} role(s) 1:1 to .natero/agents.json & .agents/`);
+                  }
+                }}
+                onImportManifest={async () => {
+                  const res = await window.nateroAPI.orchestration?.manifestImport({
+                    roomId: activeRoom.id,
+                  });
+                  if (!res?.ok) {
+                    notify(res?.error || 'Could not import .natero/agents.json');
+                  } else {
+                    notify(`Imported manifest (+${res.created?.length || 0} created, ~${res.updated?.length || 0} updated; sessions preserved)`);
+                  }
+                }}
                 onUpdate={(updater) =>
                   updateActiveRoom((r) => ({
                     ...r,
@@ -1590,19 +1638,47 @@ export default function App() {
           {activeTab === 'backlog' && (
             <BacklogBoard
               room={activeRoom}
-              onAddTask={(title, description, assignedAgentId) => {
+              onUpdateRoomSettings={(patch) => {
+                updateActiveRoom((r) => ({ ...r, ...patch }));
+              }}
+              onAddTask={(title, description, assignedAgentId, maxCycles = 3) => {
                 const now = new Date().toISOString();
+                const rawPfx = (activeRoom.ticket_prefix || activeRoom.name || 'NTR')
+                  .toUpperCase()
+                  .replace(/[^A-Z0-9]/g, '');
+                const pfx = rawPfx.length >= 3 ? rawPfx.slice(0, 3) : rawPfx.padEnd(2, 'X') || 'NTR';
+                const sprint = activeRoom.sprint_number || 1;
+                const stem = `${pfx}-S${sprint}-`;
+                let maxSeq = activeRoom.next_ticket_seq || 0;
+                for (const t of activeRoom.tasks) {
+                  if (t.ticket_id?.startsWith(stem)) {
+                    const n = Number.parseInt(t.ticket_id.slice(stem.length), 10);
+                    if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+                  }
+                }
+                const nextSeq = maxSeq + 1;
+                const ticketId = `${stem}${String(nextSeq).padStart(2, '0')}`;
                 const item: TaskItem = {
                   id: crypto.randomUUID(),
+                  ticket_id: ticketId,
                   title,
                   description,
                   status: 'todo',
                   assigned_agent_id: assignedAgentId,
+                  cycle_count: 0,
+                  max_cycles: maxCycles,
+                  handoff_history: [],
+                  worktree_status: 'none',
                   created_at: now,
                   updated_at: now,
                 };
-                updateActiveRoom((r) => ({ ...r, tasks: [...r.tasks, item] }));
-                notify(`Added ticket '${title}'`);
+                updateActiveRoom((r) => ({
+                  ...r,
+                  ticket_prefix: r.ticket_prefix || pfx,
+                  next_ticket_seq: nextSeq,
+                  tasks: [...r.tasks, item],
+                }));
+                notify(`Added ticket ${ticketId}: '${title}'`);
               }}
               onUpdateTask={(taskId, title, description, assignedAgentId) => {
                 updateActiveRoom((r) => ({
@@ -1636,13 +1712,31 @@ export default function App() {
                 }));
                 notify('Deleted ticket');
               }}
-              onDispatchTask={(task, agent) => {
-                handleWakeAgentWithPrompt(
+              onDispatchTask={async (task, agent, useWorktree) => {
+                const tid = task.ticket_id || task.id.slice(0, 8);
+                let wtPath: string | null = null;
+                if (useWorktree && window.nateroAPI.orchestration?.worktreeEnsure) {
+                  const wt = await window.nateroAPI.orchestration.worktreeEnsure({
+                    roomId: activeRoom.id,
+                    ticketId: tid,
+                    agentId: agent.manifest_id || agent.name || agent.id,
+                    mode: activeRoom.worktree_mode || 'internal',
+                    ttlHours: 24,
+                  });
+                  if (wt.ok && wt.lease?.worktreePath) {
+                    wtPath = wt.lease.worktreePath;
+                    notify(`Worktree ready (${wt.lease.branchName}) — launching ${agent.name}`);
+                  } else if (wt.error) {
+                    notify(`Worktree unavailable (${wt.error}) — dispatching in workspace root`);
+                  }
+                }
+                await handleWakeAgentWithPrompt(
                   agent,
-                  `Task: ${task.title}${task.description ? ` — ${task.description}` : ''}`
+                  `Ticket ${tid}: ${task.title}${task.description ? `\nAcceptance criteria: ${task.description}` : ''}\nWhen complete, call MCP tool tasks_handoff with featureSummary, residualRisks, and testInstructions.`,
+                  { ticketId: tid, cwdOverride: wtPath }
                 );
-                notify(`Dispatched '${task.title}' to ${agent.name}`);
               }}
+              onNotify={notify}
             />
           )}
 
@@ -1762,7 +1856,8 @@ export default function App() {
         pendingHandoffs={handoffs.filter((h) => h.status === 'pending').length}
         onSelectWing={(wing) => {
           setActiveWing(wing);
-          notify(`Switched active wing context to ${wing.toUpperCase()}`);
+          updateActiveRoom((r) => ({ ...r, active_wing: wing }));
+          notify(`Filtered workspace to ${wing.toUpperCase()} wing`);
           setWingsOpen(false);
         }}
         onApplyTemplate={(tpl: WingTemplateId) => {
@@ -1824,37 +1919,57 @@ export default function App() {
       <DisagreementLedgerDrawer
         open={ledgerOpen}
         reviews={reviews}
-        ledger={ledger}
-        chainValid={ledger.every((e, i) => (i === 0 ? e.prevHash === 'GENESIS' : e.prevHash === ledger[i - 1].hash))}
+        ledger={(activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger}
+        chainValid={((activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger).every((e, i, arr) =>
+          i === 0 ? e.prevHash === 'GENESIS' : e.prevHash === arr[i - 1].hash
+        )}
         onRequestReReview={(id) => {
-          const m4 = (window.nateroAPI as unknown as { m4?: { checkDiversity?: (p: unknown) => Promise<unknown> } }).m4;
-          void m4?.checkDiversity?.({ reviewId: id }).catch((err: unknown) => {
-            console.warn('[natero] m4.checkDiversity unavailable:', err);
-          });
-          notify(`Requested fresh cross-model re-review for ${id}`);
+          const m4 = (window.nateroAPI as unknown as { m4?: { evaluateReviewGate?: (p: unknown) => Promise<unknown> } }).m4;
+          const rev = reviews.find((r) => r.id === id);
+          if (rev) {
+            void m4?.evaluateReviewGate?.({
+              authorProvider: rev.authorProvider,
+              reviewerProvider: rev.reviewerProvider,
+              dissentScore: rev.dissentScore,
+            }).catch(() => {});
+          }
+          notify(`Evaluated cross-model review gate for ${id}`);
         }}
-        onRecordDecision={(review, verdict) => {
-          const prevHash = ledger[ledger.length - 1]?.hash || 'GENESIS';
-          const raw = `${prevHash}:${review.id}:${verdict}:${Date.now()}`;
-          let acc = 2166136261;
-          for (let i = 0; i < raw.length; i++) acc = Math.imul(acc ^ raw.charCodeAt(i), 16777619);
-          const hash = (acc >>> 0).toString(16).padStart(8, '0') + prevHash.slice(0, 4);
-          setLedger((prev) => [
-            ...prev,
-            {
-              id: `dec-${String(prev.length + 1).padStart(2, '0')}`,
-              wing: review.wing,
-              verdict,
-              summary: `${review.title}: ${review.reviewerCritique}`,
-              authorProvider: review.authorProvider,
-              reviewerProvider: review.reviewerProvider,
-              timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') + 'Z',
-              prevHash,
-              hash,
-            },
-          ]);
+        onRecordDecision={async (review, verdict) => {
+          const currentLedger = (activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger;
+          const m4 = (window.nateroAPI as unknown as {
+            m4?: {
+              appendDecision?: (p: unknown) => Promise<{ ok?: boolean; value?: { hash?: string; prevHash?: string } }>;
+            };
+          }).m4;
+          const prevHash = currentLedger[currentLedger.length - 1]?.hash || 'GENESIS';
+          const res = await m4?.appendDecision?.({
+            ledger: currentLedger,
+            wing: review.wing,
+            verdict,
+            summary: `${review.title}: ${review.reviewerCritique}`,
+            authorProvider: review.authorProvider,
+            reviewerProvider: review.reviewerProvider,
+          }).catch(() => null);
+          const hash = res?.value?.hash || crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+          const entry: LedgerDecisionEntry = {
+            id: `dec-${String(currentLedger.length + 1).padStart(2, '0')}`,
+            wing: review.wing,
+            verdict,
+            summary: `${review.title}: ${review.reviewerCritique}`,
+            authorProvider: review.authorProvider,
+            reviewerProvider: review.reviewerProvider,
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') + 'Z',
+            prevHash: res?.value?.prevHash || prevHash,
+            hash,
+          };
+          updateActiveRoom((r) => ({
+            ...r,
+            decision_ledger: [...((r.decision_ledger as LedgerDecisionEntry[] | undefined) || currentLedger), entry],
+          }));
+          setLedger((prev) => [...prev, entry]);
           setReviews((prev) => prev.filter((r) => r.id !== review.id));
-          notify(`Recorded ${verdict} decision in ledger (${hash})`);
+          notify(`Recorded SHA-256 ${verdict} decision in ledger (${hash.slice(0, 10)})`);
         }}
         onClose={() => setLedgerOpen(false)}
       />

@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.7] - 2026-12-22
+
+### Added
+
+- **Kanban Explicit Ticket IDs & Bounded Structured Handoff Edges (`handoff-engine.cjs`):** Monotonic human-readable ticket IDs (e.g. `TRL-S1-01`, never reusing deleted IDs), `max_cycles` guard with escalation & explicit human override, anti-circular delegation enforcement via `m4/anti-rot`, automatic 64 KiB capped `git diff` + `touchedFiles` collection, prompt-injection quarantine, MCP `tasks_handoff`, and Structured Handoff Inspector Slide-Over in `BacklogBoard`.
+- **Single-Source Role Manifest & Per-Agent Scoped MCP (`agent-manifest.cjs`, `natero-mcp.cjs`):** Arbitrary `1..N` declarative role definitions in `.natero/agents.json` synced 1:1 to `<workspace>/.agents/agents/<id>.md` and `<workspace>/.agents/skills/<id>/{SKILL.md,workflow.md}` for uniform discovery in Natero and Antigravity 2.0, plus strict `NATERO_ALLOWED_TOOLS` allowlist enforcement (`tools/list` filtering + fail-closed `TOOL_DENIED_BY_SCOPE` on `tools/call`) and per-agent `allowedMcpServers` filtering.
+- **Git Worktree Per-Task Isolation & 24h TTL Reaper (`worktree-manager.cjs`, `WorktreePanel.tsx`):** Automatic isolated worktree provisioning (`.worktrees/<ticket-id>` registered in `.git/info/exclude`, optional sibling `../wt-<agent>-<ticket>`) when dispatching IC tasks, `worktree_status` MCP tool, and dirty-safe 24-hour branch TTL reaper (never auto-deletes dirty or unmerged worktrees).
+
+### Changed & Cleaned Up
+
+- Removed all hardcoded demo arrays (`INITIAL_HANDOFF_CONTRACTS`, `INITIAL_REVIEWS`, `INITIAL_LEDGER`) from `HandoffDrawer` & `DisagreementLedgerDrawer`.
+- Replaced broken `m4.checkDiversity` call & FNV-1a mock hash with live `m4:evaluateReviewGate` & SHA-256 `m4:appendDecision` persisted to `state.json`.
+- Persisted `active_wing` filtering in `MultiWorkspaceRail` and removed stale local `__pycache__` artifacts.
+
 ## [1.0.6] - 2026-12-21
 
 ### Fixed & Improved

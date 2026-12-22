@@ -38,11 +38,25 @@ interface Props {
   agent: Agent;
   sharedMemory: MemoryNote[];
   detectedClis: Record<string, string | null>;
+  excludeAgentsDir?: boolean;
+  onToggleExcludeAgentsDir?: (next: boolean) => void;
+  onSyncManifest?: () => void;
+  onImportManifest?: () => void;
   onUpdate: (updater: (a: Agent) => Agent) => void;
   onOpenConsole: () => void;
   onOpenMemoryVault: () => void;
   onNotify: (msg: string) => void;
 }
+
+const NATERO_TOOL_PRESETS: Record<string, string[]> = {
+  'read-only': ['agents_list', 'memory_list', 'tasks_list', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list', 'blueprint_preview'],
+  'scoped-ic': ['agents_list', 'memory_list', 'memory_save', 'tasks_list', 'tasks_move', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list'],
+  coordinator: [
+    'agents_list', 'agents_create', 'agents_update', 'agents_delegate', 'agents_send', 'agents_output', 'agents_stop',
+    'memory_list', 'memory_save', 'tasks_list', 'tasks_add', 'tasks_move', 'tasks_handoff', 'worktree_status',
+    'mail_send', 'mail_list', 'blueprint_preview', 'blueprint_propose',
+  ],
+};
 
 const MEMORY_MODES: { id: MemoryMode; title: string; desc: string }[] = [
   { id: 'read-write', title: 'Read & Write', desc: 'Inject memory + save learnings' },
@@ -55,6 +69,10 @@ export const AgentStudio: React.FC<Props> = ({
   agent,
   sharedMemory,
   detectedClis,
+  excludeAgentsDir = true,
+  onToggleExcludeAgentsDir,
+  onSyncManifest,
+  onImportManifest,
   onUpdate,
   onOpenConsole,
   onOpenMemoryVault,
@@ -953,6 +971,124 @@ export const AgentStudio: React.FC<Props> = ({
                   }))
                 }
               />
+            </div>
+
+            {/* Scoped MCP & Single-Source .natero/agents.json Manifest */}
+            <div className="mcp-scope-box">
+              <div className="panel-title-row" style={{ marginBottom: 8 }}>
+                <div className="panel-title">
+                  <Sparkles size={14} color="var(--accent)" />
+                  Per-Agent Scoped MCP &amp; Canonical Manifest (<code>.natero/agents.json</code>)
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {onImportManifest && (
+                    <button type="button" className="btn btn-sm" onClick={onImportManifest}>
+                      <Upload size={12} /> Import Manifest
+                    </button>
+                  )}
+                  {onSyncManifest && (
+                    <button type="button" className="btn btn-sm btn-primary" onClick={onSyncManifest}>
+                      <Download size={12} /> Sync 1:1 to .agents/
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label>Allowed MCP Servers (comma-separated)</label>
+                  <input
+                    className="input mono"
+                    placeholder="natero, github"
+                    value={(agent.allowed_mcp_servers || ['natero']).join(', ')}
+                    onChange={(e) =>
+                      onUpdate((a) => ({
+                        ...a,
+                        allowed_mcp_servers: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                        updated_at: new Date().toISOString(),
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Workflow SOP Path</label>
+                  <input
+                    className="input mono"
+                    placeholder={`.agents/skills/${(agent.manifest_id || agent.name || 'agent').toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}/workflow.md`}
+                    value={agent.workflow_path || ''}
+                    onChange={(e) =>
+                      onUpdate((a) => ({
+                        ...a,
+                        workflow_path: e.target.value.trim() || null,
+                        updated_at: new Date().toISOString(),
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="field" style={{ marginTop: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <label style={{ margin: 0 }}>Allowed Natero MCP Tools (Least-Privilege Allowlist)</label>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {Object.entries(NATERO_TOOL_PRESETS).map(([presetKey, tools]) => (
+                      <button
+                        key={presetKey}
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          onUpdate((a) => ({
+                            ...a,
+                            allowed_natero_tools: [...tools],
+                            updated_at: new Date().toISOString(),
+                          }));
+                          onNotify(`Applied ${presetKey} MCP tool preset (${tools.length} tools)`);
+                        }}
+                      >
+                        {presetKey}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mcp-tool-chips">
+                  {NATERO_TOOL_PRESETS.coordinator.map((toolName) => {
+                    const current = agent.allowed_natero_tools && agent.allowed_natero_tools.length > 0
+                      ? agent.allowed_natero_tools
+                      : agent.coordinator
+                        ? NATERO_TOOL_PRESETS.coordinator
+                        : agent.scope?.access === 'read-only'
+                          ? NATERO_TOOL_PRESETS['read-only']
+                          : NATERO_TOOL_PRESETS['scoped-ic'];
+                    const active = current.includes(toolName);
+                    return (
+                      <button
+                        key={toolName}
+                        type="button"
+                        className={`mcp-tool-chip ${active ? 'on' : ''}`}
+                        onClick={() =>
+                          onUpdate((a) => {
+                            const next = active ? current.filter((x) => x !== toolName) : [...current, toolName];
+                            return { ...a, allowed_natero_tools: next, updated_at: new Date().toISOString() };
+                          })
+                        }
+                      >
+                        {toolName}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {onToggleExcludeAgentsDir && (
+                <label className="architect-mode-toggle" style={{ marginTop: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={excludeAgentsDir}
+                    onChange={(e) => onToggleExcludeAgentsDir(e.target.checked)}
+                  />
+                  <span>Exclude canonical <code>.agents/agents/</code> &amp; <code>.agents/skills/</code> via <code>.git/info/exclude</code> (uncheck to track in Git)</span>
+                </label>
+              )}
             </div>
           </div>
         </div>
