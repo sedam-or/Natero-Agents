@@ -217,9 +217,12 @@ test('E2E-1: Real natero-mcp.cjs stdio JSON-RPC speaks v2.0.0 parity, sends /mcp
 
     child.kill();
     assert.ok(responses.length >= 4, `Expected 4 MCP responses, got ${responses.length}`);
-    assert.equal(responses[0].result.serverInfo.version, '2.0.0');
+    assert.equal(responses[0].result.serverInfo.version, '2.2.0');
     assert.ok(responses[1].result.tools.some((t) => t.name === 'milestones_create'));
     assert.ok(responses[1].result.tools.some((t) => t.name === 'preview_list'));
+    for (const v22Tool of ['natero_doctor', 'natero_setup_guide', 'natero_fix_tool', 'failover_status', 'metrics_query', 'obsidian_search']) {
+      assert.ok(responses[1].result.tools.some((t) => t.name === v22Tool), `Missing v2.2.0 MCP tool: ${v22Tool}`);
+    }
     assert.equal(srv.state.mcpHelloReceived, true);
     assert.equal(srv.state.milestones.length, 1);
     assert.equal(srv.state.milestones[0].title, 'v2.0.0 Launch');

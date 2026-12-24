@@ -94,6 +94,10 @@ export const BacklogBoard: React.FC<Props> = ({
   const [filterAgentId, setFilterAgentId] = useState('all');
   const [onlyNeedsDecision, setOnlyNeedsDecision] = useState(false);
   const [worktreePanelOpen, setWorktreePanelOpen] = useState(false);
+  const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
 
   // Manual Handoff composer inside slide-over
@@ -196,155 +200,25 @@ export const BacklogBoard: React.FC<Props> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* Enterprise Control Strip: Prefix, Sprint, Max Cycles, Worktree Manager */}
-      <div className="panel-card backlog-meta-strip">
-        <div className="backlog-meta-left">
-          <label className="backlog-inline-field">
-            <span>Prefix</span>
-            <input
-              className="input mono"
-              style={{ width: 68, padding: '4px 7px', fontSize: 11.5 }}
-              value={room.ticket_prefix || ''}
-              placeholder="AUTO"
-              maxLength={8}
-              onChange={(e) =>
-                onUpdateRoomSettings?.({
-                  ticket_prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
-                })
-              }
-            />
-          </label>
-          <label className="backlog-inline-field">
-            <span>Sprint</span>
-            <input
-              type="number"
-              min={1}
-              max={999}
-              className="input mono"
-              style={{ width: 58, padding: '4px 7px', fontSize: 11.5 }}
-              value={room.sprint_number || 1}
-              onChange={(e) =>
-                onUpdateRoomSettings?.({ sprint_number: Math.max(1, Number(e.target.value) || 1) })
-              }
-            />
-          </label>
-          <label className="backlog-inline-field">
-            <span>Max Cycles</span>
-            <select
-              className="select"
-              style={{ width: 64, padding: '4px 6px', fontSize: 11.5 }}
-              value={maxCycles}
-              onChange={(e) => setMaxCycles(Number(e.target.value) || 3)}
-            >
-              <option value={2}>2</option>
-              <option value={3}>3</option>
-              <option value={5}>5</option>
-            </select>
-          </label>
-          <label className="backlog-inline-field">
-            <span>Worktree</span>
-            <select
-              className="select"
-              style={{ width: 136, padding: '4px 6px', fontSize: 11.5 }}
-              value={room.worktree_mode || 'internal'}
-              onChange={(e) =>
-                onUpdateRoomSettings?.({ worktree_mode: e.target.value === 'external' ? 'external' : 'internal' })
-              }
-            >
-              <option value="internal">.worktrees/&lt;id&gt;</option>
-              <option value="external">../wt-&lt;agent&gt;-&lt;id&gt;</option>
-            </select>
-          </label>
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => setWorktreePanelOpen(true)}
-        >
-          <GitBranch size={12} color="var(--accent)" />
-          Worktrees ({activeWorktreesCount} active)
-        </button>
-      </div>
-
-      {/* Ticket Composer + Filter */}
-      <div className="panel-card" style={{ padding: '13px 16px' }}>
-        <div className="backlog-composer-grid">
-          <div className="field">
-            <label>New Ticket Title</label>
-            <input
-              className="input"
-              placeholder="e.g. Implement OAuth refresh flow"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-            />
-          </div>
-          <div className="field">
-            <label>Instructions / Acceptance Criteria</label>
-            <input
-              className="input"
-              placeholder="Context dispatched directly to agent CLI..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-            />
-          </div>
-          <div className="field">
-            <label>Assign Agent</label>
-            <select
-              className="select"
-              value={assignedId}
-              onChange={(e) => setAssignedId(e.target.value)}
-            >
-              <option value="">Unassigned</option>
-              {room.agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} ({a.role})
-                </option>
-              ))}
-            </select>
-          </div>
-          {milestones.length > 0 && (
-            <div className="field">
-              <label>Parent Milestone</label>
-              <select
-                className="select"
-                value={selectedMilestoneId}
-                onChange={(e) => setSelectedMilestoneId(e.target.value)}
-              >
-                <option value="">No milestone link</option>
-                {milestones.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.code} · {m.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div className="field" style={{ justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleCreate}
-              disabled={!title.trim()}
-            >
-              <Plus size={14} /> Add Specific Task
-            </button>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          <span className="micro-label">Filter:</span>
+      {/* Clean Linear-style Kanban Toolbar (Settings & Composer tucked neatly so board stays scannable!) */}
+      <div className="panel-card kanban-clean-bar">
+        <div className="kanban-clean-left">
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => setComposerOpen((v) => !v)}
+          >
+            <Plus size={13} /> {composerOpen ? 'Close Composer' : 'New Ticket'}
+          </button>
           {milestones.length > 0 && (
             <select
               className="select"
-              style={{ width: 170, padding: '4px 7px', fontSize: 11.5 }}
+              style={{ width: 190, padding: '5px 8px', fontSize: 12 }}
               value={milestoneFilterId || ''}
               onChange={(e) => onSelectMilestoneFilter?.(e.target.value || null)}
               aria-label="Filter by Milestone"
             >
-              <option value="">All Milestones</option>
+              <option value="">All Milestones ({room.tasks.length})</option>
               {milestones.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.code} · {m.title}
@@ -352,47 +226,202 @@ export const BacklogBoard: React.FC<Props> = ({
               ))}
             </select>
           )}
+          <select
+            className="select"
+            style={{ width: 155, padding: '5px 8px', fontSize: 12 }}
+            value={filterAgentId}
+            onChange={(e) => setFilterAgentId(e.target.value)}
+            aria-label="Filter by Assignee"
+          >
+            <option value="all">All Roles ({room.tasks.length})</option>
+            <option value="unassigned">Unassigned</option>
+            {room.agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.role})
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             className={`btn btn-sm ${onlyNeedsDecision ? 'btn-primary' : ''}`}
             onClick={() => setOnlyNeedsDecision((v) => !v)}
-            data-tip="Needs Boss Decision|Show only tasks escalated to Command Center Decision Queue or blocked"
           >
-            <AlertTriangle size={11} /> Needs Decision
+            <AlertTriangle size={11} /> Decisions
+          </button>
+        </div>
+
+        <div className="kanban-clean-right">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setWorktreePanelOpen(true)}
+          >
+            <GitBranch size={12} color="var(--accent)" />
+            Worktrees ({activeWorktreesCount})
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${filterAgentId === 'all' ? 'btn-primary' : ''}`}
-            onClick={() => setFilterAgentId('all')}
+            className={`btn btn-sm ${boardSettingsOpen ? 'btn-primary' : ''}`}
+            onClick={() => setBoardSettingsOpen((v) => !v)}
           >
-            All ({room.tasks.length})
+            ⚙ Board Settings
           </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filterAgentId === 'unassigned' ? 'btn-primary' : ''}`}
-            onClick={() => setFilterAgentId('unassigned')}
-          >
-            Unassigned
-          </button>
-          {room.agents.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              className={`btn btn-sm ${filterAgentId === a.id ? 'btn-primary' : ''}`}
-              onClick={() => setFilterAgentId(a.id)}
-            >
-              {a.name}
-            </button>
-          ))}
         </div>
       </div>
 
-      {/* 4-Column Kanban Grid */}
+      {boardSettingsOpen && (
+        <div className="panel-card backlog-meta-strip">
+          <div className="backlog-meta-left">
+            <label className="backlog-inline-field">
+              <span>Ticket Prefix</span>
+              <input
+                className="input mono"
+                style={{ width: 74, padding: '4px 7px', fontSize: 11.5 }}
+                value={room.ticket_prefix || ''}
+                placeholder="AUTO"
+                maxLength={8}
+                onChange={(e) =>
+                  onUpdateRoomSettings?.({
+                    ticket_prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                  })
+                }
+              />
+            </label>
+            <label className="backlog-inline-field">
+              <span>Sprint #</span>
+              <input
+                type="number"
+                min={1}
+                max={999}
+                className="input mono"
+                style={{ width: 58, padding: '4px 7px', fontSize: 11.5 }}
+                value={room.sprint_number || 1}
+                onChange={(e) =>
+                  onUpdateRoomSettings?.({ sprint_number: Math.max(1, Number(e.target.value) || 1) })
+                }
+              />
+            </label>
+            <label className="backlog-inline-field">
+              <span>Max Handoff Cycles</span>
+              <select
+                className="select"
+                style={{ width: 64, padding: '4px 6px', fontSize: 11.5 }}
+                value={maxCycles}
+                onChange={(e) => setMaxCycles(Number(e.target.value) || 3)}
+              >
+                <option value={2}>2</option>
+                <option value={3}>3</option>
+                <option value={5}>5</option>
+              </select>
+            </label>
+            <label className="backlog-inline-field">
+              <span>Worktree Path</span>
+              <select
+                className="select"
+                style={{ width: 148, padding: '4px 6px', fontSize: 11.5 }}
+                value={room.worktree_mode || 'internal'}
+                onChange={(e) =>
+                  onUpdateRoomSettings?.({ worktree_mode: e.target.value === 'external' ? 'external' : 'internal' })
+                }
+              >
+                <option value="internal">.worktrees/&lt;id&gt;</option>
+                <option value="external">../wt-&lt;agent&gt;-&lt;id&gt;</option>
+              </select>
+            </label>
+          </div>
+          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Drag any card across columns to transition status cleanly.</span>
+        </div>
+      )}
+
+      {composerOpen && (
+        <div className="panel-card" style={{ padding: '13px 16px' }}>
+          <div className="backlog-composer-grid">
+            <div className="field">
+              <label>Ticket Title</label>
+              <input
+                className="input"
+                placeholder="e.g. Implement OmniRoute failover retry"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+              />
+            </div>
+            <div className="field">
+              <label>Acceptance Criteria / Instructions</label>
+              <input
+                className="input"
+                placeholder="Dispatched directly to agent CLI..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+              />
+            </div>
+            <div className="field">
+              <label>Assign Role</label>
+              <select className="select" value={assignedId} onChange={(e) => setAssignedId(e.target.value)}>
+                <option value="">Unassigned</option>
+                {room.agents.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {milestones.length > 0 && (
+              <div className="field">
+                <label>Linked Milestone</label>
+                <select
+                  className="select"
+                  value={selectedMilestoneId}
+                  onChange={(e) => setSelectedMilestoneId(e.target.value)}
+                >
+                  <option value="">No milestone link</option>
+                  {milestones.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.code} · {m.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="field" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-primary" onClick={handleCreate} disabled={!title.trim()}>
+                <Plus size={14} /> Create Ticket
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Classic 4-Column Drag-and-Drop Kanban Grid */}
       <div className="kanban-grid">
         {COLUMNS.map((col) => {
           const items = visibleTasks.filter((t) => t.status === col.status);
           return (
-            <div key={col.status} className="kanban-col">
+            <div
+              key={col.status}
+              className={`kanban-col ${dragOverCol === col.status ? 'kanban-col-drop' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragOverCol !== col.status) setDragOverCol(col.status);
+              }}
+              onDragLeave={() => {
+                if (dragOverCol === col.status) setDragOverCol(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const droppedId = e.dataTransfer.getData('text/plain') || draggedTaskId;
+                setDragOverCol(null);
+                setDraggedTaskId(null);
+                if (droppedId) {
+                  const found = room.tasks.find((t) => t.id === droppedId);
+                  if (found && found.status !== col.status) {
+                    onMoveTask(droppedId, col.status);
+                    onNotify?.(`Moved ${found.ticket_id || found.title} → ${col.label}`);
+                  }
+                }
+              }}
+            >
               <div className="kanban-col-head">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
                   <span style={{ width: 8, height: 8, borderRadius: 999, background: col.dot }} />
@@ -411,7 +440,20 @@ export const BacklogBoard: React.FC<Props> = ({
                   const isIcWrite = Boolean(assigned && !assigned.coordinator && assigned.scope?.access !== 'read-only');
 
                   return (
-                    <div key={task.id} className="task-card">
+                    <div
+                      key={task.id}
+                      className={`task-card ${draggedTaskId === task.id ? 'dragging' : ''}`}
+                      draggable={!isEditing}
+                      onDragStart={(e) => {
+                        setDraggedTaskId(task.id);
+                        e.dataTransfer.setData('text/plain', task.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragEnd={() => {
+                        setDraggedTaskId(null);
+                        setDragOverCol(null);
+                      }}
+                    >
                       {isEditing ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <input

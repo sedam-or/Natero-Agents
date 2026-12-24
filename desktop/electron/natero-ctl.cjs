@@ -181,11 +181,41 @@ function parseFlag(args, flag, fallback = '') {
 
 async function runCli(argv = process.argv.slice(2), env = process.env) {
   const [group, action, ...rest] = argv;
-  if (!group || !action) {
-    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail|milestones|reports|tools|preview> <action> [args]');
+  if (!group) {
+    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]');
   }
   const roomId = String(env.NATERO_ROOM_ID || '').trim();
   const prefix = roomId ? `/api/rooms/${encodeURIComponent(roomId)}` : '';
+
+  if (group === 'doctor') {
+    return apiCall('GET', `${prefix}/doctor`, null, env);
+  }
+  if (group === 'guide') {
+    const topic = action || 'overview';
+    return apiCall('GET', `${prefix}/guide?topic=${encodeURIComponent(topic)}`, null, env);
+  }
+  if (group === 'fix') {
+    const fixId = action || parseFlag(rest, '--id', '');
+    if (!fixId) throw new Error('Usage: natero-ctl fix <REM-ID> [--dry-run]');
+    return apiCall('POST', `${prefix}/fix`, { fixId, apply: false }, env);
+  }
+  if (group === 'failover' && (action === 'status' || !action)) {
+    return apiCall('GET', `${prefix}/failover/status`, null, env);
+  }
+  if (group === 'insights' && (action === 'summary' || action === 'query' || !action)) {
+    const rangeDays = Number(parseFlag(rest, '--days', '30')) || 30;
+    return apiCall('GET', `${prefix}/insights?rangeDays=${rangeDays}`, null, env);
+  }
+  if (group === 'sdlc' && (action === 'status' || !action)) {
+    return apiCall('GET', `${prefix}/sdlc`, null, env);
+  }
+  if (group === 'knowledge' && action === 'search') {
+    const q = rest[0] || parseFlag(rest, '--q', '');
+    return apiCall('POST', `${prefix}/knowledge/search`, { query: q, limit: Number(parseFlag(rest, '--limit', '8')) || 8 }, env);
+  }
+  if (!action) {
+    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]');
+  }
 
   if (group === 'agents') {
     if (action === 'list') return apiCall('GET', `${prefix}/agents`, null, env);

@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.0] - 2026-12-24
+
+### Added
+
+- **First-Class CommandCode CLI (`cmd`) & 5-State OmniRoute / 9Router Failover Router (`model-failover-router.cjs`):** Full CommandCode CLI integration (`defaultModel: deepseek/deepseek-v4.1-flash`, `--effort`, `--local-only`, `.commandcode/mcp.json` sync), deterministic 5-state circuit breaker (`CLOSED → DEGRADED → OPEN_COOLDOWN → HALF_OPEN_PROBE → EXHAUSTED_ALL`), precedence-ordered PTY failure detection (`AUTH > QUOTA > OVERLOAD > RATE_LIMIT`), Michael Nygard decorrelated jitter, single-flight canary mutex, NVM/Volta/fnm Node `>= 22.22.2` resolver, strict `Tier-A ↛ Tier-C` Data-Tier Firewall, loopback SSRF guard, and `natero.handoff/v2` bounded warm handoff envelopes.
+- **OPC Business Cockpit & Zero-Dependency Tufte SVG Charts (`metrics-engine.cjs`, `OpcInsightsDashboard.tsx`):** Strict CSP L3 zero-dependency SVG visualizations combining local agent delivery with live read-only **Meta Ads**, **Google Ads**, **GA4**, **PostHog**, and **Stripe** MCP streams — featuring Avinash Kaushik Blended MER + `1.35×` Attribution Drift alerts, Byron Sharp Creative Fatigue Index (`CFI`), Peep Laja Funnel Leak Share, honest zero-fake-data empty states, and HMAC-SHA256 120s single-use `Propose → Confirm` mutation gates.
+- **Isolated Engineering SDLC Pillar (`sdlc-inspector.cjs`, `EngineeringPane.tsx`):** Dedicated division bulkhead separating Live CLI PTY, Git branches, `.worktrees/<ticket-id>` leases, Conventional Commits, draft changelogs, and technical handoff mail from Business/GTM threads to eliminate context rot.
+- **Knowledge Vault: Karpathy 3-Tier Context-as-RAM & Obsidian Sync (`obsidian-sync.cjs`, `MemoryVault.tsx`):** 20,000-token RAM meter (`Hot 6k` / `Warm 8k` / `Cold 6k`), 8-state Obsidian sync with `.obsidian/` and symlink hard confinement, loopback-only Local REST API probe, conflict-safe YAML+`[[Wikilinks]]` writes, **JSON Canvas 1.0 (`.canvas`)** fleet export, and `qmd` hybrid search with built-in pure-JS BM25 fallback (`<= 3,000 tok`).
+- **Self-Healing Doctor Diagnostics & Agent-Friendly MCP/CLI Parity (`doctor-engine.cjs`, `natero-mcp.cjs` v2.2.0, `natero-ctl.cjs`):** Top-bar **Doctor** modal plus 6 new MCP tools (`natero_doctor`, `natero_setup_guide`, `natero_fix_tool`, `failover_status`, `metrics_query`, `obsidian_search`) and full `natero-ctl` CLI parity with dry-run-first `REM-*` remediations.
+- **3D Architectural Office Overhaul (`ThreeOfficeScene.ts`):** Carved a true Floor-2 stairwell atrium (`x ∈ [+6.6, +11.6]`) joined to `upperLanding` with a 16-step oak+charcoal staircase, steel stringers, glass balustrades, and automated AABB zero-overlap verification, plus procedural Dark/Light Sky Horizon Dome, exterior skyline silhouettes, courtyard trees, 4 framed wall paintings, Floor-1 Sprint Kanban Whiteboard, and division floor pods.
+- **Unified Milestones ↔ Linear-Clean Kanban & 5-Pillar Calm Navigation (`App.tsx`, `CommandCenterPane.tsx`, `BacklogBoard.tsx`):** Consolidated 9 top-bar tabs into 5 calm pillars (`Cockpit`, `Engineering`, `Studio`, `Knowledge`, `Hub`), embedded unified Milestones Ribbon + Lineage Connector + drag-and-drop Kanban inside `Cockpit`, and added Studio orientation & live misconfiguration Do/Don't guardrails.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added

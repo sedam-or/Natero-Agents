@@ -160,6 +160,33 @@ const api = {
   setup: {
     setState: (payload) => ipcRenderer.invoke('setup:setState', payload),
   },
+  failover: {
+    getStatus: (roomId) => ipcRenderer.invoke('failover:status', roomId),
+    probeProxy: (baseUrl) => ipcRenderer.invoke('failover:probeProxy', baseUrl),
+    resetCooldown: (routeKey) => ipcRenderer.invoke('failover:resetCooldown', routeKey),
+    triggerWarmHandoff: (roomId, agentId) => ipcRenderer.invoke('failover:triggerWarmHandoff', { roomId, agentId }),
+  },
+  insights: {
+    getDashboard: (roomId, rangeDays) => ipcRenderer.invoke('insights:getDashboard', { roomId, rangeDays }),
+    syncSources: (roomId) => ipcRenderer.invoke('insights:syncSources', roomId),
+    proposeMutation: (payload) => ipcRenderer.invoke('insights:proposeMutation', payload),
+    confirmMutation: (payload) => ipcRenderer.invoke('insights:confirmMutation', payload),
+  },
+  engineering: {
+    getSdlcSnapshot: (roomId) => ipcRenderer.invoke('engineering:getSdlcSnapshot', roomId),
+  },
+  knowledge: {
+    getVaultStatus: (roomId) => ipcRenderer.invoke('knowledge:getVaultStatus', roomId),
+    linkVault: (payload) => ipcRenderer.invoke('knowledge:linkVault', payload),
+    syncVault: (roomId) => ipcRenderer.invoke('knowledge:syncVault', roomId),
+    exportCanvas: (roomId) => ipcRenderer.invoke('knowledge:exportCanvas', roomId),
+    searchHybrid: (payload) => ipcRenderer.invoke('knowledge:searchHybrid', payload),
+  },
+  doctor: {
+    run: (roomId, scope) => ipcRenderer.invoke('doctor:run', { roomId, scope }),
+    getGuide: (harness, topic) => ipcRenderer.invoke('doctor:getGuide', { harness, topic }),
+    applyFix: (roomId, remediationId, dryRun) => ipcRenderer.invoke('doctor:applyFix', { roomId, remediationId, dryRun }),
+  },
   onOfficeTelemetry: (cb) => {
     const handler = (_e, event) => cb(event);
     ipcRenderer.on('office:telemetry', handler);

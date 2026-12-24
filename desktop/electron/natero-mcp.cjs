@@ -31,6 +31,7 @@ function isToolAllowed(toolName) {
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 const PROVIDER_ENUM = [
+  'commandcode',
   'antigravity',
   'claude',
   'codex',
@@ -570,6 +571,70 @@ const TOOLS = [
     description: 'List recent Photo, Video, and Website deliverables plus detected localhost dev servers across workspace & worktrees.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'natero_doctor',
+    description: 'Run deterministic read-only health diagnostics across CLIs (incl. CommandCode), OmniRoute Node >=22.22.2 runtime, MCP staging, git excludes, and memory token budget.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string', enum: ['all', 'clis', 'router', 'mcp', 'worktrees', 'memory'] },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'natero_setup_guide',
+    description: 'Retrieve exact machine-readable setup snippets, config paths, and verification commands for any AI CLI harness.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        harness: { type: 'string', enum: ['commandcode', 'opencode', 'antigravity', 'claude', 'codex', 'kilocode'] },
+        topic: { type: 'string', enum: ['initial_setup', 'omniroute_failover', 'ads_mcp', 'obsidian', 'worktrees'] },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'natero_fix_tool',
+    description: 'Propose a deterministic dry-run remediation diff for a failing natero_doctor check (human confirmation required before disk writes).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        remediation_id: { type: 'string', enum: ['REM-NODE-OMNIROUTE', 'REM-CMD-MCP-SYNC', 'REM-ROUTER-COMBO-INIT', 'REM-OBSIDIAN-EXCLUDE'] },
+      },
+      required: ['remediation_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'failover_status',
+    description: 'Inspect live OmniRoute / 9Router circuit-breaker route states (CLOSED, DEGRADED, OPEN_COOLDOWN, HALF_OPEN_PROBE, EXHAUSTED_ALL).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'metrics_query',
+    description: 'Query normalized OPC Cockpit business & delivery metrics (Blended MER, CAC, Creative Fatigue Index, Funnel LeakShare, and Local Fleet Velocity).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        days: { type: 'number', description: 'Lookback window in days (7, 14, 30, or 90).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'obsidian_search',
+    description: 'Run budgeted hybrid search (QMD BM25+Vector+RRF or local BM25 fallback, <=3000 tokens) across .natero/memory and linked Obsidian Vault.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search query terms.' },
+        limit: { type: 'number', description: 'Max excerpts to return (default 8).' },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function writeMsg(obj) {
@@ -1041,6 +1106,32 @@ async function handleToolCall(name, args) {
     case 'preview_list':
       return await httpRequest('GET', `/api/rooms/${rId}/preview`);
 
+    case 'natero_doctor':
+      return await httpRequest('GET', `/api/rooms/${rId}/doctor?scope=${encodeURIComponent(args.scope || 'all')}`);
+
+    case 'natero_setup_guide':
+      return await httpRequest(
+        'GET',
+        `/api/rooms/${rId}/guide?harness=${encodeURIComponent(args.harness || 'commandcode')}&topic=${encodeURIComponent(args.topic || 'initial_setup')}`
+      );
+
+    case 'natero_fix_tool':
+      return await httpRequest('POST', `/api/rooms/${rId}/fix`, {
+        remediation_id: args.remediation_id,
+      });
+
+    case 'failover_status':
+      return await httpRequest('GET', `/api/rooms/${rId}/failover/status`);
+
+    case 'metrics_query':
+      return await httpRequest('GET', `/api/rooms/${rId}/insights?days=${encodeURIComponent(String(args.days || 30))}`);
+
+    case 'obsidian_search':
+      return await httpRequest('POST', `/api/rooms/${rId}/knowledge/search`, {
+        query: args.query,
+        limit: args.limit || 8,
+      });
+
     default:
       throw new Error(`Unknown Natero MCP tool: "${name}"`);
   }
@@ -1062,7 +1153,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '2.0.0',
+          version: '2.2.0',
         },
       });
       return;

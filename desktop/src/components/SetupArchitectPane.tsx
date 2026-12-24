@@ -41,7 +41,7 @@ interface Props {
   onClose: () => void;
 }
 
-const ARCHITECT_CLIS = ['antigravity', 'kilocode', 'opencode', 'freebuff', 'claude', 'codex', 'gemini'];
+const ARCHITECT_CLIS = ['commandcode', 'antigravity', 'opencode', 'kilocode', 'claude', 'codex', 'freebuff', 'gemini'];
 
 const STARTER_CARDS = [
   {
