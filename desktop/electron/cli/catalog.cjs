@@ -11,6 +11,7 @@ const { resolveBinaryCrossPlatform } = require('../platform/paths.cjs');
  */
 const CLI_CATALOG = Object.freeze([
   { id: 'antigravity', label: 'Antigravity CLI', bin: 'agy', turboFlags: ['--dangerously-skip-permissions'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: '--effort' },
+  { id: 'commandcode', label: 'CommandCode CLI', bin: 'cmd', aliases: ['cmd'], turboFlags: ['--yolo', '--tools-all', '--skip-onboarding'], readOnlyFlags: ['--permission-mode', 'plan', '--skip-onboarding'], scopedFlags: ['--permission-mode', 'accept-edits', '-t', '--skip-onboarding'], supportsResume: true, supportsMcp: true, supportsWorktree: true, supportsLocalOnly: true, profileEnv: 'XDG_CONFIG_HOME', modelFlag: '-m', effortFlag: '--effort', defaultModel: 'deepseek/deepseek-v4.1-flash' },
   { id: 'claude', label: 'Claude Code', bin: 'claude', turboFlags: ['--dangerously-skip-permissions'], supportsResume: true, supportsMcp: true, profileEnv: 'CLAUDE_CONFIG_DIR', effortFlag: '--effort' },
   { id: 'codex', label: 'OpenAI Codex CLI', bin: 'codex', turboFlags: ['--dangerously-bypass-approvals-and-sandbox'], supportsResume: true, supportsMcp: true, profileEnv: 'CODEX_HOME', effortFlag: '-c' },
   { id: 'copilot', label: 'GitHub Copilot CLI', bin: 'copilot', turboFlags: ['--allow-all-tools'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
@@ -45,6 +46,7 @@ function getCliSpec(providerId) {
   if (!providerId || typeof providerId !== 'string') return null;
   const key = providerId.trim().toLowerCase();
   if (key === 'agy') return CATALOG_BY_ID.get('antigravity') || null;
+  if (key === 'cmd') return CATALOG_BY_ID.get('commandcode') || null;
   return CATALOG_BY_ID.get(key) || null;
 }
 
@@ -84,7 +86,7 @@ function buildWslCommand(distro, bin, args = []) {
 /**
  * Select failover CLI when primary provider hits a usage/quota limit.
  */
-function pickQuotaFailoverCli(primaryId, installedIds = [], preferredOrder = ['antigravity', 'claude', 'codex', 'kilocode', 'opencode', 'freebuff', 'gemini']) {
+function pickQuotaFailoverCli(primaryId, installedIds = [], preferredOrder = ['commandcode', 'opencode', 'antigravity', 'claude', 'codex', 'kilocode', 'freebuff', 'gemini']) {
   const installedSet = new Set(installedIds.map((x) => String(x).toLowerCase()));
   const primary = String(primaryId || '').toLowerCase();
   for (const candidate of preferredOrder) {

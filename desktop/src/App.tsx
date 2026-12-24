@@ -76,6 +76,7 @@ import { TooltipProvider } from './components/TooltipProvider';
 import { NateroLogoMark } from './components/NateroLogoMark';
 import { ToolsHubPane } from './components/ToolsHubPane';
 import { PreviewStudioPane } from './components/PreviewStudioPane';
+import { EngineeringPane } from './components/EngineeringPane';
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'browser';
@@ -149,6 +150,9 @@ export default function App() {
   const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
   const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
   const [inboxFocusTab, setInboxFocusTab] = useState<InboxTab>('all');
+  const [doctorOpen, setDoctorOpen] = useState(false);
+  const [doctorReport, setDoctorReport] = useState<any>(null);
+  const [doctorLoading, setDoctorLoading] = useState(false);
   const ideDropdownRef = useRef<HTMLDivElement | null>(null);
   const moreDropdownRef = useRef<HTMLDivElement | null>(null);
   const [statusByAgent, setStatusByAgent] = useState<Record<string, AgentRunStatus>>({});
@@ -1389,85 +1393,52 @@ export default function App() {
               )}
             </div>
 
-            <div className="tabs">
+            <div className="tabs tabs-5pillar">
               <button
                 type="button"
-                className={`tab-btn ${activeTab === 'command' ? 'active' : ''}`}
+                className={`tab-btn ${activeTab === 'command' || activeTab === 'backlog' ? 'active' : ''}`}
                 onClick={() => setActiveTab('command')}
-                data-tip="Command Center|Macro Milestones, Decision Input Queue, Live Collaboration & 3D Virtual Office|Ctrl+1"
+                data-tip="OPC Cockpit|Business & Ads MCP Charts, Decision Queue, Unified Milestones ↔ Kanban & 3D Studio|Ctrl+1"
               >
-                <Compass size={13} /> Command
+                <Compass size={14} /> Cockpit
               </button>
               <button
                 type="button"
                 className={`tab-btn ${activeTab === 'console' ? 'active' : ''}`}
                 onClick={() => setActiveTab('console')}
-                data-tip="Live CLI Console|Interactive PTY terminals with auto-resume & MCP tools|Ctrl+2"
+                data-tip="Engineering SDLC|Isolated Live CLI, Git Branches & 24h Worktrees, Draft Changelog & Tech Handoffs|Ctrl+2"
               >
-                <Terminal size={13} /> Live CLI
+                <Terminal size={14} /> Engineering
               </button>
               <button
                 type="button"
                 className={`tab-btn ${activeTab === 'studio' ? 'active' : ''}`}
                 onClick={() => setActiveTab('studio')}
-                data-tip="Agent Studio|Configure role prompts, scope, models, and .natero/agents.json sync|Ctrl+3"
+                data-tip="Agent Studio|Full Setup: Persona, System Prompt, Capabilities, CommandCode CLI & OmniRoute Failover|Ctrl+3"
               >
-                <Sliders size={13} /> Studio
+                <Sliders size={14} /> Studio
               </button>
               <button
                 type="button"
                 className={`tab-btn ${activeTab === 'memory' ? 'active' : ''}`}
                 onClick={() => setActiveTab('memory')}
-                data-tip="Memory Vault|Shared project knowledge and per-agent notes synced to disk|Ctrl+4"
+                data-tip="Knowledge Vault|3-Tier Context-as-RAM Memory, Token Budget Meter, Obsidian Sync & QMD Hybrid Search|Ctrl+4"
               >
-                <Brain size={13} /> Memory
+                <Brain size={14} /> Knowledge
                 <span className="tab-count tabular">
                   {activeRoom.shared_memory.length + (selectedAgent?.memory_notes.length || 0)}
                 </span>
               </button>
               <button
                 type="button"
-                className={`tab-btn ${activeTab === 'backlog' ? 'active' : ''}`}
-                onClick={() => setActiveTab('backlog')}
-                data-tip="Tactical Backlog|Specific atomic Kanban tasks linked to Milestones & isolated worktrees|Ctrl+5"
-              >
-                <Kanban size={13} /> Backlog
-                <span className="tab-count tabular">{activeRoom.tasks.length}</span>
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'mail' ? 'active' : ''}`}
+                className={`tab-btn ${activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' || activeTab === 'browser' ? 'active' : ''}`}
                 onClick={() => setActiveTab('mail')}
-                data-tip="Unified Inbox|Agent mail triage (Accept/Reject/Wake), approvals & Major CEO Reports|Ctrl+4"
+                data-tip="Review & Ecosystem Hub|Unified Inbox, Preview Studio (Photo/Video/Web), Tools & Ads MCP Hub & Inline Browser|Ctrl+5"
               >
-                <Mail size={13} /> Inbox
-                <span className={`tab-count tabular ${unreadMailCount > 0 ? 'unread' : ''}`}>
-                  {unreadMailCount > 0 ? unreadMailCount : activeRoom.mail.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'preview' ? 'active' : ''}`}
-                onClick={() => setActiveTab('preview')}
-                data-tip="Preview Studio|Inspect Photos (split Before/After), Videos (frame-step) & Live Websites created by any role|Ctrl+5"
-              >
-                <Eye size={13} /> Preview
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'tools' ? 'active' : ''}`}
-                onClick={() => setActiveTab('tools')}
-                data-tip="Tools & Ecosystem Hub|3-step guided setup for Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana & Custom MCP|Ctrl+6"
-              >
-                <Plug size={13} /> Tools
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'browser' ? 'active' : ''}`}
-                onClick={() => setActiveTab('browser')}
-                data-tip="Inline Browser|Embedded Chromium view for external docs & live web apps|Ctrl+7"
-              >
-                <Globe size={13} /> Web
+                <Plug size={14} /> Hub
+                {unreadMailCount > 0 && (
+                  <span className="tab-count tabular unread">{unreadMailCount}</span>
+                )}
               </button>
             </div>
           </div>
@@ -1478,7 +1449,7 @@ export default function App() {
                 type="button"
                 className="btn btn-sm btn-primary"
                 onClick={() => setArchitectOpen(true)}
-                data-tip="One-Time Adaptive Setup|Configure roles, scopes & review honest risks before applying"
+                data-tip="One-Time Adaptive Setup|Configure roles, prompts, capabilities & failover before applying"
                 aria-label="Open One-Time Setup Architect"
               >
                 <Wand2 size={13} aria-hidden={true} />
@@ -1488,12 +1459,21 @@ export default function App() {
             <button
               type="button"
               className="m3-topbar-btn"
-              onClick={() => setQaOpen(true)}
-              data-tip="QA & CI Runners|Run local test/security probes & inspect CI status"
-              aria-label="Open QA and CI Runners"
+              onClick={async () => {
+                setDoctorOpen(true);
+                setDoctorLoading(true);
+                try {
+                  const res = await (window.nateroAPI as any)?.doctor?.run?.(activeRoom.id, 'all');
+                  if (res) setDoctorReport(res);
+                } finally {
+                  setDoctorLoading(false);
+                }
+              }}
+              data-tip="Natero Doctor|Inspect CLI health, OmniRoute Node >=22.22.2 runtime, MCP staging & apply confirm-gated fixes"
+              aria-label="Open Natero Doctor Diagnostics"
             >
-              <MonitorPlay size={13} aria-hidden={true} />
-              <span className="m3-topbar-label">QA</span>
+              <Shield size={13} aria-hidden={true} />
+              <span className="m3-topbar-label">Doctor</span>
             </button>
             <div className="topbar-more-wrap" ref={moreDropdownRef}>
               <button
@@ -1644,20 +1624,153 @@ export default function App() {
         </header>
 
         <div className={`stage ${activeTab === 'console' || activeTab === 'browser' ? 'stage-flush' : ''}`}>
-          {activeTab === 'command' && (
+          {(activeTab === 'command' || activeTab === 'backlog') && (
             <CommandCenterPane
               room={activeRoom}
               theme={theme}
               activeBranch={activeBranch}
               statusByAgent={statusByAgent}
               delegationByAgent={delegationByAgent}
+              selectedMilestoneFilter={backlogMilestoneFilter}
+              onSelectMilestoneFilter={setBacklogMilestoneFilter}
+              onOpenToolsHub={() => setActiveTab('tools')}
+              onCreateRefreshTicket={(entity, cfi) => {
+                const now = new Date().toISOString();
+                const item: TaskItem = {
+                  id: crypto.randomUUID(),
+                  ticket_id: `GTM-CFI-${String(activeRoom.tasks.length + 1).padStart(2, '0')}`,
+                  milestone_id: activeRoom.milestones?.[0]?.id || null,
+                  sprint_label: `S${activeRoom.sprint_number || 1}`,
+                  title: `Refresh fatigued creative: ${entity}`,
+                  description: `Creative Fatigue Index reached ${(cfi * 100).toFixed(0)}%. Produce 2 fresh hook variations and deliver assets to Preview Studio.`,
+                  status: 'todo',
+                  assigned_agent_id: activeRoom.agents.find((a) => a.division === 'business' || /growth|design/i.test(a.role))?.id || null,
+                  cycle_count: 0,
+                  max_cycles: 3,
+                  handoff_history: [],
+                  worktree_status: 'none',
+                  created_at: now,
+                  updated_at: now,
+                };
+                updateActiveRoom((r) => ({ ...r, tasks: [...r.tasks, item] }));
+                notify(`Created Creative Refresh ticket for ${entity}`);
+              }}
+              renderKanban={() => (
+                <BacklogBoard
+                  room={activeRoom}
+                  milestoneFilterId={backlogMilestoneFilter}
+                  onSelectMilestoneFilter={setBacklogMilestoneFilter}
+                  onJumpToCommandCenter={() => setActiveTab('command')}
+                  onUpdateRoomSettings={(patch) => {
+                    updateActiveRoom((r) => ({ ...r, ...patch }));
+                  }}
+                  onAddTask={(title, description, assignedAgentId, maxCycles = 3, milestoneId = null) => {
+                    const now = new Date().toISOString();
+                    const rawPfx = (activeRoom.ticket_prefix || activeRoom.name || 'NTR')
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '');
+                    const pfx = rawPfx.length >= 3 ? rawPfx.slice(0, 3) : rawPfx.padEnd(2, 'X') || 'NTR';
+                    const sprint = activeRoom.sprint_number || 1;
+                    const stem = `${pfx}-S${sprint}-`;
+                    let maxSeq = activeRoom.next_ticket_seq || 0;
+                    for (const t of activeRoom.tasks) {
+                      if (t.ticket_id?.startsWith(stem)) {
+                        const n = Number.parseInt(t.ticket_id.slice(stem.length), 10);
+                        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+                      }
+                    }
+                    const nextSeq = maxSeq + 1;
+                    const ticketId = `${stem}${String(nextSeq).padStart(2, '0')}`;
+                    const item: TaskItem = {
+                      id: crypto.randomUUID(),
+                      ticket_id: ticketId,
+                      milestone_id: milestoneId,
+                      sprint_label: `S${sprint}`,
+                      title,
+                      description,
+                      status: 'todo',
+                      assigned_agent_id: assignedAgentId,
+                      cycle_count: 0,
+                      max_cycles: maxCycles,
+                      handoff_history: [],
+                      worktree_status: 'none',
+                      created_at: now,
+                      updated_at: now,
+                    };
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      ticket_prefix: r.ticket_prefix || pfx,
+                      next_ticket_seq: nextSeq,
+                      tasks: [...r.tasks, item],
+                    }));
+                    notify(`Added ticket ${ticketId}: '${title}'`);
+                  }}
+                  onEscalateTaskDecision={(taskId, prompt) => {
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      tasks: r.tasks.map((t) =>
+                        t.id === taskId
+                          ? { ...t, needs_decision: true, decision_prompt: prompt, updated_at: new Date().toISOString() }
+                          : t
+                      ),
+                    }));
+                    notify('Escalated task to Cockpit Decision Input Queue');
+                  }}
+                  onUpdateTask={(taskId, title, description, assignedAgentId) => {
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      tasks: r.tasks.map((t) =>
+                        t.id === taskId
+                          ? { ...t, title, description, assigned_agent_id: assignedAgentId, updated_at: new Date().toISOString() }
+                          : t
+                      ),
+                    }));
+                    notify(`Updated ticket '${title}'`);
+                  }}
+                  onMoveTask={(taskId, status: TaskStatus) => {
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      tasks: r.tasks.map((t) =>
+                        t.id === taskId ? { ...t, status, updated_at: new Date().toISOString() } : t
+                      ),
+                    }));
+                  }}
+                  onDeleteTask={(taskId) => {
+                    updateActiveRoom((r) => ({ ...r, tasks: r.tasks.filter((t) => t.id !== taskId) }));
+                    notify('Deleted ticket');
+                  }}
+                  onDispatchTask={async (task, agent, useWorktree) => {
+                    const tid = task.ticket_id || task.id.slice(0, 8);
+                    let wtPath: string | null = null;
+                    if (useWorktree && window.nateroAPI.orchestration?.worktreeEnsure) {
+                      const wt = await window.nateroAPI.orchestration.worktreeEnsure({
+                        roomId: activeRoom.id,
+                        ticketId: tid,
+                        agentId: agent.manifest_id || agent.name || agent.id,
+                        mode: activeRoom.worktree_mode || 'internal',
+                        ttlHours: 24,
+                      });
+                      if (wt.ok && wt.lease?.worktreePath) {
+                        wtPath = wt.lease.worktreePath;
+                        notify(`Worktree ready (${wt.lease.branchName}) — launching ${agent.name}`);
+                      }
+                    }
+                    await handleWakeAgentWithPrompt(
+                      agent,
+                      `Ticket ${tid}: ${task.title}${task.description ? `\nAcceptance criteria: ${task.description}` : ''}\nWhen complete, call MCP tool tasks_handoff with featureSummary, residualRisks, and testInstructions.`,
+                      { ticketId: tid, cwdOverride: wtPath }
+                    );
+                  }}
+                  onNotify={notify}
+                />
+              )}
               onSelectAgentConsole={(agentId) => {
                 setSelectedAgentId(agentId);
                 setActiveTab('console');
               }}
               onOpenBacklogForMilestone={(msId) => {
                 setBacklogMilestoneFilter(msId);
-                setActiveTab('backlog');
+                setActiveTab('command');
               }}
               onOpenInbox={(focus) => {
                 setInboxFocusTab(focus || 'all');
@@ -1673,81 +1786,90 @@ export default function App() {
           )}
 
           {activeTab === 'console' && (
-            <ConsoleWorkspace
+            <EngineeringPane
               room={activeRoom}
               selectedAgent={selectedAgent}
-              theme={theme}
-              detectedClis={detectedClis}
               statusByAgent={statusByAgent}
-              sessionMetaByAgent={sessionMetaByAgent}
-              delegationByAgent={delegationByAgent}
-              pendingInitialPrompt={pendingInitialPrompt}
-              onConsumeInitialPrompt={(aid) =>
-                setPendingInitialPrompt((prev) => {
-                  const copy = { ...prev };
-                  delete copy[aid];
-                  return copy;
-                })
-              }
-              onSelectAgent={(id) => setSelectedAgentId(id)}
-              onOpenWizard={() =>
-                setWizardState({ open: true, initial: activeRoom.agents.length === 0 })
-              }
-              onOpenStudio={() => setActiveTab('studio')}
-              onSwitchAgentProvider={handleSwitchAgentProvider}
-              onSessionResult={(agentId, res) => {
-                if (!res.ok) {
-                  setStatusByAgent((prev) => ({ ...prev, [agentId]: 'failed' }));
-                  setSessionMetaByAgent((prev) => ({
-                    ...prev,
-                    [agentId]: {
-                      ...(prev[agentId] || {}),
-                      resumed: false,
-                      mcpConnected: false,
-                      error: res.error || 'Failed to start CLI process',
-                    },
-                  }));
-                } else {
-                  setSessionMetaByAgent((prev) => ({
-                    ...prev,
-                    [agentId]: {
-                      ...(prev[agentId] || {}),
-                      resumed: res.resumed ?? prev[agentId]?.resumed,
-                      sessionId: res.sessionId !== undefined ? res.sessionId : prev[agentId]?.sessionId,
-                      mcpConnected: res.mcpConnected ?? prev[agentId]?.mcpConnected,
-                      error: undefined,
-                    },
-                  }));
-                }
-              }}
-              onSaveOutputToMemory={(agent, output) => {
-                const now = new Date().toISOString();
-                updateActiveRoom((r) => ({
-                  ...r,
-                  agents: r.agents.map((a) =>
-                    a.id === agent.id
-                      ? {
-                          ...a,
-                          memory_notes: [
-                            ...a.memory_notes,
-                            {
-                              id: crypto.randomUUID(),
-                              key: `cli-${now.slice(11, 19)}`,
-                              content: output,
-                              tags: ['cli'],
-                              author_agent: agent.name,
-                              created_at: now,
-                              updated_at: now,
-                            },
-                          ],
-                          updated_at: now,
-                        }
-                      : a
-                  ),
-                }));
-                notify(`Saved terminal output to ${agent.name}'s memory`);
-              }}
               onNotify={notify}
+              onOpenStudioFailover={() => setActiveTab('studio')}
+              renderLiveCli={() => (
+                <ConsoleWorkspace
+                  room={activeRoom}
+                  selectedAgent={selectedAgent}
+                  theme={theme}
+                  detectedClis={detectedClis}
+                  statusByAgent={statusByAgent}
+                  sessionMetaByAgent={sessionMetaByAgent}
+                  delegationByAgent={delegationByAgent}
+                  pendingInitialPrompt={pendingInitialPrompt}
+                  onConsumeInitialPrompt={(aid) =>
+                    setPendingInitialPrompt((prev) => {
+                      const copy = { ...prev };
+                      delete copy[aid];
+                      return copy;
+                    })
+                  }
+                  onSelectAgent={(id) => setSelectedAgentId(id)}
+                  onOpenWizard={() =>
+                    setWizardState({ open: true, initial: activeRoom.agents.length === 0 })
+                  }
+                  onOpenStudio={() => setActiveTab('studio')}
+                  onSwitchAgentProvider={handleSwitchAgentProvider}
+                  onSessionResult={(agentId, res) => {
+                    if (!res.ok) {
+                      setStatusByAgent((prev) => ({ ...prev, [agentId]: 'failed' }));
+                      setSessionMetaByAgent((prev) => ({
+                        ...prev,
+                        [agentId]: {
+                          ...(prev[agentId] || {}),
+                          resumed: false,
+                          mcpConnected: false,
+                          error: res.error || 'Failed to start CLI process',
+                        },
+                      }));
+                    } else {
+                      setSessionMetaByAgent((prev) => ({
+                        ...prev,
+                        [agentId]: {
+                          ...(prev[agentId] || {}),
+                          resumed: res.resumed ?? prev[agentId]?.resumed,
+                          sessionId: res.sessionId !== undefined ? res.sessionId : prev[agentId]?.sessionId,
+                          mcpConnected: res.mcpConnected ?? prev[agentId]?.mcpConnected,
+                          error: undefined,
+                        },
+                      }));
+                    }
+                  }}
+                  onSaveOutputToMemory={(agent, output) => {
+                    const now = new Date().toISOString();
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      agents: r.agents.map((a) =>
+                        a.id === agent.id
+                          ? {
+                              ...a,
+                              memory_notes: [
+                                ...a.memory_notes,
+                                {
+                                  id: crypto.randomUUID(),
+                                  key: `cli-${now.slice(11, 19)}`,
+                                  content: output,
+                                  tags: ['cli'],
+                                  author_agent: agent.name,
+                                  created_at: now,
+                                  updated_at: now,
+                                },
+                              ],
+                              updated_at: now,
+                            }
+                          : a
+                      ),
+                    }));
+                    notify(`Saved terminal output to ${agent.name}'s memory`);
+                  }}
+                  onNotify={notify}
+                />
+              )}
             />
           )}
 
@@ -1880,125 +2002,38 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'backlog' && (
-            <BacklogBoard
-              room={activeRoom}
-              milestoneFilterId={backlogMilestoneFilter}
-              onSelectMilestoneFilter={setBacklogMilestoneFilter}
-              onJumpToCommandCenter={() => setActiveTab('command')}
-              onUpdateRoomSettings={(patch) => {
-                updateActiveRoom((r) => ({ ...r, ...patch }));
-              }}
-              onAddTask={(title, description, assignedAgentId, maxCycles = 3, milestoneId = null) => {
-                const now = new Date().toISOString();
-                const rawPfx = (activeRoom.ticket_prefix || activeRoom.name || 'NTR')
-                  .toUpperCase()
-                  .replace(/[^A-Z0-9]/g, '');
-                const pfx = rawPfx.length >= 3 ? rawPfx.slice(0, 3) : rawPfx.padEnd(2, 'X') || 'NTR';
-                const sprint = activeRoom.sprint_number || 1;
-                const stem = `${pfx}-S${sprint}-`;
-                let maxSeq = activeRoom.next_ticket_seq || 0;
-                for (const t of activeRoom.tasks) {
-                  if (t.ticket_id?.startsWith(stem)) {
-                    const n = Number.parseInt(t.ticket_id.slice(stem.length), 10);
-                    if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
-                  }
-                }
-                const nextSeq = maxSeq + 1;
-                const ticketId = `${stem}${String(nextSeq).padStart(2, '0')}`;
-                const item: TaskItem = {
-                  id: crypto.randomUUID(),
-                  ticket_id: ticketId,
-                  milestone_id: milestoneId,
-                  sprint_label: `S${sprint}`,
-                  title,
-                  description,
-                  status: 'todo',
-                  assigned_agent_id: assignedAgentId,
-                  cycle_count: 0,
-                  max_cycles: maxCycles,
-                  handoff_history: [],
-                  worktree_status: 'none',
-                  created_at: now,
-                  updated_at: now,
-                };
-                updateActiveRoom((r) => ({
-                  ...r,
-                  ticket_prefix: r.ticket_prefix || pfx,
-                  next_ticket_seq: nextSeq,
-                  tasks: [...r.tasks, item],
-                }));
-                notify(`Added ticket ${ticketId}: '${title}'`);
-              }}
-              onEscalateTaskDecision={(taskId, prompt) => {
-                updateActiveRoom((r) => ({
-                  ...r,
-                  tasks: r.tasks.map((t) =>
-                    t.id === taskId
-                      ? { ...t, needs_decision: true, decision_prompt: prompt, updated_at: new Date().toISOString() }
-                      : t
-                  ),
-                }));
-                notify('Escalated task to Command Center Decision Input Queue');
-              }}
-              onUpdateTask={(taskId, title, description, assignedAgentId) => {
-                updateActiveRoom((r) => ({
-                  ...r,
-                  tasks: r.tasks.map((t) =>
-                    t.id === taskId
-                      ? {
-                          ...t,
-                          title,
-                          description,
-                          assigned_agent_id: assignedAgentId,
-                          updated_at: new Date().toISOString(),
-                        }
-                      : t
-                  ),
-                }));
-                notify(`Updated ticket '${title}'`);
-              }}
-              onMoveTask={(taskId, status: TaskStatus) => {
-                updateActiveRoom((r) => ({
-                  ...r,
-                  tasks: r.tasks.map((t) =>
-                    t.id === taskId ? { ...t, status, updated_at: new Date().toISOString() } : t
-                  ),
-                }));
-              }}
-              onDeleteTask={(taskId) => {
-                updateActiveRoom((r) => ({
-                  ...r,
-                  tasks: r.tasks.filter((t) => t.id !== taskId),
-                }));
-                notify('Deleted ticket');
-              }}
-              onDispatchTask={async (task, agent, useWorktree) => {
-                const tid = task.ticket_id || task.id.slice(0, 8);
-                let wtPath: string | null = null;
-                if (useWorktree && window.nateroAPI.orchestration?.worktreeEnsure) {
-                  const wt = await window.nateroAPI.orchestration.worktreeEnsure({
-                    roomId: activeRoom.id,
-                    ticketId: tid,
-                    agentId: agent.manifest_id || agent.name || agent.id,
-                    mode: activeRoom.worktree_mode || 'internal',
-                    ttlHours: 24,
-                  });
-                  if (wt.ok && wt.lease?.worktreePath) {
-                    wtPath = wt.lease.worktreePath;
-                    notify(`Worktree ready (${wt.lease.branchName}) — launching ${agent.name}`);
-                  } else if (wt.error) {
-                    notify(`Worktree unavailable (${wt.error}) — dispatching in workspace root`);
-                  }
-                }
-                await handleWakeAgentWithPrompt(
-                  agent,
-                  `Ticket ${tid}: ${task.title}${task.description ? `\nAcceptance criteria: ${task.description}` : ''}\nWhen complete, call MCP tool tasks_handoff with featureSummary, residualRisks, and testInstructions.`,
-                  { ticketId: tid, cwdOverride: wtPath }
-                );
-              }}
-              onNotify={notify}
-            />
+          {(activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' || activeTab === 'browser') && (
+            <div className="hub-subbar" role="tablist" aria-label="Review & Ecosystem Hub">
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'mail' ? 'active' : ''}`}
+                onClick={() => setActiveTab('mail')}
+              >
+                <Mail size={13} /> Inbox
+                {unreadMailCount > 0 && <span className="tab-count tabular unread">{unreadMailCount}</span>}
+              </button>
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'preview' ? 'active' : ''}`}
+                onClick={() => setActiveTab('preview')}
+              >
+                <Eye size={13} /> Preview Studio
+              </button>
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'tools' ? 'active' : ''}`}
+                onClick={() => setActiveTab('tools')}
+              >
+                <Plug size={13} /> Tools &amp; Ads MCP
+              </button>
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'browser' ? 'active' : ''}`}
+                onClick={() => setActiveTab('browser')}
+              >
+                <Globe size={13} /> Inline Web
+              </button>
+            </div>
           )}
 
           {activeTab === 'mail' && (
@@ -2105,6 +2140,61 @@ export default function App() {
           )}
         </div>
       </main>
+
+      {doctorOpen && (
+        <div className="modal-backdrop" onClick={() => setDoctorOpen(false)}>
+          <div className="modal-card doctor-modal" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <Shield size={16} color="var(--accent)" /> Natero Doctor &amp; Self-Healing Diagnostics
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                  Read-only probes for CLIs, OmniRoute Node (&gt;=22.22.2), MCP staging, Git excludes &amp; memory RAM. Fixes require confirmation.
+                </p>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setDoctorOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            {doctorLoading ? (
+              <div className="empty-state">Running live diagnostics…</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {(doctorReport?.checks || []).map((chk: any) => (
+                  <div key={chk.id} className="doctor-check-row">
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                        <span className={`opc-badge-${chk.status === 'pass' ? 'ok' : 'warn'}`}>
+                          {String(chk.status).toUpperCase()}
+                        </span>
+                        <strong style={{ fontSize: 12.5 }}>{chk.id}</strong>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                        Observed: <span className="mono">{chk.observed}</span> · Expected: {chk.expected}
+                      </div>
+                    </div>
+                    {chk.remediation_id && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={async () => {
+                          const res = await (window.nateroAPI as any)?.doctor?.applyFix?.(activeRoom.id, chk.remediation_id, false);
+                          notify(res?.ok ? `Applied ${chk.remediation_id}` : res?.error || 'Fix failed');
+                          const refreshed = await (window.nateroAPI as any)?.doctor?.run?.(activeRoom.id, 'all');
+                          if (refreshed) setDoctorReport(refreshed);
+                        }}
+                      >
+                        Approve &amp; Fix
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {wizardState.open && (
         <TeamSetupWizard

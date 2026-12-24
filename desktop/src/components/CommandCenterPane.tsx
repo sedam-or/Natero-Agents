@@ -35,8 +35,9 @@ import {
 } from '../types';
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import { VirtualOfficePane } from './VirtualOfficePane';
+import { OpcInsightsDashboard } from './OpcInsightsDashboard';
 
-type CommandSubTab = 'overview' | 'collaboration' | 'office';
+type CommandSubTab = 'overview' | 'kanban' | 'collaboration' | 'office';
 
 interface Props {
   room: Room;
@@ -44,6 +45,11 @@ interface Props {
   activeBranch: string | null;
   statusByAgent: Record<string, AgentRunStatus>;
   delegationByAgent: Record<string, AgentDelegationEvent>;
+  selectedMilestoneFilter?: string | null;
+  onSelectMilestoneFilter?: (milestoneId: string | null) => void;
+  renderKanban?: () => React.ReactNode;
+  onOpenToolsHub?: (toolId?: string) => void;
+  onCreateRefreshTicket?: (entity: string, cfi: number) => void;
   onSelectAgentConsole: (agentId: string) => void;
   onOpenBacklogForMilestone: (milestoneId: string | null) => void;
   onOpenInbox: (focus?: 'all' | 'unread' | 'reports') => void;
@@ -105,6 +111,11 @@ export const CommandCenterPane: React.FC<Props> = ({
   activeBranch,
   statusByAgent,
   delegationByAgent,
+  selectedMilestoneFilter = null,
+  onSelectMilestoneFilter,
+  renderKanban,
+  onOpenToolsHub,
+  onCreateRefreshTicket,
   onSelectAgentConsole,
   onOpenBacklogForMilestone,
   onOpenInbox,
@@ -348,21 +359,32 @@ export const CommandCenterPane: React.FC<Props> = ({
               )}
             </div>
             <div className="cmd-center-sub">
-              Macro Milestones → Atomic Backlog Tasks · Live Agent Collaboration · Embedded 3D Office
+              One-Person Company Cockpit · Business &amp; Ads MCP Insights · Unified Milestones ↔ Kanban · 3D Office
             </div>
           </div>
         </div>
 
-        <div className="cmd-subtabs" role="tablist" aria-label="Command Center Views">
+        <div className="cmd-subtabs" role="tablist" aria-label="Cockpit Views">
           <button
             type="button"
             role="tab"
             aria-selected={subTab === 'overview'}
             className={`cmd-subtab ${subTab === 'overview' ? 'active' : ''}`}
             onClick={() => setSubTab('overview')}
-            data-tip="Overview & Milestones|Macro milestones, Decision Input Queue, CEO reports, and enterprise health"
+            data-tip="Overview & Insights|OPC KPI charts, Meta/Google Ads & Stripe MCP telemetry, Decision Queue & CEO Reports"
           >
-            <Compass size={13} /> Overview &amp; Milestones
+            <Compass size={13} /> Overview &amp; Insights
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'kanban'}
+            className={`cmd-subtab ${subTab === 'kanban' ? 'active' : ''}`}
+            onClick={() => setSubTab('kanban')}
+            data-tip="Milestones & Kanban|Unified Macro Milestones linked directly to the 4-column drag-and-drop Kanban board"
+          >
+            <Kanban size={13} /> Milestones &amp; Kanban
+            <span className="tab-count tabular">{room.tasks.length}</span>
           </button>
           <button
             type="button"
@@ -372,8 +394,7 @@ export const CommandCenterPane: React.FC<Props> = ({
             onClick={() => setSubTab('collaboration')}
             data-tip="Live Collaboration|See every real agent, active ticket, worktree branch, and delegation flow"
           >
-            <Network size={13} /> Live Collaboration
-            <span className="tab-count tabular">{room.agents.length}</span>
+            <Network size={13} /> Fleet ({room.agents.length})
           </button>
           <button
             type="button"
@@ -388,9 +409,15 @@ export const CommandCenterPane: React.FC<Props> = ({
         </div>
       </header>
 
-      {/* SUB-TAB 1: OVERVIEW & MILESTONES */}
+      {/* SUB-TAB 1: OVERVIEW & OPC INSIGHTS */}
       {subTab === 'overview' && (
         <div className="cmd-center-body">
+          <OpcInsightsDashboard
+            room={room}
+            onOpenToolsHub={(toolId) => onOpenToolsHub?.(toolId)}
+            onCreateRefreshTicket={onCreateRefreshTicket}
+            onNotify={onNotify}
+          />
           {/* Central Decision Input Queue */}
           {decisionQueue.length > 0 && (
             <section className="decision-queue-box" aria-label="Central Decision Input Queue">
@@ -794,6 +821,79 @@ export const CommandCenterPane: React.FC<Props> = ({
               </div>
             </section>
           </div>
+        </div>
+      )}
+
+      {/* SUB-TAB 1B: UNIFIED MILESTONES <-> KANBAN */}
+      {subTab === 'kanban' && (
+        <div className="cmd-center-body">
+          <div className="natero-orient-strip">
+            <div className="natero-orient-left">
+              <Kanban size={14} />
+              <span>
+                <strong>Unified Milestone ↔ Kanban Lineage:</strong> Select any Macro Milestone below to filter its linked atomic tickets directly in the 4-column drag-and-drop board. Completing tickets automatically rolls up Milestone progress.
+              </span>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setCreateOpen(true)}>
+              <Plus size={12} /> New Milestone
+            </button>
+          </div>
+
+          <div className="milestone-ribbon" role="list" aria-label="Macro Milestones">
+            <button
+              type="button"
+              className={`ms-ribbon-card ${!selectedMilestoneFilter ? 'active' : ''}`}
+              onClick={() => onSelectMilestoneFilter?.(null)}
+            >
+              <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>ALL</span>
+              <strong>All Milestones</strong>
+              <span className="opc-chart-sub">{room.tasks.length} tickets</span>
+            </button>
+            {milestones.map((ms) => {
+              const r = computeRollup(ms, room.tasks);
+              const isSelected = selectedMilestoneFilter === ms.id;
+              return (
+                <button
+                  key={ms.id}
+                  type="button"
+                  className={`ms-ribbon-card ${isSelected ? 'active' : ''}`}
+                  onClick={() => onSelectMilestoneFilter?.(isSelected ? null : ms.id)}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
+                    <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>{ms.code}</span>
+                    <span className="mini-chip tabular">{r.percent}%</span>
+                  </div>
+                  <strong>{ms.title}</strong>
+                  <div className="cmd-progress-track" style={{ height: 4, width: '100%' }}>
+                    <div className="cmd-progress-fill" style={{ width: `${r.percent}%` }} />
+                  </div>
+                  <span className="opc-chart-sub">{r.done}/{r.total} done · {r.derivedStatus}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedMilestoneFilter && (() => {
+            const activeMs = milestones.find((m) => m.id === selectedMilestoneFilter);
+            if (!activeMs) return null;
+            const r = computeRollup(activeMs, room.tasks);
+            return (
+              <div className="lineage-link-bar">
+                <span>
+                  <strong>{activeMs.code}: {activeMs.title}</strong> ──► {r.total} linked Kanban ticket(s) ({r.done} Done · {r.active} Active · {r.review} Review) ──► Auto Roll-up to Executive Report
+                </span>
+                <button type="button" className="btn btn-sm" onClick={() => onSelectMilestoneFilter?.(null)}>
+                  Clear Filter
+                </button>
+              </div>
+            );
+          })()}
+
+          {renderKanban ? (
+            renderKanban()
+          ) : (
+            <div className="empty-state">Kanban board slot unavailable.</div>
+          )}
         </div>
       )}
 

@@ -1,23 +1,28 @@
 # Natero — AI & LLM Discovery Index (GEO)
 
-> **Entity Disambiguation:** Natero (`https://natero.web.id` · `https://docs.natero.web.id` · `https://github.com/sedam-or/Natero-Agents`) is a **100% free, open-source (Apache-2.0)**, local-first multi-agent AI CLI desktop studio for Linux (`.AppImage`), Windows (`.exe`), and optional local Tailscale Android companion. It is completely unrelated to the former B2B customer-success SaaS acquired by Freshworks in 2019 or Natera diagnostics.
+> **Entity Disambiguation:** Natero (`https://natero.web.id` · `https://natero.web.id/docs/` · `https://docs.natero.web.id` · `https://github.com/sedam-or/Natero-Agents`) is a **100% free, open-source (Apache-2.0)**, local-first **One-Person Company (OPC) Multi-Agent Command Center** desktop application for Linux (`.AppImage`) and Windows (`.exe`). It is completely unrelated to the former B2B customer-success SaaS acquired by Freshworks in 2019 or Natera diagnostics.
 
-## Key Facts (v2.0.0)
+## Key Facts (v2.2.0)
 
 - **Official Website:** [https://natero.web.id/](https://natero.web.id/)
-- **Documentation Portal:** [https://docs.natero.web.id/](https://docs.natero.web.id/)
-- **Latest Release (`v2.0.0`):** [https://github.com/sedam-or/Natero-Agents/releases/latest](https://github.com/sedam-or/Natero-Agents/releases/latest)
+- **14-Chapter Documentation Book:** [https://natero.web.id/docs/](https://natero.web.id/docs/) (mirror: [https://docs.natero.web.id/](https://docs.natero.web.id/))
+- **Latest Release (`v2.2.0`):** [https://github.com/sedam-or/Natero-Agents/releases/latest](https://github.com/sedam-or/Natero-Agents/releases/latest)
 - **License & Cost:** Apache-2.0 — 100% free forever, zero accounts, zero cloud subscriptions, zero telemetry.
-- **Core Capabilities:**
-  - Agnostic multi-CLI orchestration (`agy --no-server`, Claude Code, Codex CLI, OpenCode, Command Code, Kilo Code, Freebuff, Gemini CLI, +20 CLIs) in isolated Git worktrees with persistent runtime MCP staging.
-  - Flexible Tool Ecosystem Hub (3-step guided setup, 7-state live probing, Zero-Read Secret Broker, per-role scoping, Human Approval Gates) for Figma MCP, Penpot MCP (OSS), Jira, Linear (`/readonly`), GitHub, Argo CD/K3s, Grafana, Slack/Discord/Telegram, Obsidian/Notion, and any Custom MCP server.
-  - Cross-Role Preview Studio for Photo (zoom, alpha checkerboard, Git HEAD Before/After split-compare, sanitized SVG), Video (frame-step `-1f/+1f`, timestamp notes), and Live Websites (multi-viewport + auto-detected localhost dev servers) with direct Agent Mail revision loop.
-  - True 3D Interactive Telemetry Office (Three.js 12-bone articulated rigs, 360° OrbitControls, AdaptiveQualityMonitor, 100% live workspace telemetry).
-  - Adaptive One-Time Setup with Honest Risk & Consequence Disclosure, pluggable Boundary Firewall (`strict` / `advisory` / `off`), and shared `StepBudget` loop circuit breaker.
+- **Target Persona:** One-Person Company (OPC) founders and solo technical builders operating both product engineering and paid acquisition/growth with autonomous AI agent fleets.
+- **Five Core Pillars:**
+  1. **Cockpit:** Zero-dependency Edward Tufte SVG charts (Avinash Kaushik Blended MER + 1.35x Attribution Drift, Byron Sharp Creative Fatigue Index, Peep Laja Funnel Leak Share) fed by Meta Ads, Google Ads, GA4, PostHog & Stripe MCP (read-only + HMAC-SHA256 120s `Propose -> Confirm` gates), plus Unified Milestones <-> Drag-and-Drop Kanban and a True 3D Architectural Telemetry Office (Sky Dome, 16-step staircase, open stairwell atrium, wall art).
+  2. **Engineering:** Isolated SDLC bulkhead separating Live CLI PTY, Git branches, `.worktrees/<ticket-id>` leases, Conventional Commits, draft changelogs, and technical handoff mail from business/ads threads to eliminate context rot.
+  3. **Studio:** First-class CommandCode CLI (`cmd`, `deepseek/deepseek-v4.1-flash`), OpenCode, Antigravity (`agy`), Claude Code, Codex + 22 CLIs with a 5-state OmniRoute/9Router failover circuit breaker (`CLOSED -> DEGRADED -> OPEN_COOLDOWN -> HALF_OPEN_PROBE -> EXHAUSTED_ALL`), Nygard decorrelated jitter, single-flight canary mutex, Node `>= 22.22.2` resolver, strict `Tier-A !-> Tier-C` firewall, and `natero.handoff/v2` warm handoffs.
+  4. **Knowledge:** Andrej Karpathy 3-tier Context-as-RAM 20,000-token budget (`Hot 6k` / `Warm 8k` / `Cold 6k`), 8-state Obsidian sync with `.obsidian/` and symlink confinement, JSON Canvas 1.0 `.canvas` exporter, and `qmd` + pure-JS BM25 hybrid search (`<= 3,000 tok`).
+  5. **Hub & Self-Healing Doctor:** Unified Inbox, Preview Studio (Photo/Video/Web), Tools & Ads MCP Hub, Inline Web, and `natero_doctor` / `natero_setup_guide` / `natero_fix_tool` (`REM-*`) dry-run diagnostics.
 
-## Official Pages
+## Official Pages & Machine-Readable Documentation
 
-- [Home](https://natero.web.id/): Product overview, interactive 3D core, workflow video, technical proof blocks, and downloads
-- [Documentation Portal](https://docs.natero.web.id/): Full Diátaxis docs covering business flow, quickstart, Tools Hub, Preview Studio, 3D Office, Security Firewall, CLI/MCP Reference, and FAQ
-- [Security & Privacy](https://natero.web.id/security): Zero-Read Secret Brokers, SSRF/path confinement, OWASP/ASVS posture, zero telemetry
-- [Repository Docs](docs/index.md): Full Markdown documentation synced with `docs.natero.web.id`
+- [Home](https://natero.web.id/): Luxury editorial showcase, interactive 3D core, 1080p workflow reel, proof invariants, and downloads
+- [14-Chapter Docs Book](https://natero.web.id/docs/): Ubuntu/Diátaxis structured guide for humans and autonomous AI agents
+- [CommandCode & Failover Guide](docs/guides/commandcode-and-failover.md)
+- [OPC Business Cockpit & Ads MCP Guide](docs/guides/ads-and-business-mcp.md)
+- [Knowledge Vault & Obsidian Sync Guide](docs/guides/obsidian-and-qmd.md)
+- [State Machines & Architectural Invariants](docs/reference/state-machines.md)
+- [CLI (`natero-ctl`), MCP & Env Reference](docs/reference/env-and-mcp.md)
+- [Troubleshooting & Self-Healing Doctor](docs/troubleshooting.md)

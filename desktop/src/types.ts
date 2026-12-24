@@ -124,11 +124,19 @@ export interface Capacities {
   unlimited: boolean;
 }
 
+export type AgentDivision = 'engineering' | 'business' | 'executive' | 'custom';
+
 export interface Agent {
   id: string;
   name: string;
   role: string;
   group: string | null;
+  division?: AgentDivision;
+  persona_notes?: string;
+  auto_failover?: boolean;
+  failover_combo?: string[];
+  router_base_url?: string;
+  rtk_enabled?: boolean;
   custom_color?: string | null;
   custom_system_prompt: string;
   minimal_system_prompt: boolean;
@@ -973,6 +981,13 @@ export interface ProviderPreset {
 }
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: 'commandcode',
+    label: 'CommandCode CLI',
+    binary: 'cmd',
+    badge: 'DeepSeek 4.1',
+    hint: 'Interactive `cmd` CLI with -m, --effort high, --local-only OmniRoute & native MCP',
+  },
   {
     id: 'antigravity',
     label: 'Antigravity CLI',

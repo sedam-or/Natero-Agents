@@ -95,23 +95,30 @@ function pickAccent(role: string, explicit?: string): string {
   return '#3B4252';
 }
 
-// Collision-free 3D staircase waypoints connecting Floor 1 (y=0) <-> Floor 2 (y=3.6)
-const STAIR_BOTTOM = new THREE.Vector3(8.2, 0, -2.5);
-const STAIR_MID = new THREE.Vector3(8.2, 1.8, -5.2);
-const STAIR_TOP = new THREE.Vector3(8.2, 3.6, -7.8);
+// Collision-free 3D staircase geometry constants (exported for automated AABB tests!)
+export const OFFICE_STAIR_GEOMETRY = Object.freeze({
+  floor2Bounds: { minX: -11.8, maxX: 6.6, minZ: -9.0, maxZ: -0.8, y: 3.6 },
+  upperLandingBounds: { minX: 6.6, maxX: 11.6, minZ: -9.0, maxZ: -6.4, y: 3.6 },
+  stairBounds: { minX: 7.8, maxX: 10.0, minZ: -6.4, maxZ: -1.2, steps: 16, topY: 3.6 },
+});
+
+const STAIR_BOTTOM = new THREE.Vector3(8.9, 0, -0.7);
+const STAIR_MID = new THREE.Vector3(8.9, 1.8, -3.8);
+const STAIR_TOP = new THREE.Vector3(8.9, 3.6, -7.4);
+const STAIR_LANDING_EXIT = new THREE.Vector3(5.8, 3.6, -7.4);
 
 function buildPathWaypoints(fromPos: THREE.Vector3, fromFloor: 1 | 2, toPos: THREE.Vector3, toFloor: 1 | 2): THREE.Vector3[] {
   const pts: THREE.Vector3[] = [];
-  const aisleZ = fromFloor === 1 ? 0.4 : -2.0;
+  const aisleZ = fromFloor === 1 ? 0.4 : -2.1;
   pts.push(new THREE.Vector3(fromPos.x, fromFloor === 1 ? 0 : 3.6, aisleZ));
   if (fromFloor !== toFloor) {
     if (fromFloor === 1) {
-      pts.push(STAIR_BOTTOM.clone(), STAIR_MID.clone(), STAIR_TOP.clone());
+      pts.push(STAIR_BOTTOM.clone(), STAIR_MID.clone(), STAIR_TOP.clone(), STAIR_LANDING_EXIT.clone());
     } else {
-      pts.push(STAIR_TOP.clone(), STAIR_MID.clone(), STAIR_BOTTOM.clone());
+      pts.push(STAIR_LANDING_EXIT.clone(), STAIR_TOP.clone(), STAIR_MID.clone(), STAIR_BOTTOM.clone());
     }
   }
-  const destAisleZ = toFloor === 1 ? 0.4 : -2.0;
+  const destAisleZ = toFloor === 1 ? 0.4 : -2.1;
   pts.push(new THREE.Vector3(toPos.x, toFloor === 1 ? 0 : 3.6, destAisleZ));
   pts.push(toPos.clone());
   return pts;
@@ -212,16 +219,100 @@ export function createThreeOfficeScene(
   );
   const frameMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.45, metalness: 0.5 }));
   const deskWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb99872, roughness: 0.6 }));
+  const darkWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4f36, roughness: 0.72 }));
+  const riserMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x242833, roughness: 0.65, metalness: 0.25 }));
   const chairMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x222630, roughness: 0.75 }));
   const hardwareMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x171a21, roughness: 0.4, metalness: 0.4 }));
   const mousePadMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x272c38, roughness: 0.85 }));
   const accentMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9411e, roughness: 0.45 }));
+  const foliageMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2f6b48, roughness: 0.88 }));
+  const potMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.8 }));
+  const skylineMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x27303f, roughness: 0.92 }));
+  const lampGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
 
-  // Exterior courtyard & EV parking bay
-  const lawn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(36, 0.2, 28)), courtyardMat);
-  lawn.position.set(0, -0.22, 0);
+  // Procedural Sky / Horizon Gradient Dome (replaces barren void backdrop!)
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 64;
+  skyCanvas.height = 256;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  trackedTextures.push(skyTex);
+  const skyDome = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(76, 24, 16)),
+    trackMat(new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false }))
+  );
+  scene.add(skyDome);
+
+  const paintSkyDome = (theme: 'light' | 'dark') => {
+    if (!skyCtx) return;
+    const grad = skyCtx.createLinearGradient(0, 0, 0, 256);
+    if (theme === 'dark') {
+      grad.addColorStop(0, '#070B14');
+      grad.addColorStop(0.45, '#111827');
+      grad.addColorStop(0.68, '#1E293B');
+      grad.addColorStop(1, '#0F1115');
+    } else {
+      grad.addColorStop(0, '#88B4DC');
+      grad.addColorStop(0.42, '#C8DFEF');
+      grad.addColorStop(0.62, '#EFE9DD');
+      grad.addColorStop(1, '#D5D2C8');
+    }
+    skyCtx.fillStyle = grad;
+    skyCtx.fillRect(0, 0, 64, 256);
+    if (theme === 'dark') {
+      skyCtx.fillStyle = 'rgba(248, 250, 252, 0.55)';
+      for (let i = 0; i < 26; i++) {
+        const sx = (i * 19 + 7) % 62;
+        const sy = (i * 11 + 5) % 98;
+        skyCtx.fillRect(sx, sy, 1.5, 1.5);
+      }
+    }
+    skyTex.needsUpdate = true;
+  };
+
+  // Exterior courtyard, horizon skyline silhouettes & stylized courtyard trees
+  const lawn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(58, 0.2, 46)), courtyardMat);
+  lawn.position.set(0, -0.22, 2);
   lawn.receiveShadow = true;
   scene.add(lawn);
+
+  // Subtle distant skyline silhouettes (depth framing when orbiting 360 deg)
+  const skylineSpecs: Array<[number, number, number, number, number]> = [
+    [-26, -24, 5, 11, 4],
+    [-19, -26, 6, 15, 5],
+    [-10, -28, 7, 13, 5],
+    [1, -27, 5.5, 17, 5],
+    [12, -26, 6.5, 12, 4.5],
+    [22, -23, 5, 14, 5],
+    [26, -8, 5, 10, 6],
+    [-26, -6, 4.5, 9, 6],
+  ];
+  skylineSpecs.forEach(([bx, bz, bw, bh, bd]) => {
+    const bld = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw, bh, bd)), skylineMat);
+    bld.position.set(bx, bh / 2 - 0.2, bz);
+    scene.add(bld);
+  });
+
+  // Exterior stylized trees framing the glass entrance
+  const addExteriorTree = (tx: number, tz: number, scale = 1) => {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16 * scale, 0.22 * scale, 1.5 * scale, 7)), darkWoodMat);
+    trunk.position.y = 0.75 * scale;
+    trunk.castShadow = true;
+    const crown1 = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(1.05 * scale, 0)), foliageMat);
+    crown1.position.y = 2.05 * scale;
+    crown1.castShadow = true;
+    const crown2 = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.75 * scale, 0)), foliageMat);
+    crown2.position.set(0.35 * scale, 2.75 * scale, -0.2 * scale);
+    g.add(trunk, crown1, crown2);
+    g.position.set(tx, -0.1, tz);
+    scene.add(g);
+  };
+  addExteriorTree(-15.5, 7.5, 1.15);
+  addExteriorTree(-14.2, -5.5, 0.95);
+  addExteriorTree(14.8, 8.2, 1.1);
+  addExteriorTree(15.2, -3.0, 1.0);
+  addExteriorTree(5.5, 13.5, 0.9);
 
   const driveway = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9.5, 0.08, 7.5)), roadMat);
   driveway.position.set(-7.5, -0.09, 10.6);
@@ -239,22 +330,184 @@ export function createThreeOfficeScene(
   evGroup.position.set(-7.8, 0, 10.5);
   scene.add(evGroup);
 
-  // Wide 24x16 Floor 1 slab
+  // Wide 24x16 Floor 1 slab + subtle Division Floor Rugs (Engineering vs Business pods)
   const floor1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 0.2, 16)), floor1Mat);
   floor1.position.set(0, -0.1, -1);
   floor1.receiveShadow = true;
   scene.add(floor1);
 
-  // Back & side architectural walls with glass frames
-  const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 7.4, 0.25)), wallMat);
-  backWall.position.set(0, 3.6, -9);
-  backWall.receiveShadow = true;
-  scene.add(backWall);
+  const engRug = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(8.6, 0.02, 10.4)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x2b3446, roughness: 0.95 }))
+  );
+  engRug.position.set(-6.4, 0.01, -0.9);
+  engRug.receiveShadow = true;
+  const bizRug = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(6.8, 0.02, 10.4)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x4b3b34, roughness: 0.95 }))
+  );
+  bizRug.position.set(1.2, 0.01, -0.9);
+  bizRug.receiveShadow = true;
+  scene.add(engRug, bizRug);
 
-  const leftWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.25, 7.4, 16)), wallMat);
-  leftWall.position.set(-12, 3.6, -1);
+  // Back & side architectural walls with baseboards & panoramic windows
+  const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 7.6, 0.25)), wallMat);
+  backWall.position.set(0, 3.7, -9);
+  backWall.receiveShadow = true;
+  const backBaseboard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 0.16, 0.3)), frameMat);
+  backBaseboard.position.set(0, 0.08, -8.88);
+  scene.add(backWall, backBaseboard);
+
+  const leftWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.25, 7.6, 16)), wallMat);
+  leftWall.position.set(-12, 3.7, -1);
   leftWall.receiveShadow = true;
-  scene.add(leftWall);
+  const leftWindow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 2.2, 6.2)), glassMat);
+  leftWindow.position.set(-11.96, 1.9, 1.2);
+  const leftWindowFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.1, 6.4)), frameMat);
+  leftWindowFrame.position.set(-11.95, 3.02, 1.2);
+  scene.add(leftWall, leftWindow, leftWindowFrame);
+
+  // Acoustic wood-slat accent panels flanking the Floor 2 Telemetry Screen
+  for (let s = 0; s < 10; s++) {
+    const slatL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 3.0, 0.08)), darkWoodMat);
+    slatL.position.set(-10.8 + s * 0.34, 5.45, -8.84);
+    scene.add(slatL);
+  }
+  for (let s = 0; s < 8; s++) {
+    const slatR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 3.0, 0.08)), darkWoodMat);
+    slatR.position.set(2.4 + s * 0.34, 5.45, -8.84);
+    scene.add(slatR);
+  }
+
+  // Procedural Framed Wall Paintings & Live Sprint Whiteboard (zero external CDN!)
+  const addWallArtwork = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    w: number,
+    h: number,
+    painter: (ctx: CanvasRenderingContext2D, cw: number, ch: number) => void
+  ) => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 192;
+    const ctx = c.getContext('2d');
+    if (ctx) painter(ctx, 256, 192);
+    const tex = new THREE.CanvasTexture(c);
+    trackedTextures.push(tex);
+    const grp = new THREE.Group();
+    const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.08)), frameMat);
+    const art = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), trackMat(new THREE.MeshBasicMaterial({ map: tex })));
+    art.position.z = 0.045;
+    grp.add(frame, art);
+    grp.position.set(x, y, z);
+    grp.rotation.y = rotY;
+    scene.add(grp);
+  };
+
+  // Painting 1: Convergence Aperture geometric print (Left Wall Floor 1)
+  addWallArtwork(-11.82, 2.05, -5.2, Math.PI / 2, 2.1, 1.5, (ctx, cw, ch) => {
+    ctx.fillStyle = '#14171D';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = '#F2F3F5';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cw / 2, ch / 2, 58, 0.4, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.fillStyle = '#D9411E';
+    ctx.beginPath();
+    ctx.arc(cw / 2, ch / 2, 18, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Painting 2: Warm Terracotta & Stone Landscape (Left Wall Floor 2)
+  addWallArtwork(-11.82, 5.5, -4.6, Math.PI / 2, 2.4, 1.5, (ctx, cw, ch) => {
+    ctx.fillStyle = '#EFECE4';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#D9411E';
+    ctx.beginPath();
+    ctx.arc(178, 58, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(0, ch);
+    ctx.lineTo(76, 86);
+    ctx.lineTo(155, 134);
+    ctx.lineTo(256, 78);
+    ctx.lineTo(256, ch);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Painting 3: Minimalist OPC Growth Curve Poster (Back Wall Upper Landing)
+  addWallArtwork(9.1, 5.4, -8.82, 0, 2.1, 1.45, (ctx, cw, ch) => {
+    ctx.fillStyle = '#181C24';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    for (let y = 36; y < ch; y += 32) {
+      ctx.beginPath();
+      ctx.moveTo(20, y);
+      ctx.lineTo(cw - 20, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#3DD68C';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(24, 152);
+    ctx.lineTo(84, 130);
+    ctx.lineTo(148, 92);
+    ctx.lineTo(226, 42);
+    ctx.stroke();
+    ctx.fillStyle = '#D9411E';
+    ctx.fillRect(24, 18, 48, 8);
+  });
+
+  // Painting 4: Floor 1 Sprint Kanban Whiteboard on Back Wall
+  addWallArtwork(-2.5, 1.95, -8.82, 0, 4.4, 1.65, (ctx, cw, ch) => {
+    ctx.fillStyle = '#F8F7F4';
+    ctx.fillRect(0, 0, cw, ch);
+    const cols = ['#8D8574', '#FB923C', '#A78BFA', '#5BB797'];
+    cols.forEach((col, i) => {
+      const x = 14 + i * 59;
+      ctx.fillStyle = col;
+      ctx.fillRect(x, 14, 50, 12);
+      ctx.fillStyle = '#E2E0D8';
+      for (let r = 0; r < 3; r++) {
+        ctx.fillRect(x, 36 + r * 42, 50, 32);
+      }
+    });
+  });
+
+  // Indoor potted plants & warm pendant lamps
+  const addIndoorPlant = (px: number, py: number, pz: number) => {
+    const g = new THREE.Group();
+    const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.22, 0.48, 10)), potMat);
+    pot.position.y = 0.24;
+    pot.castShadow = true;
+    const leaf1 = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.38, 0)), foliageMat);
+    leaf1.position.set(0, 0.72, 0);
+    leaf1.castShadow = true;
+    const leaf2 = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.26, 0)), foliageMat);
+    leaf2.position.set(0.18, 0.95, 0.1);
+    g.add(pot, leaf1, leaf2);
+    g.position.set(px, py, pz);
+    scene.add(g);
+  };
+  addIndoorPlant(-10.8, 0, 5.6);
+  addIndoorPlant(10.8, 0, 5.6);
+  addIndoorPlant(-10.8, 3.6, -1.6);
+  addIndoorPlant(5.6, 3.6, -1.6);
+
+  // Warm overhead pendant lights
+  [-6.2, -1.2, 3.6].forEach((lx) => {
+    const cord = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6)), frameMat);
+    cord.position.set(lx, 6.9, -4.5);
+    const globe = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 12, 10)), lampGlowMat);
+    globe.position.set(lx, 6.32, -4.5);
+    scene.add(cord, globe);
+  });
 
   // Glass front entrance & sliding doors
   const frontGlassL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.5, 3.2, 0.1)), glassMat);
@@ -265,30 +518,91 @@ export function createThreeOfficeScene(
   doorFrame.position.set(0, 3.15, 7);
   scene.add(frontGlassL, frontGlassR, doorFrame);
 
-  // Floor 2 Mezzanine (Executive & Telemetry War Room, y = 3.6)
-  const floor2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(22.5, 0.24, 8.2)), floor2Mat);
-  floor2.position.set(-0.6, 3.48, -4.9);
+  // Floor 2 Mezzanine with REAL Open Stairwell Cutout!
+  // Main slab spans x = [-11.8, +6.6], z = [-9.0, -0.8] (y = 3.6 top surface)
+  const floor2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(18.4, 0.24, 8.2)), floor2Mat);
+  floor2.position.set(-2.6, 3.48, -4.9);
   floor2.receiveShadow = true;
   floor2.castShadow = true;
   scene.add(floor2);
 
-  // Glass balcony railing overlooking Floor 1
-  const railGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(17.2, 1.0, 0.08)), glassMat);
-  railGlass.position.set(-3.2, 4.1, -0.82);
-  const railBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(17.2, 0.07, 0.12)), frameMat);
-  railBar.position.set(-3.2, 4.62, -0.82);
-  scene.add(railGlass, railBar);
+  // Upper Stair Landing flush with Floor 2: x = [+6.6, +11.6], z = [-9.0, -6.4]
+  const upperLanding = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.0, 0.24, 2.6)), floor2Mat);
+  upperLanding.position.set(9.1, 3.48, -7.7);
+  upperLanding.receiveShadow = true;
+  upperLanding.castShadow = true;
+  scene.add(upperLanding);
 
-  // Physical Open Staircase (14 steps from y=0..3.6 along x=8.2, z=-2.2 -> -7.8)
-  const stepCount = 14;
+  // Structural column supporting Mezzanine edge at stairwell corner
+  const mezzPillar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 3.48, 0.24)), frameMat);
+  mezzPillar.position.set(6.5, 1.74, -0.95);
+  mezzPillar.castShadow = true;
+  scene.add(mezzPillar);
+
+  // Glass balcony railing overlooking Floor 1 (stops cleanly at stairwell edge x=+6.6!)
+  const railGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(18.4, 1.0, 0.08)), glassMat);
+  railGlass.position.set(-2.6, 4.1, -0.82);
+  const railBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(18.4, 0.07, 0.12)), frameMat);
+  railBar.position.set(-2.6, 4.62, -0.82);
+  // Stairwell side guard rail along x = +6.6, z = [-6.4, -0.8]
+  const sideGuardGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.0, 5.6)), glassMat);
+  sideGuardGlass.position.set(6.62, 4.1, -3.6);
+  const sideGuardBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.07, 5.6)), frameMat);
+  sideGuardBar.position.set(6.62, 4.62, -3.6);
+  scene.add(railGlass, railBar, sideGuardGlass, sideGuardBar);
+
+  // TRUE 16-Step Architectural Staircase inside Open Stairwell Atrium (x=8.9, z=-1.2 -> -6.4, y=0 -> 3.6)
+  // Zero slab intersection, solid treads + risers, dual steel stringers & continuous handrails!
+  const stepCount = OFFICE_STAIR_GEOMETRY.stairBounds.steps;
+  const stairStartZ = OFFICE_STAIR_GEOMETRY.stairBounds.maxZ; // -1.2
+  const stairEndZ = OFFICE_STAIR_GEOMETRY.stairBounds.minZ;   // -6.4
+  const stairTotalRun = stairStartZ - stairEndZ;              // 5.2
+  const stairTotalRise = OFFICE_STAIR_GEOMETRY.stairBounds.topY; // 3.6
+  const stepRun = stairTotalRun / stepCount;
+  const stepRise = stairTotalRise / stepCount;
+
   for (let i = 0; i < stepCount; i += 1) {
-    const t = (i + 0.5) / stepCount;
-    const step = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 0.16, 0.44)), deskWoodMat);
-    step.position.set(8.2, t * 3.55, -2.2 - t * 5.6);
-    step.castShadow = true;
-    step.receiveShadow = true;
-    scene.add(step);
+    const treadY = (i + 1) * stepRise;
+    const treadZ = stairStartZ - (i + 0.5) * stepRun;
+    // Solid oak tread
+    const tread = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 0.07, stepRun + 0.04)), deskWoodMat);
+    tread.position.set(8.9, treadY - 0.035, treadZ);
+    tread.castShadow = true;
+    tread.receiveShadow = true;
+    // Closed charcoal riser connecting cleanly to step below
+    const riser = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.14, stepRise, 0.05)), riserMat);
+    riser.position.set(8.9, treadY - stepRise / 2, treadZ + stepRun / 2);
+    riser.castShadow = true;
+    scene.add(tread, riser);
   }
+
+  // Dual steel diagonal stringer beams + continuous sloped handrails on left/right of staircase
+  const stairDiagLen = Math.hypot(stairTotalRun, stairTotalRise);
+  const stairSlopeAngle = Math.atan2(stairTotalRise, stairTotalRun);
+  const stairMidZ = (stairStartZ + stairEndZ) / 2;
+  const stairMidY = stairTotalRise / 2;
+
+  [-1.08, 1.08].forEach((offsetX) => {
+    const stringer = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.24, stairDiagLen + 0.25)), frameMat);
+    stringer.position.set(8.9 + offsetX, stairMidY - 0.14, stairMidZ);
+    stringer.rotation.x = stairSlopeAngle;
+    stringer.castShadow = true;
+
+    const handrail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.06, stairDiagLen + 0.2)), frameMat);
+    handrail.position.set(8.9 + offsetX, stairMidY + 0.94, stairMidZ);
+    handrail.rotation.x = stairSlopeAngle;
+
+    const railGlassPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.78, stairDiagLen)), glassMat);
+    railGlassPanel.position.set(8.9 + offsetX, stairMidY + 0.48, stairMidZ);
+    railGlassPanel.rotation.x = stairSlopeAngle;
+
+    const postBot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.0, 0.08)), frameMat);
+    postBot.position.set(8.9 + offsetX, 0.5, stairStartZ + 0.04);
+    const postTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.0, 0.08)), frameMat);
+    postTop.position.set(8.9 + offsetX, stairTotalRise + 0.5, stairEndZ - 0.04);
+
+    scene.add(stringer, handrail, railGlassPanel, postBot, postTop);
+  });
 
   // Server Rack (Floor 1 left-back) with live status LED strip
   const rack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 2.4, 0.9)), hardwareMat);
@@ -482,12 +796,14 @@ export function createThreeOfficeScene(
 
   const applyThemeColors = (theme: 'light' | 'dark') => {
     currentTheme = theme;
-    scene.background = new THREE.Color(theme === 'dark' ? 0x0b0c0e : 0xe9eae5);
-    scene.fog = new THREE.Fog(theme === 'dark' ? 0x0b0c0e : 0xe9eae5, 34, 82);
-    wallMat.color.setHex(theme === 'dark' ? 0x1a1e26 : 0xe8e8e4);
+    paintSkyDome(theme);
+    scene.background = new THREE.Color(theme === 'dark' ? 0x0b0e16 : 0xdce6f0);
+    scene.fog = new THREE.Fog(theme === 'dark' ? 0x0d121d : 0xdce6f0, 36, 92);
+    wallMat.color.setHex(theme === 'dark' ? 0x1a1e26 : 0xeae8e1);
     floor1Mat.color.setHex(theme === 'dark' ? 0x222630 : 0xd9cbb8);
     floor2Mat.color.setHex(theme === 'dark' ? 0x1b2029 : 0xcbd0d8);
-    hemiLight.intensity = theme === 'dark' ? 0.65 : 0.98;
+    skylineMat.color.setHex(theme === 'dark' ? 0x151b26 : 0x9aa9bb);
+    hemiLight.intensity = theme === 'dark' ? 0.68 : 1.02;
     paintWallTelemetry();
   };
   applyThemeColors(options.theme);

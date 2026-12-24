@@ -1,6 +1,6 @@
 {
   "name": "natero",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Natero — Free, Apache-2.0 local-first multi-agent AI CLI desktop studio with flexible tool integrations, Preview Studio, and live 3D telemetry",
   "homepage": "https://natero.web.id",
   "repository": {
@@ -17,7 +17,7 @@
     "dev:renderer": "vite",
     "build:renderer": "vite build",
     "start": "electron .",
-    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs tests/m5-windows-office.test.cjs tests/m6-remote-qa.test.cjs tests/m7-ga-acceptance.test.cjs tests/architect-blueprint.test.cjs tests/orchestration-v107.test.cjs tests/v108-monkey-stress.test.cjs tests/v200-unexpected-agents.test.cjs tests/v200-tool-hub-preview.test.cjs",
+    "test": "node --test tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs tests/m5-windows-office.test.cjs tests/m6-remote-qa.test.cjs tests/m7-ga-acceptance.test.cjs tests/architect-blueprint.test.cjs tests/orchestration-v107.test.cjs tests/v108-monkey-stress.test.cjs tests/v200-unexpected-agents.test.cjs tests/v200-tool-hub-preview.test.cjs tests/v220-failover-and-opc.test.cjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=85 tests/core-security.test.cjs tests/m2-foundation.test.cjs tests/m2-runtime.test.cjs tests/m3-domain.test.cjs tests/m3-mcp-ports.test.cjs tests/m4-anti-bias.test.cjs tests/os-profile.test.cjs tests/m5-windows-office.test.cjs",
     "test:e2e": "node --test tests/e2e-smoke.test.cjs",
     "build:appimage": "vite build && electron-builder --linux AppImage --x64",

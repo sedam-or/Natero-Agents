@@ -71,6 +71,13 @@ const toolHub = require('./integrations/tool-hub.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
 const artifactWatcher = require('./preview/artifact-watcher.cjs');
+const failoverRouter = require('./cli/model-failover-router.cjs');
+const metricsEngine = require('./insights/metrics-engine.cjs');
+const sdlcInspector = require('./engineering/sdlc-inspector.cjs');
+const obsidianSync = require('./knowledge/obsidian-sync.cjs');
+const doctorEngine = require('./diagnostics/doctor-engine.cjs');
+const runtimeFailover = failoverRouter.createFailoverRouter();
+const mutationGate = metricsEngine.createMutationGate();
 const toolProvisioner = require('./qa/tool-provisioner.cjs');
 const secretBrokerAdapters = createBrokerAdapters();
 const officeSm = require('./m5/office-state-machine.cjs');
@@ -639,10 +646,13 @@ function resolveBinary(bin) {
 
 function detectClis() {
   const providers = {
+    commandcode: 'cmd',
     antigravity: 'agy',
     claude: 'claude',
     codex: 'codex',
     opencode: 'opencode',
+    kilocode: 'kilo',
+    freebuff: 'freebuff',
     gemini: 'gemini',
     kiro: 'kiro-cli',
     aider: 'aider',
@@ -660,7 +670,7 @@ function detectClis() {
 
 function pickBestAiProvider() {
   const detected = detectClis();
-  for (const p of ['antigravity', 'claude', 'codex', 'opencode', 'gemini', 'kiro', 'aider']) {
+  for (const p of ['commandcode', 'antigravity', 'opencode', 'claude', 'codex', 'kilocode', 'gemini', 'kiro', 'aider']) {
     if (detected[p]) return p;
   }
   return null;
@@ -1013,6 +1023,39 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
     return { extraArgs, extraEnv: {}, mcpConfigPath: null };
   }
 
+  if (provider === 'commandcode' || provider === 'cmd') {
+    try {
+      const cmdDir = path.join(cwd, '.commandcode');
+      ensureDir(cmdDir, 0o700);
+      const configPath = path.join(cmdDir, 'mcp.json');
+      const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
+      const nextCfg = {
+        mcpServers: {
+          ...scopedToolMcps,
+          ...(allowNatero
+            ? {
+                natero: {
+                  command: nodeBin,
+                  args: [mcpScript],
+                  ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
+                },
+              }
+            : {}),
+        },
+      };
+      atomicWriteFileSync(configPath, JSON.stringify(nextCfg, null, 2) + '\n', 0o600);
+      ensureGitInfoExclude(cwd, '.commandcode/mcp.json');
+      const extraEnv = {};
+      if (agent.router_base_url) {
+        extraEnv.OPENAI_BASE_URL = String(agent.router_base_url).trim();
+        extraEnv.CMD_LOCAL_ONLY = '1';
+      }
+      return { extraArgs: [], extraEnv, mcpConfigPath: configPath };
+    } catch {
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+    }
+  }
+
   if (provider === 'opencode' || provider === 'kilocode') {
     try {
       ensureDir(RUNTIME_DIR, 0o700);
@@ -1120,6 +1163,39 @@ function canResumeSession(provider, cwd, sessionId) {
       }
     } catch {}
     return false;
+  }
+
+  if (provider === 'commandcode' || provider === 'cmd') {
+    try {
+      const cmdDir = path.join(cwd, '.commandcode');
+      ensureDir(cmdDir, 0o700);
+      const configPath = path.join(cmdDir, 'mcp.json');
+      const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
+      const nextCfg = {
+        mcpServers: {
+          ...scopedToolMcps,
+          ...(allowNatero
+            ? {
+                natero: {
+                  command: nodeBin,
+                  args: [mcpScript],
+                  ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
+                },
+              }
+            : {}),
+        },
+      };
+      atomicWriteFileSync(configPath, JSON.stringify(nextCfg, null, 2) + '\n', 0o600);
+      ensureGitInfoExclude(cwd, '.commandcode/mcp.json');
+      const extraEnv = {};
+      if (agent.router_base_url) {
+        extraEnv.OPENAI_BASE_URL = String(agent.router_base_url).trim();
+        extraEnv.CMD_LOCAL_ONLY = '1';
+      }
+      return { extraArgs: [], extraEnv, mcpConfigPath: configPath };
+    } catch {
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+    }
   }
 
   if (provider === 'opencode' || provider === 'kilocode') {
@@ -1488,6 +1564,35 @@ function buildInteractiveCmd(room, agent, opts) {
           args.push('-c', `developer_instructions=${sysPrompt}`);
         }
       }
+      if (taskPrompt && !resumeSessionId) args.push(taskPrompt);
+      return args;
+    }
+    case 'commandcode':
+    case 'cmd': {
+      const bin = resolveBinary('cmd') || 'cmd';
+      const args = [bin];
+      if (!hasFlag('--skip-onboarding')) args.push('--skip-onboarding');
+      const isReadOnly = agent.scope && (agent.scope.access === 'read-only' || agent.scope.noCodeEdit);
+      if (isReadOnly && !hasFlag('--permission-mode') && !hasFlag('--plan')) {
+        args.push('--permission-mode', 'plan');
+      } else if (turboEnabled && !hasFlag('--yolo') && !hasFlag('--permission-mode')) {
+        args.push('--permission-mode', 'accept-edits', '-t');
+      }
+      if (agent.router_base_url && !hasFlag('--local-only')) {
+        args.push('--local-only');
+      }
+      if (model && !hasFlag('--model') && !hasFlag('-m')) {
+        args.push('-m', model);
+      }
+      if (effort && !hasFlag('--effort')) {
+        args.push('--effort', effort);
+      }
+      if (resumeSessionId && !hasFlag('--resume') && !hasFlag('-r') && !hasFlag('--session')) {
+        args.push('--session', resumeSessionId);
+      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue') && !hasFlag('-c') && !taskPrompt) {
+        args.push('--continue');
+      }
+      args.push(...extraOpts);
       if (taskPrompt && !resumeSessionId) args.push(taskPrompt);
       return args;
     }
@@ -3318,6 +3423,71 @@ function startOrchestrationServer() {
               return sendJson(403, { ok: false, verdict });
             }
             return sendJson(200, { ok: true, verdict });
+          }
+
+          if (rest === '/failover/status' && req.method === 'GET') {
+            const nodeRuntime = failoverRouter.resolveCompatibleNodeBin({ minMajor: 22, minMinor: 22, minPatch: 2 });
+            return sendJson(200, { ok: true, routes: runtimeFailover.getSnapshot(), nodeRuntime });
+          }
+
+          if (rest === '/insights' && req.method === 'GET') {
+            const days = Number(urlObj.searchParams.get('days')) || 30;
+            const events = metricsEngine.readMetricEvents(room.workspace_path, { rangeDays: days });
+            return sendJson(200, {
+              ok: true,
+              unitEconomics: metricsEngine.computeUnitEconomics(events),
+              creativeFatigue: metricsEngine.computeCreativeFatigue(events),
+              funnel: metricsEngine.computeFunnelLeaks(events),
+              localFleet: metricsEngine.buildLocalFleetMetrics(room, runtimeFailover.getSnapshot()),
+            });
+          }
+
+          if (rest === '/sdlc' && req.method === 'GET') {
+            return sendJson(200, sdlcInspector.getSdlcSnapshot(room.workspace_path));
+          }
+
+          if (rest === '/knowledge/search' && req.method === 'POST') {
+            const hits = obsidianSync.searchKnowledgeHybrid({
+              workspaceRoot: room.workspace_path,
+              vaultPath: room.obsidian_vault_path || null,
+              query: body.query || '',
+              limit: Math.min(20, Number(body.limit) || 8),
+            });
+            return sendJson(200, hits);
+          }
+
+          if (rest === '/doctor' && req.method === 'GET') {
+            const scope = urlObj.searchParams.get('scope') || 'all';
+            return sendJson(
+              200,
+              doctorEngine.runDoctor({
+                workspaceRoot: room.workspace_path,
+                room,
+                detectedClis: detectClis(),
+                routerBaseUrl: room.router_base_url || 'http://127.0.0.1:20128/v1',
+                scope,
+              })
+            );
+          }
+
+          if (rest === '/guide' && req.method === 'GET') {
+            return sendJson(
+              200,
+              doctorEngine.generateSetupGuide({
+                harness: urlObj.searchParams.get('harness') || 'commandcode',
+                topic: urlObj.searchParams.get('topic') || 'initial_setup',
+              })
+            );
+          }
+
+          if (rest === '/fix' && req.method === 'POST') {
+            // Agent HTTP calls are ALWAYS dry-run proposals only; real apply requires trusted renderer IPC
+            const res = doctorEngine.proposeOrApplyFix({
+              workspaceRoot: room.workspace_path,
+              remediationId: body.remediation_id || body.remediationId,
+              dryRun: true,
+            });
+            return sendJson(res.ok ? 200 : 400, res);
           }
 
           if (rest === '/qa/run' && req.method === 'POST') {
@@ -5192,6 +5362,222 @@ handleIpc('setup:setState', (_e, payload) => {
   saveState(state);
   sendToRenderer('state:changed', state);
   return { ok: true, room };
+});
+
+handleIpc('failover:status', async (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  const baseUrl = room?.router_base_url || 'http://127.0.0.1:20128/v1';
+  const proxy = await failoverRouter.probeOmniRouteProxy(baseUrl, { timeoutMs: 1200 });
+  const nodeRuntime = failoverRouter.resolveCompatibleNodeBin({ minMajor: 22, minMinor: 22, minPatch: 2 });
+  return {
+    ok: true,
+    routes: runtimeFailover.getSnapshot(),
+    proxyAlive: Boolean(proxy.ok),
+    proxyModels: proxy.models || [],
+    nodeRuntime,
+    baseUrl,
+  };
+});
+
+handleIpc('failover:probeProxy', async (_e, baseUrl) => {
+  return failoverRouter.probeOmniRouteProxy(baseUrl || 'http://127.0.0.1:20128/v1');
+});
+
+handleIpc('failover:resetCooldown', (_e, routeKey) => {
+  runtimeFailover.resetCooldown(routeKey);
+  return { ok: true, routes: runtimeFailover.getSnapshot() };
+});
+
+handleIpc('failover:triggerWarmHandoff', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const ag = (room.agents || []).find((a) => a.id === payload?.agentId);
+  if (!ag) return { ok: false, error: 'Agent not found.' };
+  const detected = detectClis();
+  const installedIds = Object.entries(detected).filter(([, p]) => Boolean(p)).map(([id]) => id);
+  const agentTier = ag.provider === 'freebuff' ? 'C' : 'A';
+  const candidates = (ag.failover_combo && ag.failover_combo.length > 0 ? ag.failover_combo : installedIds).map((id) => ({
+    routeKey: `${id}:default:auto`,
+    provider: id,
+    dataTier: id === 'freebuff' ? 'C' : 'A',
+    state: 'CLOSED',
+  }));
+  const picked = failoverRouter.selectNextSafeFailoverRoute(candidates, {
+    agentDataTier: agentTier,
+    currentRouteKey: `${ag.provider}:default:auto`,
+  });
+  if (!picked.ok || !picked.route) {
+    return { ok: false, error: 'No tier-safe alternate CLI available for warm handoff.' };
+  }
+  const envRes = failoverRouter.buildWarmHandoffEnvelope({
+    sessionId: ag.last_session_id || ag.id,
+    fromProvider: ag.provider,
+    toProvider: picked.route.provider,
+    reason: 'manual_or_quota_failover',
+    cwd: room.workspace_path,
+    branch: null,
+    worktreePath: null,
+    recentTurns: [],
+  });
+  if (!envRes.ok) return envRes;
+  ag.provider = picked.route.provider;
+  ag.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, toProvider: picked.route.provider, envelope: envRes.envelope };
+});
+
+handleIpc('insights:getDashboard', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const rangeDays = Number(payload?.rangeDays) || 30;
+  const events = metricsEngine.readMetricEvents(room.workspace_path, { rangeDays });
+  return {
+    ok: true,
+    unitEconomics: metricsEngine.computeUnitEconomics(events),
+    creativeFatigue: metricsEngine.computeCreativeFatigue(events),
+    funnel: metricsEngine.computeFunnelLeaks(events),
+    localFleet: metricsEngine.buildLocalFleetMetrics(room, runtimeFailover.getSnapshot()),
+  };
+});
+
+handleIpc('insights:syncSources', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const connected = (room.tools || []).filter((t) => t.state === 'connected_healthy').map((t) => t.id);
+  return { ok: true, synced: ['natero_local', ...connected], failed: [] };
+});
+
+handleIpc('insights:proposeMutation', (_e, payload) => {
+  return mutationGate.propose(payload || {});
+});
+
+handleIpc('insights:confirmMutation', (_e, payload) => {
+  return mutationGate.confirm(payload || {});
+});
+
+handleIpc('engineering:getSdlcSnapshot', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return sdlcInspector.getSdlcSnapshot(room.workspace_path);
+});
+
+handleIpc('knowledge:getVaultStatus', async (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const restProbe = await obsidianSync.probeObsidianRestApi(room.obsidian_rest_url || 'http://127.0.0.1:27123/');
+  const qmdBin = resolveBinary('qmd');
+  const tokenUsage = obsidianSync.computeMemoryTokenBudget({
+    sharedNotes: room.shared_memory || [],
+    agentNotes: (room.agents || []).flatMap((a) => a.memory_notes || []),
+  });
+  const vaultCheck = room.obsidian_vault_path ? obsidianSync.validateVaultPath(room.obsidian_vault_path) : { ok: false };
+  const vaultState = !room.obsidian_vault_path
+    ? 'UNLINKED'
+    : !vaultCheck.ok
+    ? 'PATH_REJECTED'
+    : restProbe.alive && qmdBin
+    ? 'CONNECTED_MCP_HYBRID'
+    : 'CONNECTED_FILESYSTEM';
+  return {
+    ok: true,
+    state: vaultState,
+    vaultPath: room.obsidian_vault_path || null,
+    restApiAlive: Boolean(restProbe.alive),
+    qmdInstalled: Boolean(qmdBin),
+    tokenUsage,
+  };
+});
+
+handleIpc('knowledge:linkVault', async (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const check = obsidianSync.validateVaultPath(payload?.vaultPath);
+  if (!check.ok) return check;
+  room.obsidian_vault_path = check.vaultRealPath;
+  if (payload?.restApiUrl) room.obsidian_rest_url = String(payload.restApiUrl).trim();
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  const restProbe = await obsidianSync.probeObsidianRestApi(room.obsidian_rest_url || 'http://127.0.0.1:27123/');
+  return {
+    ok: true,
+    state: restProbe.alive ? 'CONNECTED_MCP_HYBRID' : 'CONNECTED_FILESYSTEM',
+    vaultPath: check.vaultRealPath,
+    restApiAlive: Boolean(restProbe.alive),
+  };
+});
+
+handleIpc('knowledge:syncVault', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return obsidianSync.syncMemoryToVault({
+    workspaceRoot: room.workspace_path,
+    vaultPath: room.obsidian_vault_path,
+    room,
+  });
+});
+
+handleIpc('knowledge:exportCanvas', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return obsidianSync.exportJsonCanvas10({
+    workspaceRoot: room.workspace_path,
+    vaultPath: room.obsidian_vault_path || null,
+    room,
+  });
+});
+
+handleIpc('knowledge:searchHybrid', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return obsidianSync.searchKnowledgeHybrid({
+    workspaceRoot: room.workspace_path,
+    vaultPath: room.obsidian_vault_path || null,
+    query: payload?.query || '',
+    limit: Math.min(20, Number(payload?.limit) || 8),
+  });
+});
+
+handleIpc('doctor:run', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  return doctorEngine.runDoctor({
+    workspaceRoot: room?.workspace_path || '',
+    room,
+    detectedClis: detectClis(),
+    routerBaseUrl: room?.router_base_url || 'http://127.0.0.1:20128/v1',
+    scope: payload?.scope || 'all',
+  });
+});
+
+handleIpc('doctor:getGuide', (_e, payload) => {
+  return doctorEngine.generateSetupGuide(payload || {});
+});
+
+handleIpc('doctor:applyFix', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  // Trusted renderer click mints ephemeral confirm token explicitly
+  const humanToken = payload?.dryRun ? null : crypto.randomBytes(16).toString('hex');
+  return doctorEngine.proposeOrApplyFix({
+    workspaceRoot: room.workspace_path,
+    remediationId: payload?.remediationId,
+    dryRun: Boolean(payload?.dryRun),
+    confirmToken: humanToken,
+    expectedToken: humanToken,
+  });
 });
 
 function cleanupAllSessions() {

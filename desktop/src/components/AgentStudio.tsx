@@ -250,9 +250,62 @@ export const AgentStudio: React.FC<Props> = ({
   const providerMeta = PROVIDER_PRESETS.find((p) => p.id === agent.provider);
   const bestAiCli = bestDetectedAiProvider(detectedClis);
   const autoResumeOn = agent.auto_resume !== false;
+  const [showStudioGuide, setShowStudioGuide] = useState(true);
+  const [proxyProbeMsg, setProxyProbeMsg] = useState<string | null>(null);
+
+  const bootTokens = Math.ceil(effectivePreview.length / 4);
+  const liveWarnings = useMemo(() => {
+    const warns: Array<{ tone: 'err' | 'warn'; text: string }> = [];
+    const envJoined = Object.entries(agent.env_vars || {})
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    if (/\b(sk-|ghp_|rk_live_|EAAG|ya29\.|AIza)[A-Za-z0-9._-]{10,}/.test(`${envJoined}\n${agent.custom_system_prompt}`)) {
+      warns.push({
+        tone: 'err',
+        text: 'Raw API key/token detected in prompt or env vars! Remove it and use env:// or keychain:// Secret Broker refs in Hub → Tools.',
+      });
+    }
+    if (agent.provider === 'freebuff' && agent.scope?.access !== 'read-only' && !agent.scope?.noCodeEdit) {
+      warns.push({
+        tone: 'warn',
+        text: 'Tier-C non-ZDR provider (Freebuff) has write access. Restrict allowedPaths to public/landing assets or switch to CommandCode/OpenCode.',
+      });
+    }
+    if (bootTokens > 6000) {
+      warns.push({
+        tone: 'warn',
+        text: `Boot prompt is ${bootTokens.toLocaleString()} tokens. Offload long SOPs to Knowledge → Obsidian Vault (Tier 3 Disk) to avoid context rot.`,
+      });
+    }
+    return warns;
+  }, [agent, bootTokens]);
 
   return (
     <div className="studio-shell">
+      {showStudioGuide && (
+        <div className="natero-orient-strip">
+          <div className="natero-orient-left">
+            <Sparkles size={14} />
+            <span>
+              <strong>Agent Studio Guide (Full Agnostic Control):</strong> Configure Persona, System Prompt ({bootTokens.toLocaleString()} tok), Division Bulkhead, CLI Engine (incl. <strong>CommandCode CLI</strong>), and <strong>OmniRoute/9Router Auto-Switch Failover</strong>. Changes save live; restart any active CLI session to load updated boot prompts.
+            </span>
+          </div>
+          <button type="button" className="natero-orient-close" onClick={() => setShowStudioGuide(false)}>
+            Hide Guide
+          </button>
+        </div>
+      )}
+
+      {liveWarnings.length > 0 && (
+        <div className="studio-guardrail-stack">
+          {liveWarnings.map((w, idx) => (
+            <div key={idx} className={`studio-guardrail-alert ${w.tone}`}>
+              <strong>{w.tone === 'err' ? 'Misconfiguration Blocked:' : 'Honest Risk Warning:'}</strong> {w.text}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Studio Agent Header */}
       <div className="studio-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
@@ -340,6 +393,114 @@ export const AgentStudio: React.FC<Props> = ({
       {/* TAB 1: GENERAL & CLI */}
       {subTab === 'general' && (
         <div className="studio-grid">
+          <div className="panel-card full-span">
+            <div className="panel-title-row">
+              <div className="panel-title">
+                <Cpu size={15} color="var(--accent)" />
+                Division Bulkhead, Persona &amp; OmniRoute / 9Router Auto-Switch Failover
+              </div>
+              <span className="mini-chip tabular">Boot RAM: ~{bootTokens.toLocaleString()} tok</span>
+            </div>
+            <div className="studio-failover-grid">
+              <div className="field">
+                <label>Division Bulkhead (Anti-Context-Rot)</label>
+                <select
+                  className="select"
+                  value={agent.division || (agent.coordinator ? 'executive' : 'engineering')}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      division: e.target.value as any,
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                >
+                  <option value="engineering">Engineering SDLC (Isolated from Business/Ads)</option>
+                  <option value="business">Business / Ads / GTM (Isolated from Code)</option>
+                  <option value="executive">Executive / Coordinator (Cross-Division Summary)</option>
+                  <option value="custom">Custom Division</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Persona &amp; Operating Style</label>
+                <input
+                  className="input"
+                  placeholder="e.g. Concise, skeptical staff engineer; cite exact file lines"
+                  value={agent.persona_notes || ''}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      persona_notes: e.target.value,
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>OmniRoute / 9Router Local Endpoint</label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    className="input mono"
+                    placeholder="http://127.0.0.1:20128/v1"
+                    value={agent.router_base_url ?? 'http://127.0.0.1:20128/v1'}
+                    onChange={(e) =>
+                      onUpdate((a) => ({
+                        ...a,
+                        router_base_url: e.target.value,
+                        updated_at: new Date().toISOString(),
+                      }))
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={async () => {
+                      const url = agent.router_base_url || 'http://127.0.0.1:20128/v1';
+                      const res = await (window.nateroAPI as any)?.failover?.probeProxy?.(url);
+                      if (res?.ok) {
+                        setProxyProbeMsg(`Connected (${res.models?.length || 0} models · ${res.latencyMs || 0}ms)`);
+                        onNotify(`OmniRoute/9Router healthy at ${url}`);
+                      } else {
+                        setProxyProbeMsg(`Offline: ${res?.error || 'Start OmniRoute or 9Router on port 20128'}`);
+                      }
+                    }}
+                  >
+                    Probe
+                  </button>
+                </div>
+                {proxyProbeMsg && <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>{proxyProbeMsg}</span>}
+              </div>
+              <div className="field">
+                <label>Auto-Switch Failover Chain (comma-separated CLIs · Tier-Safe)</label>
+                <input
+                  className="input mono"
+                  placeholder="commandcode, opencode, kilocode, claude, codex"
+                  value={
+                    Array.isArray(agent.failover_combo)
+                      ? agent.failover_combo.join(', ')
+                      : typeof (agent.failover_combo as unknown) === 'string' && String(agent.failover_combo).trim()
+                        ? String(agent.failover_combo)
+                        : 'commandcode, opencode, kilocode, claude'
+                  }
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      failover_combo: e.target.value
+                        .split(',')
+                        .map((s) => s.trim().toLowerCase())
+                        .filter(Boolean),
+                      auto_failover: true,
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                  Rotates automatically on HTTP 429 / Quota Exhausted (decorrelated jitter). Never downgrades Tier-A private agents to Tier-C Freebuff.
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div className="panel-card full-span">
             <div className="panel-title-row">
               <div className="panel-title">

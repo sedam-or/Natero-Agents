@@ -57,6 +57,7 @@ export interface ToolsHubPaneProps {
 
 const CATEGORY_LABELS: Record<string, string> = {
   all: 'All Tools',
+  business: 'Business & Ads MCP',
   design: 'Design & Prototyping',
   tracker: 'Issue Trackers',
   ci: 'Code & CI',
