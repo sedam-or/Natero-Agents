@@ -77,7 +77,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 - [Knowledge Vault, Karpathy RAM Budget &amp; Obsidian/QMD Sync](docs/guides/obsidian-and-qmd.md)
 - [Tools &amp; Ecosystem Hub (Figma, Penpot, Jira, Linear, Argo CD, Grafana, Custom MCP)](docs/guides/tools-hub.md)
 - [Cross-Role Preview Studio (Photo, Video &amp; Live Web)](docs/guides/preview-studio.md)
-- [State Machines &amp; Architectural Invariants Reference](docs/reference/state-machines.md)
+- [State Machines &amp; Architectural Invariants Reference](docs/guides/state-machines.md)
 - [CLI (`natero-ctl`), 22 MCP Tools &amp; Environment Reference](docs/reference/env-and-mcp.md)
 - [Troubleshooting &amp; Self-Healing Doctor Runbook](docs/troubleshooting.md)
 - [Live Multi-Page Docs Book (`natero.web.id/docs`)](https://natero.web.id/docs/) · [LLM Discovery Index (`llms.txt`)](llms.txt)

@@ -238,15 +238,29 @@ function proposeOrApplyFix({ workspaceRoot, remediationId, dryRun = true, confir
 
   if (id === 'REM-OBSIDIAN-EXCLUDE') {
     const excludeFile = path.join(workspaceRoot, '.git', 'info', 'exclude');
-    if (fs.existsSync(path.dirname(excludeFile))) {
-      const existing = fs.existsSync(excludeFile) ? fs.readFileSync(excludeFile, 'utf8') : '';
+    let fd;
+    try {
+      fd = fs.openSync(excludeFile, 'a+');
+    } catch (err) {
+      if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+        return { ok: true, applied: false, remediationId: id, note: 'Not a git repository' };
+      }
+      throw err;
+    }
+    try {
+      const stat = fs.fstatSync(fd);
+      const buf = Buffer.alloc(stat.size);
+      if (stat.size > 0) fs.readSync(fd, buf, 0, stat.size, 0);
+      const existing = buf.toString('utf8');
       const additions = ['.worktrees/', '.natero/reports/'].filter((line) => !existing.includes(line));
       if (additions.length > 0) {
-        fs.appendFileSync(excludeFile, (existing.endsWith('\n') || !existing ? '' : '\n') + additions.join('\n') + '\n', 'utf8');
+        const suffix = (existing.endsWith('\n') || !existing ? '' : '\n') + additions.join('\n') + '\n';
+        fs.writeSync(fd, suffix, null, 'utf8');
       }
       return { ok: true, applied: true, remediationId: id, path: excludeFile, added: additions };
+    } finally {
+      fs.closeSync(fd);
     }
-    return { ok: true, applied: false, remediationId: id, note: 'Not a git repository' };
   }
 
   // REM-CMD-MCP-SYNC

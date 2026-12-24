@@ -23,6 +23,6 @@
 - [CommandCode & Failover Guide](docs/guides/commandcode-and-failover.md)
 - [OPC Business Cockpit & Ads MCP Guide](docs/guides/ads-and-business-mcp.md)
 - [Knowledge Vault & Obsidian Sync Guide](docs/guides/obsidian-and-qmd.md)
-- [State Machines & Architectural Invariants](docs/reference/state-machines.md)
+- [State Machines & Architectural Invariants](docs/guides/state-machines.md)
 - [CLI (`natero-ctl`), MCP & Env Reference](docs/reference/env-and-mcp.md)
 - [Troubleshooting & Self-Healing Doctor](docs/troubleshooting.md)

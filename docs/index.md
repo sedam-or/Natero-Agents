@@ -35,7 +35,7 @@ flowchart LR
 
 ### Technical Reference
 
-- [State Machines & Architectural Invariants](./reference/state-machines.md) — Complete formal transitions for Setup, Failover (5-state), Tool Hub (7-state), Obsidian Sync (8-state), Milestones ↔ Kanban, Division Bulkhead, and 3D Office AABB geometry.
+- [State Machines & Architectural Invariants](./guides/state-machines.md) — Complete formal transitions for Setup, Failover (5-state), Tool Hub (7-state), Obsidian Sync (8-state), Milestones ↔ Kanban, Division Bulkhead, and 3D Office AABB geometry.
 - [CLI (`natero-ctl`), 22 MCP Tools & Environment Reference](./reference/env-and-mcp.md) — Exact subcommands, MCP schemas, PTY env vars, and `NATERO_ALLOWED_TOOLS` scoping.
 - [Privacy & Zero-Telemetry Guarantee](./privacy.md) — 100% local-first, Apache-2.0, zero cloud lock-in, zero forced accounts.
 

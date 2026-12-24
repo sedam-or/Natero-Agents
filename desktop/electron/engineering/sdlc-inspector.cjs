@@ -2,7 +2,6 @@
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
-const path = require('path');
 
 function runGit(workspaceRoot, args) {
   return execFileSync('git', args, {

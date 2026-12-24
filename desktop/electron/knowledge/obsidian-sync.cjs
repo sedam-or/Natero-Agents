@@ -170,12 +170,10 @@ function syncMemoryToVault({ workspaceRoot, vaultPath, room }) {
   const manifestFile = path.join(manifestDir, 'obsidian-sync-manifest.json');
 
   let manifest = {};
-  if (fs.existsSync(manifestFile)) {
-    try {
-      manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8')) || {};
-    } catch {
-      manifest = {};
-    }
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8')) || {};
+  } catch {
+    manifest = {};
   }
 
   const conflicts = [];
@@ -187,8 +185,13 @@ function syncMemoryToVault({ workspaceRoot, vaultPath, room }) {
     fs.mkdirSync(path.dirname(safe.absPath), { recursive: true });
     const nextHash = sha256(content);
     const prevHash = manifest[safe.relPath];
-    if (fs.existsSync(safe.absPath)) {
-      const diskContent = fs.readFileSync(safe.absPath, 'utf8');
+    let diskContent = null;
+    try {
+      diskContent = fs.readFileSync(safe.absPath, 'utf8');
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') throw err;
+    }
+    if (diskContent !== null) {
       const diskHash = sha256(diskContent);
       if (prevHash && diskHash !== prevHash && diskHash !== nextHash) {
         conflicts.push({
@@ -199,7 +202,9 @@ function syncMemoryToVault({ workspaceRoot, vaultPath, room }) {
         return;
       }
     }
-    fs.writeFileSync(safe.absPath, content, 'utf8');
+    const tmpTarget = `${safe.absPath}.natero-tmp.${process.pid}`;
+    fs.writeFileSync(tmpTarget, content, 'utf8');
+    fs.renameSync(tmpTarget, safe.absPath);
     manifest[safe.relPath] = nextHash;
     syncedCount += 1;
   };
@@ -215,7 +220,9 @@ function syncMemoryToVault({ workspaceRoot, vaultPath, room }) {
     }
   }
 
-  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  const tmpManifest = `${manifestFile}.tmp.${process.pid}`;
+  fs.writeFileSync(tmpManifest, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmpManifest, manifestFile);
   return {
     ok: true,
     state: conflicts.length > 0 ? 'CONFLICT_REVIEW' : 'CONNECTED_FILESYSTEM',
