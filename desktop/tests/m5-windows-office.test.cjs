@@ -196,7 +196,9 @@ test('natero-ctl.cjs parses Content-Length HTTP responses and communicates over 
   assert.equal(isRetryablePipeError({ code: 'EBUSY', message: '' }), true);
   assert.equal(isRetryablePipeError({ code: 'EACCES', message: 'denied' }), false);
 
-  const sockPath = path.join(os.tmpdir(), `natero-m5-test-${process.pid}.sock`);
+  const sockPath = process.platform === 'win32'
+    ? `\\\\.\\pipe\\natero-m5-test-${process.pid}-${Date.now()}`
+    : path.join(os.tmpdir(), `natero-m5-test-${process.pid}.sock`);
   const server = net.createServer((sock) => {
     sock.on('data', () => {
       const body = JSON.stringify({ agents: ['lead'] });
@@ -209,7 +211,7 @@ test('natero-ctl.cjs parses Content-Length HTTP responses and communicates over 
     assert.deepEqual(res, { agents: ['lead'] });
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    try { require('node:fs').unlinkSync(sockPath); } catch (err) {
+    if (process.platform !== 'win32') try { require('node:fs').unlinkSync(sockPath); } catch (err) {
       if (err && err.code !== 'ENOENT') console.warn(err.message);
     }
   }

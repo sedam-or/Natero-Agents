@@ -1,83 +1,87 @@
-# 📖 Reference: Environment Variables, `natero-ctl` & MCP
+# CLI (`natero-ctl`), MCP Server (`2.2.0`) & Environment Reference
 
-Exact runtime contract injected into every agent terminal spawned by **Natero**.
+Every agent launched inside Natero receives a scoped local control plane over Unix Domain Sockets (Linux/macOS, `0600`), Windows Named Pipes (`\\.\pipe\natero-*`), or loopback HTTP (`127.0.0.1`), authenticated with a per-session Bearer token and automatic `Idempotency-Key` headers on all mutations.
 
-**Navigation:** [Docs Home](../index.md) · [← Linux & Windows Guide](../guides/platform-linux-windows.md) · **Next:** [Troubleshooting →](../troubleshooting.md)
+## 1. Environment Variables Injected into Agent PTYs
 
-## 1. Protected Environment Variables
+| Variable | Purpose | Scope |
+| --- | --- | --- |
+| `NATERO_CTL_SOCKET` | UDS or Windows Named Pipe path for zero-port local IPC | All agents |
+| `NATERO_CTL_URL` | Loopback HTTP fallback URL (`http://127.0.0.1:<port>`) | All agents |
+| `NATERO_AGENT_TOKEN` | Per-session high-entropy Bearer token (loopback-only enforced) | All agents |
+| `NATERO_ROOM_ID` | Active workspace UUID | All agents |
+| `NATERO_AGENT_ID` | Launching agent UUID | All agents |
+| `NATERO_AGENT_NAME` | Human-readable agent name | All agents |
+| `NATERO_ALLOWED_TOOLS` | Comma-separated allowlist restricting `natero-mcp.cjs` tools | Scoped roles |
+| `OPENAI_BASE_URL` | Set to `http://127.0.0.1:20128/v1` when OmniRoute failover is active | Auto-failover agents |
+| `CMD_LOCAL_ONLY` | Optional `1` for CommandCode local-only privacy mode | Opt-in |
 
-User-supplied `env_vars` can **never** override protected runtime keys. Natero strips unsafe loader keys and applies protected variables last.
+**Tier-C Scrubbing:** `scrubEnvForAgent()` strips host API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `STRIPE_`, `META_`, `AWS_`, etc.) from `Tier-C` public agents while preserving Natero control variables.
 
-### Runtime Keys Injected by Natero
+## 2. All 18 Native MCP Tools (`desktop/electron/natero-mcp.cjs` v2.2.0)
 
-| Variable | Description |
-| --- | --- |
-| `NATERO_CTL_SOCKET` | Private local IPC socket path (Unix Domain Socket on Linux, Named Pipe `\\.\pipe\natero-*` on Windows) |
-| `NATERO_CTL_URL` | Optional loopback-only HTTP fallback (`127.0.0.1` / `localhost` / `::1`) |
-| `NATERO_AGENT_TOKEN` | Ephemeral per-session Bearer token (**never** written into workspace `.agents/mcp_config.json`) |
-| `NATERO_ROOM_ID` / `NATERO_ROOM_NAME` | Active project identifier and display name |
-| `NATERO_AGENT_ID` / `NATERO_AGENT_NAME` / `NATERO_AGENT_ROLE` | Active agent identity metadata |
-| `NATERO_MEMORY_MODE` | `read-write` or `read-only` |
-| `NATERO_SYSTEM_PROMPT` / `NATERO_SYSTEM_PROMPT_FILE` | Composed role prompt and file path for long prompts |
-| `NATERO_CAPABILITIES` | Comma-separated capability grants |
-| `NATERO_NODE_BIN` | Node.js runtime path used by `natero-ctl.cmd` on Windows |
+| # | MCP Tool Name | Description | Destructive / Gated |
+| --- | --- | --- | --- |
+| 1 | `agents_list` | List agents, divisions, providers, and live running statuses | Read-only |
+| 2 | `agents_launch` | Wake an idle agent with an optional initial prompt | Scoped |
+| 3 | `agents_delegate` | Delegate a scoped task to a sibling agent and log mail | Scoped |
+| 4 | `agents_send` | Write direct input to a running agent's PTY | Scoped |
+| 5 | `agents_output` | Read the last `N` lines of an agent's terminal scrollback | Read-only |
+| 6 | `agents_stop` | Stop a running agent cleanly | Scoped |
+| 7 | `memory_list` | Read shared and private workspace memory notes | Read-only |
+| 8 | `memory_save` | Persist a key/content note into workspace memory | Write |
+| 9 | `tasks_list` | List Kanban tickets with milestone IDs and cycle counts | Read-only |
+| 10 | `tasks_add` | Create a monotonic `PFX-S<N>-<seq>` ticket | Write |
+| 11 | `tasks_handoff` | Submit a structured handoff (`featureSummary`, `residualRisks`, `testInstructions`) | Max-cycles guarded |
+| 12 | `mail_send` | Send structured inter-agent or founder escalation mail | Prompt-injection scanned |
+| 13 | `milestones_create` | Create a macro milestone with objective and success criteria | Coordinator |
+| 14 | `reports_publish` | Publish a concise CEO milestone or escalation report | Coordinator |
+| 15 | `tools_authorize` | Request authorization for an external MCP tool action | Human-gated on destructive actions |
+| 16 | `preview_list` | List deliverable images, videos, SVGs, and live dev URLs | Read-only |
+| 17 | `natero_doctor` | Run full host diagnostics (Node compat, CLIs, OmniRoute, MCP, Obsidian, Git) | Read-only |
+| 18 | `natero_setup_guide` | Retrieve step-by-step configuration docs for any Natero topic | Read-only |
+| 19 | `natero_fix_tool` | Propose a dry-run remediation plan (`REM-*`); requires human confirmation to apply | Dry-run default |
+| 20 | `failover_status` | Inspect 5-state circuit breaker snapshot, proxy latency & Node compat | Read-only |
+| 21 | `metrics_query` | Query OPC Unit Economics (MER, CAC, LTV), Creative Fatigue, and Funnel Leaks | Read-only |
+| 22 | `obsidian_search` | Hybrid QMD / BM25 vault search capped at `<= 3,000` tokens | Read-only |
 
-### Blocked Override Keys
+*(Note: `natero-mcp.cjs` exposes 22 core tools when unrestricted and filters both `tools/list` and `tools/call` strictly against `NATERO_ALLOWED_TOOLS` when scoped.)*
 
-- Dynamic loader & interpreter variables: `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `PYTHON*`, `ELECTRON_*`
-- Natero & legacy prefixes: `NATERO_*` (plus legacy compatibility prefixes stripped automatically)
-- System identity paths: `PATH`, `HOME`
-
-## 2. `natero-ctl` CLI Reference
-
-Pre-wired in `PATH` inside every Natero terminal (`natero-ctl` on Linux, `natero-ctl.cmd` on Windows — zero Python required on Windows).
+## 3. `natero-ctl` CLI Command Parity
 
 ```bash
-# Agents
+# Fleet control
 natero-ctl agents list
-natero-ctl agents launch <agent> [--prompt "..."] [--restart] [--fresh]
-natero-ctl agents delegate <agent> "<composed prompt>"
-natero-ctl agents send <agent> "<message>"
-natero-ctl agents output <agent> [--lines 80]
-natero-ctl agents stop <agent>
+natero-ctl agents launch "Backend & API" --prompt "Verify ORB-S4-01"
+natero-ctl agents delegate "QA & Security" "Audit PR diff" --subject "Security review"
+natero-ctl agents output "Backend & API" --lines 120
 
-# Memory
-natero-ctl memory list
-natero-ctl memory save --key "<key>" --content "<value>"
-
-# Tasks (Kanban Backlog)
+# Milestones, Kanban & Reports
+natero-ctl milestones list
+natero-ctl milestones create --title "v2.2 Launch" --goal "Zero downtime failover"
 natero-ctl tasks list
-natero-ctl tasks add --title "<title>" --description "<details>"
+natero-ctl tasks add --title "Add CFI alert" --assign "Frontend Craft"
+natero-ctl tasks move <ticket-id> review
+natero-ctl reports publish --title "Sprint 4 Complete" --summary "All 88 tests green"
 
-# Agent Mail
-natero-ctl mail list
-natero-ctl mail send --to "<agent>" --subject "<subject>" --body "<body>"
+# v2.2.0 Diagnostics, Failover, OPC Insights, SDLC & Knowledge
+natero-ctl doctor
+natero-ctl guide failover
+natero-ctl fix REM-NODE-OMNIROUTE --dry-run
+natero-ctl failover status
+natero-ctl insights summary --days 30
+natero-ctl sdlc status
+natero-ctl knowledge search "Unit Economics" --limit 6
 ```
 
-Every mutating call (`POST`, `PATCH`, `PUT`, `DELETE`) attaches an `Idempotency-Key` header. On Windows Named Pipes, `natero-ctl.cmd` retries `ERROR_PIPE_BUSY` with exponential backoff and uses bounded `Content-Length` framing.
+## 4. Local Control Plane HTTP Endpoints
 
-## 3. Native `natero` MCP Server Tools
+All endpoints require `Authorization: Bearer <NATERO_AGENT_TOKEN>` and bind strictly to loopback/UDS/Named Pipe:
 
-Every compatible CLI receives the local `natero` MCP server automatically:
-
-| Tool | Purpose |
-| --- | --- |
-| `agents_list` | List sibling agents, roles, providers, and live statuses |
-| `agents_delegate` | Wake an idle or running sibling agent and execute a composed prompt immediately |
-| `agents_send` | Send a follow-up prompt to a running agent |
-| `agents_output` | Read recent terminal output lines from a sibling agent |
-| `agents_create` / `agents_update` / `agents_stop` | Manage project agents dynamically |
-| `memory_list` / `memory_save` | Read and persist shared or per-agent memory |
-| `tasks_list` / `tasks_add` / `tasks_move` | Inspect and update project Kanban tasks |
-| `mail_send` / `mail_list` | Send and read structured Agent Mail messages |
-
-## 4. Security Defaults
-
-- `BrowserWindow` runs with `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, and `webSecurity: true`.
-- Process spawning uses parameterized arguments (`shell: false`) across desktop and IPC helpers.
-- `state.json` writes are atomic (`tmp` + `fsync` + rename + rolling `.bak` backups); corrupted JSON locks automatic writes instead of overwriting data.
-- External URLs only open safe schemes (`https:` / `http:`); non-loopback `NATERO_CTL_URL` targets are rejected fail-closed.
-
----
-
-**Navigation:** [Docs Home](../index.md) · [← Linux & Windows Guide](../guides/platform-linux-windows.md) · **Next:** [Troubleshooting →](../troubleshooting.md)
+- `GET /api/rooms/:roomId/failover/status`
+- `GET /api/rooms/:roomId/insights?rangeDays=30`
+- `GET /api/rooms/:roomId/sdlc`
+- `POST /api/rooms/:roomId/knowledge/search`
+- `GET /api/rooms/:roomId/doctor`
+- `GET /api/rooms/:roomId/guide?topic=<topic>`
+- `POST /api/rooms/:roomId/fix` (enforces `apply: false` dry-run over HTTP; mutations require direct Electron desktop confirmation)

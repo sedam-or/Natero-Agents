@@ -1,6 +1,105 @@
 export type MemoryMode = 'off' | 'read' | 'write' | 'read-write';
 export type TaskStatus = 'todo' | 'in-progress' | 'review' | 'done';
 export type AgentRunStatus = 'idle' | 'running' | 'finished' | 'failed' | 'stopped';
+export type AgentScopeWing =
+  | 'executive'
+  | 'development'
+  | 'growth'
+  | 'qa'
+  | 'security'
+  | 'ops'
+  | 'custom';
+export type AgentScopeAccess = 'read-only' | 'read-write';
+
+export interface AgentScope {
+  wing: AgentScopeWing;
+  access: AgentScopeAccess;
+  allowedPaths: string[];
+  deniedPaths: string[];
+  rules: string[];
+  noCodeEdit?: boolean;
+}
+
+export interface ArchitectRelation {
+  from: string;
+  to: string;
+  kind: 'delegate' | 'review' | 'escalate';
+  label?: string;
+}
+
+export interface ArchitectExecutiveSummary {
+  goal: string;
+  total_agents: number;
+  wings: string[];
+  harnesses: string[];
+  diversity_check: 'diverse' | 'single-provider-warning';
+  risks_and_guardrails: string[];
+  estimated_flow: string;
+}
+
+export interface ArchitectBlueprintAgent {
+  action: 'create' | 'update';
+  name: string;
+  role: string;
+  provider: string;
+  model?: string | null;
+  reasoning_effort?: string | null;
+  coordinator?: boolean;
+  memory_mode?: MemoryMode;
+  system_prompt: string;
+  capabilities: string[];
+  scope: AgentScope;
+  launch_immediately?: boolean;
+}
+
+export interface ArchitectBlueprint {
+  schemaVersion: 1;
+  summary: string;
+  executive_summary: ArchitectExecutiveSummary;
+  architecture_mermaid?: string;
+  relations?: ArchitectRelation[];
+  agents: ArchitectBlueprintAgent[];
+  shared_memory: Array<{ key: string; content: string; tags?: string[] }>;
+  tasks: Array<{ title: string; description: string; assign_to?: string }>;
+}
+
+export interface ArchitectExecutiveSummaryComputed {
+  goal: string;
+  totalAgents: number;
+  createCount: number;
+  updateCount: number;
+  wings: string[];
+  harnesses: string[];
+  models: string[];
+  readOnlyCount: number;
+  readWriteCount: number;
+  diversityCheck: 'diverse' | 'single-provider-warning';
+  risksAndGuardrails: string[];
+  estimatedFlow: string;
+}
+
+export interface ArchitectParseResult {
+  ok: boolean;
+  blueprint?: ArchitectBlueprint;
+  executiveSummary?: ArchitectExecutiveSummaryComputed;
+  mermaidSafe?: string;
+  mermaidSourceType?: 'blueprint' | 'generated';
+  errors: string[];
+}
+
+export interface ArchitectApplyResult {
+  ok: boolean;
+  room?: Room;
+  diffSummary?: {
+    created: string[];
+    updated: string[];
+    memoryAdded: number;
+    tasksAdded: number;
+  };
+  launchAgentIds?: string[];
+  launchAgentNames?: string[];
+  error?: string;
+}
 
 export interface MemoryNote {
   id: string;
@@ -25,11 +124,19 @@ export interface Capacities {
   unlimited: boolean;
 }
 
+export type AgentDivision = 'engineering' | 'business' | 'executive' | 'custom';
+
 export interface Agent {
   id: string;
   name: string;
   role: string;
   group: string | null;
+  division?: AgentDivision;
+  persona_notes?: string;
+  auto_failover?: boolean;
+  failover_combo?: string[];
+  router_base_url?: string;
+  rtk_enabled?: boolean;
   custom_color?: string | null;
   custom_system_prompt: string;
   minimal_system_prompt: boolean;
@@ -45,6 +152,12 @@ export interface Agent {
   env_vars: Record<string, string>;
   coordinator: boolean;
   is_throwaway: boolean;
+  scope?: AgentScope;
+  manifest_id?: string | null;
+  allowed_mcp_servers?: string[];
+  allowed_natero_tools?: string[];
+  workflow_path?: string | null;
+  workflow_content?: string | null;
   last_session_id?: string | null;
   auto_resume?: boolean;
   created_at: string;
@@ -78,12 +191,171 @@ export interface PtyStateEvent {
   error?: string;
 }
 
-export interface TaskItem {
+export interface StructuredHandoffPayload {
   id: string;
+  ticketId: string;
+  fromAgent: string;
+  toAgent: string;
+  cycle: number;
+  maxCycles: number;
+  featureSummary: string;
+  gitDiff: string;
+  diffTruncated?: boolean;
+  touchedFiles: string[];
+  residualRisks: string[];
+  testInstructions: string[];
+  branchName?: string | null;
+  worktreePath?: string | null;
+  riskScore?: number;
+  riskNotes?: string[];
+  status: 'delivered' | 'quarantined' | 'blocked-max-cycles';
+  timestamp: string;
+}
+
+export interface WorktreeLeaseInfo {
+  ticketId: string;
+  agentId: string;
+  branchName: string;
+  worktreePath: string;
+  mode: 'internal' | 'external';
+  createdAt: string;
+  expiresAt: string;
+  ttlHours: number;
+  status: 'active' | 'expired-clean' | 'expired-dirty' | 'removed';
+  dirtyFiles?: string[];
+  merged?: boolean;
+  ttlRemainingMs?: number;
+}
+
+export type MilestoneStatus =
+  | 'draft'
+  | 'proposed'
+  | 'active'
+  | 'needs_decision'
+  | 'blocked'
+  | 'ready_for_review'
+  | 'completed'
+  | 'archived';
+
+export interface MilestoneProposedTask {
+  key: string;
   title: string;
   description: string;
+  owner_role?: string | null;
+  assigned_agent_id?: string | null;
+  acceptance_criteria: string[];
+  depends_on: string[];
+  max_cycles: number;
+  requires_human_gate: boolean;
+}
+
+export interface MilestoneItem {
+  id: string;
+  code: string;
+  title: string;
+  sprint: string;
+  objective: string;
+  success_criteria: string[];
+  status: MilestoneStatus;
+  target_date?: string | null;
+  owner_agent_id?: string | null;
+  proposed_tasks?: MilestoneProposedTask[];
+  directives?: Array<{ text: string; at: string }>;
+  summary_report_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ReportTrigger =
+  | 'milestone_complete'
+  | 'sprint_review'
+  | 'blocker_escalation'
+  | 'human_decision_required';
+
+export interface ExecutiveReport {
+  id: string;
+  trigger: ReportTrigger;
+  milestone_id?: string | null;
+  mail_id?: string | null;
+  ticket_id?: string | null;
+  author_agent: string;
+  title: string;
+  verdict: 'approve' | 'revise' | 'block' | 'needs_human_decision';
+  executive_summary: string;
+  findings: string[];
+  decisions_needed: string[];
+  evidence_refs: string[];
+  disk_path?: string | null;
+  status: 'pending' | 'accepted' | 'rejected';
+  created_at: string;
+}
+
+export type EnterpriseIntegrationState =
+  | 'unconfigured'
+  | 'configured'
+  | 'connected'
+  | 'degraded'
+  | 'rate_limited'
+  | 'auth_expired'
+  | 'disabled';
+
+export interface EnterpriseIntegrationConfig {
+  id: string;
+  name: string;
+  category: 'tracker' | 'gitops' | 'ci' | 'design' | 'observability' | 'chatops';
+  authMode: string;
+  state: EnterpriseIntegrationState;
+  baseUrl: string;
+  secretRef: string;
+  readOnlyDefault: boolean;
+  retryAfterSec?: number;
+  lastProbeAt?: string | null;
+  lastMessage?: string;
+  humanGatedActions: string[];
+}
+
+export interface QaToolInfo {
+  id: string;
+  label: string;
+  category: string;
+  available: boolean;
+  version: string | null;
+}
+
+export interface TestRunSummary {
+  id: string;
+  runnerId: string;
+  category: string;
+  status: 'passed' | 'failed';
+  exitCode: number;
+  durationMs: number;
+  excerpt: string;
+  evidencePath?: string | null;
+  sha256: string;
+  timestamp: string;
+}
+
+export interface TaskItem {
+  id: string;
+  ticket_id?: string;
+  milestone_id?: string | null;
+  sprint_label?: string | null;
+  title: string;
+  description: string;
+  acceptance_criteria?: Array<{ text: string; done: boolean }>;
   status: TaskStatus;
   assigned_agent_id: string | null;
+  cycle_count?: number;
+  max_cycles?: number;
+  requires_human_gate?: boolean;
+  needs_decision?: boolean;
+  decision_prompt?: string | null;
+  blocked_reason?: string | null;
+  handoff_history?: StructuredHandoffPayload[];
+  worktree_path?: string | null;
+  branch_name?: string | null;
+  worktree_expires_at?: string | null;
+  worktree_status?: 'none' | 'active' | 'expired-clean' | 'expired-dirty' | 'removed';
   created_at: string;
   updated_at: string;
 }
@@ -96,16 +368,62 @@ export interface MailMessage {
   body: string;
   created_at: string;
   read: boolean;
+  status?: 'pending' | 'waked' | 'accepted' | 'rejected' | 'quarantined' | 'revision_sent';
+  waked_at?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  parent_mail_id?: string | null;
+  ticket_id?: string | null;
+  risk_score?: number;
+  risk_notes?: string[];
 }
 
 export interface Room {
   id: string;
   name: string;
   workspace_path: string;
+  logo_data_url?: string | null;
+  setup_state?: 'uninitialized' | 'setup_in_progress' | 'bootstrapped';
+  firewall_mode?: 'strict' | 'advisory' | 'off';
+  accepted_risks?: string[];
+  tools?: unknown[];
   agents: Agent[];
   shared_memory: MemoryNote[];
   tasks: TaskItem[];
   mail: MailMessage[];
+  milestones?: MilestoneItem[];
+  executive_reports?: ExecutiveReport[];
+  enterprise_integrations?: EnterpriseIntegrationConfig[];
+  ticket_prefix?: string;
+  sprint_number?: number;
+  next_ticket_seq?: number;
+  exclude_agents_dir?: boolean;
+  worktree_mode?: 'internal' | 'external';
+  handoffs?: Array<{
+    id: string;
+    idempotencyKey: string;
+    sourceWing: string;
+    targetWing: string;
+    scope: string;
+    summary: string;
+    riskScore: number;
+    riskLevel: 'safe' | 'warning' | 'quarantined';
+    riskNotes: string[];
+    status: 'pending' | 'approved' | 'rejected';
+    createdAt: string;
+  }>;
+  decision_ledger?: Array<{
+    id: string;
+    wing: string;
+    verdict: 'approved' | 'revised' | 'blocked';
+    summary: string;
+    authorProvider: string;
+    reviewerProvider: string;
+    timestamp: string;
+    prevHash: string;
+    hash: string;
+  }>;
+  active_wing?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -150,6 +468,7 @@ export interface NateroAPI {
   getGitBranch: (dir: string) => Promise<string | null>;
   materializeMemory: (room: Room) => Promise<string>;
   pickFolder: (defaultPath?: string) => Promise<string | null>;
+  pickWorkspaceLogo?: () => Promise<{ ok: boolean; canceled?: boolean; dataUrl?: string; bytes?: number; error?: string; code?: string }>;
   importTextFile: () => Promise<{ path: string; content: string } | null>;
   exportTextFile: (defaultName: string, content: string) => Promise<string | null>;
   ptyStart: (payload: {
@@ -160,6 +479,8 @@ export interface NateroAPI {
     initialPrompt?: string;
     forceRestart?: boolean;
     forceFreshSession?: boolean;
+    ticketId?: string | null;
+    cwdOverride?: string | null;
   }) => Promise<{
     ok: boolean;
     pid?: number;
@@ -220,6 +541,176 @@ export interface NateroAPI {
   m2EvaluateCommand?: (payload: { command: string; turboEnabled?: boolean }) => Promise<PolicyEvaluation>;
   m2ScanUntrusted?: (text: string) => Promise<InjectionScanResult>;
   m2ValidateSql?: (payload: { sql: string; allowWrite?: boolean }) => Promise<SqlValidationResult>;
+  architect?: {
+    buildContext: (payload: {
+      room: Room;
+      autoApply?: boolean;
+      scopePolicy?: Partial<AgentScope>;
+    }) => Promise<{ ok: boolean; context: string; detectedClis: string[]; proposalFilePath?: string }>;
+    parseBlueprint: (payload: {
+      room: Room;
+      rawText: string;
+    }) => Promise<ArchitectParseResult>;
+    scanProposal: (payload: {
+      room: Room;
+      agentId?: string | null;
+    }) => Promise<ArchitectParseResult & { source?: 'mcp' | 'file' | 'transcript' | 'terminal' | 'none'; checkedSources?: string[] }>;
+    clearProposal: (roomId: string) => Promise<boolean>;
+    applyBlueprint: (payload: {
+      roomId: string;
+      blueprint: ArchitectBlueprint;
+      approved: boolean;
+      launch?: boolean;
+    }) => Promise<ArchitectApplyResult>;
+    startSession: (payload: {
+      room: Room;
+      provider: string;
+      model?: string | null;
+      autoApply?: boolean;
+      initialPrompt?: string;
+      forceRestart?: boolean;
+      forceFreshSession?: boolean;
+      cols?: number;
+      rows?: number;
+    }) => Promise<{
+      ok: boolean;
+      agentId?: string;
+      agent?: Agent;
+      context?: string;
+      proposalFilePath?: string;
+      cmd?: string;
+      error?: string;
+    }>;
+    onProposal?: (cb: (payload: ArchitectParseResult & { roomId: string; source: 'mcp' | 'file' | 'transcript' | 'terminal' }) => void) => () => void;
+  };
+  orchestration?: {
+    handoff: (payload: {
+      roomId: string;
+      taskId: string;
+      fromAgent: string;
+      toAgent: string;
+      featureSummary: string;
+      gitDiff?: string;
+      touchedFiles?: string[];
+      residualRisks?: string[];
+      testInstructions: string[];
+      maxCycles?: number;
+      humanOverride?: boolean;
+    }) => Promise<{ ok: boolean; entry?: StructuredHandoffPayload; task?: TaskItem; quarantined?: boolean; error?: string; code?: string }>;
+    manifestSync: (payload: {
+      roomId: string;
+      excludeAgentsDir?: boolean;
+    }) => Promise<{ ok: boolean; manifestPath?: string; agentCount?: number; writtenFiles?: string[]; error?: string }>;
+    manifestImport: (payload: {
+      roomId: string;
+    }) => Promise<{ ok: boolean; room?: Room; created?: string[]; updated?: string[]; error?: string }>;
+    worktreeEnsure: (payload: {
+      roomId: string;
+      ticketId: string;
+      agentId: string;
+      mode?: 'internal' | 'external';
+      ttlHours?: number;
+    }) => Promise<{ ok: boolean; reused?: boolean; lease?: WorktreeLeaseInfo; error?: string; code?: string }>;
+    worktreeList: (payload: {
+      workspacePath: string;
+    }) => Promise<{ ok: boolean; leases?: WorktreeLeaseInfo[]; error?: string }>;
+    worktreeReap: (payload: {
+      workspacePath: string;
+      dryRun?: boolean;
+    }) => Promise<{
+      ok: boolean;
+      removed?: Array<{ ticketId: string; branchName: string }>;
+      protectedDirty?: Array<{ ticketId: string; dirtyFiles: string[] }>;
+      awaitingMerge?: Array<{ ticketId: string; branchName: string }>;
+      error?: string;
+    }>;
+    worktreeRemove: (payload: {
+      workspacePath: string;
+      ticketId: string;
+      force?: boolean;
+    }) => Promise<{ ok: boolean; removed?: boolean; error?: string; code?: string }>;
+  };
+  milestones?: {
+    create: (payload: {
+      roomId: string;
+      title: string;
+      code?: string;
+      sprint?: string;
+      objective?: string;
+      success_criteria?: string[];
+      target_date?: string | null;
+      owner_agent_id?: string | null;
+    }) => Promise<{ ok: boolean; milestone?: MilestoneItem; room?: Room; error?: string }>;
+    propose: (payload: {
+      roomId: string;
+      milestoneId: string;
+      tasks: Array<Partial<MilestoneProposedTask> & { title: string }>;
+    }) => Promise<{ ok: boolean; milestone?: MilestoneItem; room?: Room; error?: string }>;
+    approve: (payload: {
+      roomId: string;
+      milestoneId: string;
+      humanApproved: boolean;
+      editedTasks?: Array<Partial<MilestoneProposedTask> & { title: string }> | null;
+    }) => Promise<{ ok: boolean; createdTasks?: TaskItem[]; room?: Room; error?: string }>;
+    transition: (payload: {
+      roomId: string;
+      milestoneId: string;
+      targetStatus: MilestoneStatus;
+      humanApproved?: boolean;
+      humanOverride?: boolean;
+      reason?: string;
+    }) => Promise<{ ok: boolean; idempotent?: boolean; room?: Room; error?: string }>;
+  };
+  reports?: {
+    publish: (payload: {
+      roomId: string;
+      trigger: ReportTrigger;
+      title: string;
+      verdict: ExecutiveReport['verdict'];
+      executive_summary: string;
+      findings?: string[];
+      decisions_needed?: string[];
+      evidence_refs?: string[];
+      milestone_id?: string | null;
+      ticket_id?: string | null;
+      mail_id?: string | null;
+      author_agent?: string;
+      majorOnly?: boolean;
+    }) => Promise<{ ok: boolean; report?: ExecutiveReport; room?: Room; error?: string }>;
+  };
+  mailDecide?: (payload: {
+    roomId: string;
+    mailId: string;
+    action: 'wake' | 'accept' | 'reject';
+    reason?: string;
+    humanOverride?: boolean;
+  }) => Promise<{ ok: boolean; idempotent?: boolean; mail?: MailMessage; revisionMail?: MailMessage | null; room?: Room; error?: string; code?: string }>;
+  qa?: {
+    discover: (workspacePath?: string) => Promise<{ ok: boolean; tools: QaToolInfo[] }>;
+    run: (payload: {
+      runnerId: string;
+      workspacePath?: string;
+      options?: Record<string, string>;
+    }) => Promise<{ ok: boolean; summary?: TestRunSummary; error?: string; code?: string }>;
+  };
+  integrations?: {
+    list: (roomId: string) => Promise<{ ok: boolean; integrations: EnterpriseIntegrationConfig[]; brokers: string[] }>;
+    configure: (payload: {
+      roomId: string;
+      id: string;
+      patch: { baseUrl?: string; secretRef?: string; enabled?: boolean };
+    }) => Promise<{ ok: boolean; integration?: EnterpriseIntegrationConfig; integrations?: EnterpriseIntegrationConfig[]; error?: string; code?: string }>;
+    probe: (payload: {
+      roomId: string;
+      id: string;
+    }) => Promise<{ ok: boolean; integration?: EnterpriseIntegrationConfig; integrations?: EnterpriseIntegrationConfig[]; error?: string }>;
+    authorize: (payload: {
+      integrationId: string;
+      action: string;
+      humanApproved: boolean;
+      reason?: string;
+    }) => Promise<{ ok: boolean; gated?: boolean; error?: string; code?: string }>;
+  };
 }
 
 export interface QaRunnerInfo {
@@ -491,6 +982,13 @@ export interface ProviderPreset {
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
+    id: 'commandcode',
+    label: 'CommandCode CLI',
+    binary: 'cmd',
+    badge: 'DeepSeek 4.1',
+    hint: 'Interactive `cmd` CLI with -m, --effort high, --local-only OmniRoute & native MCP',
+  },
+  {
     id: 'antigravity',
     label: 'Antigravity CLI',
     binary: 'agy',
@@ -516,7 +1014,21 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     label: 'OpenCode',
     binary: 'opencode',
     badge: 'Multi-Model',
-    hint: 'Interactive `opencode` TUI agent',
+    hint: 'Interactive `opencode` TUI agent (supports free DeepSeek v4.1 Flash)',
+  },
+  {
+    id: 'kilocode',
+    label: 'Kilo Code',
+    binary: 'kilo',
+    badge: 'Free Models',
+    hint: 'Interactive `kilo` CLI with MCP, auto-resume & 11+ free models',
+  },
+  {
+    id: 'freebuff',
+    label: 'Freebuff',
+    binary: 'freebuff',
+    badge: 'Free · No Key',
+    hint: 'Free ad-supported `freebuff` CLI (`--trust-agents`, zero API key)',
   },
   {
     id: 'gemini',
@@ -562,8 +1074,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'shell',
-    label: 'Interactive Shell (bash)',
-    binary: 'bash',
+    label: 'Interactive Shell',
+    binary: 'shell',
     badge: 'Terminal',
     hint: 'Full interactive login shell with `natero-ctl` in PATH',
   },
@@ -646,6 +1158,19 @@ export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNo
       `## Capacities\nCapabilities: ${agent.capacities.capabilities.join(', ')}\nSkills: ${agent.capacities.skills.join(', ') || 'none'}\nToolkits: ${agent.capacities.toolkits.join(', ') || 'none'}\nLimits: ${agent.capacities.unlimited ? 'unlimited' : 'custom'}`
     );
   }
+  if (agent.scope) {
+    const scopeLines = [
+      '## Scope & Guardrails (Auto-Enforced by Natero)',
+      `- Wing: ${agent.scope.wing}`,
+      `- Access: ${agent.scope.access}${agent.scope.noCodeEdit ? ' (no code edits allowed)' : ''}`,
+      `- Allowed Paths: ${agent.scope.allowedPaths.length > 0 ? agent.scope.allowedPaths.join(', ') : '(workspace default)'}`,
+      `- Denied Paths: ${agent.scope.deniedPaths.length > 0 ? agent.scope.deniedPaths.join(', ') : '(none specified)'}`,
+    ];
+    if (agent.scope.rules.length > 0) {
+      scopeLines.push('- Rules:', ...agent.scope.rules.map((r) => `  - ${r}`));
+    }
+    parts.push(scopeLines.join('\n'));
+  }
   if (agent.memory_mode === 'read' || agent.memory_mode === 'read-write') {
     if (agent.memory_notes.length > 0) {
       parts.push('## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
@@ -654,5 +1179,8 @@ export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNo
       parts.push('## Shared Project Memory\n' + sharedMemory.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
     }
   }
+  parts.push(
+    '## Native Natero System Context (Auto-Injected)\n- MCP tools attached: agents_list, agents_delegate, agents_send, agents_output, agents_create, agents_update, agents_stop, blueprint_preview, memory_list, memory_save, tasks_list, tasks_add, tasks_move, mail_send, mail_list\n- Never waste turns scanning local ~/.gemini/config/skills; call Natero MCP tools directly.'
+  );
   return parts.join('\n\n');
 }

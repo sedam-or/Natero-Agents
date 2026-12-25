@@ -18,14 +18,26 @@ const AGENT_TOKEN = process.env.NATERO_AGENT_TOKEN || '';
 const ROOM_ID = process.env.NATERO_ROOM_ID || '';
 const AGENT_ID = process.env.NATERO_AGENT_ID || '';
 const AGENT_NAME = process.env.NATERO_AGENT_NAME || 'Lead';
+const ALLOWED_TOOLS_RAW = (process.env.NATERO_ALLOWED_TOOLS || '').trim();
+const ALLOWED_TOOLS_SET = ALLOWED_TOOLS_RAW
+  ? new Set(ALLOWED_TOOLS_RAW.split(',').map((s) => s.trim()).filter(Boolean))
+  : null;
+
+function isToolAllowed(toolName) {
+  if (!ALLOWED_TOOLS_SET) return true;
+  return ALLOWED_TOOLS_SET.has(toolName);
+}
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 const PROVIDER_ENUM = [
+  'commandcode',
   'antigravity',
   'claude',
   'codex',
   'opencode',
+  'kilocode',
+  'freebuff',
   'gemini',
   'kiro',
   'aider',
@@ -35,6 +47,22 @@ const PROVIDER_ENUM = [
   'shell',
   'custom',
 ];
+
+const WING_ENUM = ['executive', 'development', 'growth', 'qa', 'security', 'ops', 'custom'];
+const ACCESS_ENUM = ['read-only', 'read-write'];
+const SCOPE_SCHEMA = {
+  type: 'object',
+  description: 'Optional least-privilege workspace scope & guardrails enforced by Natero.',
+  properties: {
+    wing: { type: 'string', enum: WING_ENUM },
+    access: { type: 'string', enum: ACCESS_ENUM },
+    allowedPaths: { type: 'array', items: { type: 'string' } },
+    deniedPaths: { type: 'array', items: { type: 'string' } },
+    rules: { type: 'array', items: { type: 'string' } },
+    noCodeEdit: { type: 'boolean' },
+  },
+  additionalProperties: false,
+};
 
 const MEMORY_MODE_ENUM = ['off', 'read', 'write', 'read-write'];
 const TASK_STATUS_ENUM = ['todo', 'in-progress', 'review', 'done'];
@@ -81,6 +109,7 @@ const TOOLS = [
         },
         coordinator: { type: 'boolean', description: 'Whether this agent has coordinator/orchestrator privileges.' },
         auto_resume: { type: 'boolean', description: 'Auto-resume last conversation when opened (default: true).' },
+        scope: SCOPE_SCHEMA,
       },
       required: ['name'],
       additionalProperties: false,
@@ -102,6 +131,7 @@ const TOOLS = [
         capabilities: { type: 'array', items: { type: 'string' }, description: 'Updated capabilities list.' },
         coordinator: { type: 'boolean', description: 'Updated coordinator flag.' },
         auto_resume: { type: 'boolean', description: 'Updated auto-resume flag.' },
+        scope: SCOPE_SCHEMA,
       },
       required: ['agent'],
       additionalProperties: false,
@@ -240,10 +270,50 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'Task ID (full UUID or unique prefix).' },
+        id: { type: 'string', description: 'Task ID (ticket_id like TRL-S1-01, full UUID, or unique prefix).' },
         status: { type: 'string', enum: TASK_STATUS_ENUM, description: 'New status column.' },
       },
       required: ['id', 'status'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_handoff',
+    description:
+      'Execute a bounded structured handoff for an explicit ticket (e.g. TRL-S1-01) to another agent with max-cycles guard, anti-circular check, automatic worktree git diff collection, touchedFiles, residualRisks, and testInstructions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'Explicit ticket_id (e.g. TRL-S1-01) or task UUID.' },
+        to_agent: { type: 'string', description: 'Recipient agent name or ID (e.g. QA).' },
+        feature_summary: { type: 'string', description: 'Concise summary of what was implemented or verified.' },
+        touched_files: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Workspace-relative paths touched (auto-augmented from worktree git status when available).',
+        },
+        residual_risks: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Known residual risks, assumptions, or edge cases.',
+        },
+        test_instructions: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Concrete verification commands or test steps for the next agent.',
+        },
+        max_cycles: { type: 'integer', description: 'Optional max handoff cycles override (1-10, default 3).' },
+      },
+      required: ['ticket', 'to_agent', 'feature_summary', 'test_instructions'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'worktree_status',
+    description: 'Inspect active per-task git worktrees, branches, dirty file counts, and remaining 24h TTL leases in the current workspace.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
       additionalProperties: false,
     },
   },
@@ -268,6 +338,300 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'blueprint_preview',
+    description:
+      'Read-only validator for a proposed natero-blueprint v1 JSON setup. Returns verified Executive Summary metrics and a sanitized Mermaid architecture diagram without modifying any agents or workspace files.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        blueprint: {
+          type: 'object',
+          description: 'Proposed natero-blueprint JSON object (schemaVersion: 1).',
+        },
+      },
+      required: ['blueprint'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'blueprint_propose',
+    description:
+      'PREFERRED tool for Setup Architect: validate and immediately push a proposed natero-blueprint v1 JSON straight into Natero\'s Proposal Review Gate UI (Executive Summary + Architecture Diagram) so the user can review and approve. Strictly read-only — writes ZERO agents or files until the user explicitly clicks Approve & Setup.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        blueprint: {
+          type: 'object',
+          description: 'Proposed natero-blueprint JSON object (schemaVersion: 1).',
+        },
+      },
+      required: ['blueprint'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'milestone_decompose',
+    description:
+      'Propose a concrete breakdown of specific atomic Backlog tasks for an existing Macro Milestone. Enters proposed state for explicit Boss review and approval before seeding tasks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        milestone_id: { type: 'string', description: 'Target Milestone ID (e.g. ms-1234abcd).' },
+        tasks: {
+          type: 'array',
+          description: 'Specific atomic tasks derived from the milestone.',
+          items: {
+            type: 'object',
+            properties: {
+              key: { type: 'string' },
+              title: { type: 'string' },
+              description: { type: 'string' },
+              owner_role: { type: 'string' },
+              acceptance_criteria: { type: 'array', items: { type: 'string' } },
+              depends_on: { type: 'array', items: { type: 'string' } },
+              max_cycles: { type: 'integer' },
+              requires_human_gate: { type: 'boolean' },
+            },
+            required: ['title'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['milestone_id', 'tasks'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'report_publish',
+    description:
+      'Publish a concise Major-Only CEO Executive Report (milestone_complete, sprint_review, blocker_escalation, or human_decision_required). Enforces <= 450 chars summary, <= 5 findings, <= 3 decisions and mirrors to .natero/reports/<id>.md.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        trigger: {
+          type: 'string',
+          enum: ['milestone_complete', 'sprint_review', 'blocker_escalation', 'human_decision_required'],
+          description: 'Major lifecycle trigger.',
+        },
+        title: { type: 'string', description: 'Short report headline.' },
+        verdict: {
+          type: 'string',
+          enum: ['approve', 'revise', 'block', 'needs_human_decision'],
+          description: 'Executive recommendation.',
+        },
+        executive_summary: { type: 'string', description: 'Concise summary (<= 450 characters).' },
+        findings: { type: 'array', items: { type: 'string' }, description: 'Up to 5 key findings.' },
+        decisions_needed: { type: 'array', items: { type: 'string' }, description: 'Up to 3 Boss decisions needed.' },
+        evidence_refs: { type: 'array', items: { type: 'string' }, description: 'File paths, ticket IDs, or SHA-256 evidence IDs.' },
+        milestone_id: { type: 'string' },
+        ticket_id: { type: 'string' },
+        mail_id: { type: 'string' },
+      },
+      required: ['trigger', 'title', 'verdict', 'executive_summary'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'qa_run',
+    description: 'Run an allowlisted local QA verification runner (node-test, tsc, playwright) and return a signed Evidence JSON summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        runner: { type: 'string', enum: ['node-test', 'tsc', 'playwright'], description: 'Allowlisted QA runner ID.' },
+        target: { type: 'string', description: 'Optional relative test path (no .. or shell metacharacters).' },
+      },
+      required: ['runner'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ci_status',
+    description: 'Inspect read-only CI check status (GitHub Actions PR checks or Argo CD app status).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', enum: ['gh-pr-checks', 'argocd-status'], description: 'CI/CD provider probe.' },
+        pr_number: { type: 'string', description: 'Optional numeric PR number for GitHub Actions.' },
+        app_name: { type: 'string', description: 'Safe Argo CD application name.' },
+      },
+      required: ['provider'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ci_logs',
+    description: 'Fetch failed GitHub Actions run logs wrapped inside NATERO_UNTRUSTED_DATA prompt-injection quarantine boundaries.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        run_id: { type: 'string', description: 'Numeric GitHub Actions run ID.' },
+      },
+      required: ['run_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'security_scan',
+    description: 'Run an allowlisted read-only DevSecOps scanner (gitleaks, semgrep, trivy) in the active workspace.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scanner: { type: 'string', enum: ['gitleaks', 'semgrep', 'trivy'], description: 'Security scanner ID.' },
+      },
+      required: ['scanner'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'integration_status',
+    description: 'Inspect the 7-state Tool Ecosystem & Integrations health map (Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana, ChatOps, Knowledge, Custom MCP).',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'milestones_list',
+    description: 'List all Macro Milestones & Sprints in the active Natero project.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'milestones_create',
+    description: 'Create a new Macro Milestone or Sprint in the Command Center.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: 'Short milestone code (e.g. M1, S1).' },
+        title: { type: 'string', description: 'Milestone title.' },
+        goal: { type: 'string', description: 'Outcome-oriented goal description.' },
+        owner_agent: { type: 'string', description: 'Owner agent name.' },
+        target_date: { type: 'string', description: 'Optional ISO target date.' },
+      },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'milestones_approve',
+    description: 'Approve a proposed milestone decomposition and seed atomic tasks into the Backlog.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        milestone_id: { type: 'string', description: 'Milestone ID or code.' },
+      },
+      required: ['milestone_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'milestones_transition',
+    description: 'Transition a milestone status (draft, proposed, active, review, completed, blocked).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        milestone_id: { type: 'string', description: 'Milestone ID or code.' },
+        status: { type: 'string', description: 'Next lifecycle status.' },
+      },
+      required: ['milestone_id', 'status'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'reports_list',
+    description: 'List published executive CEO reports in the active project.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'tools_list',
+    description: 'List configured ecosystem tools (Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana, Custom MCP) and their live health states.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'tools_authorize',
+    description: 'Check role-binding & human approval policy before running a sensitive external tool action.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tool_id: { type: 'string', description: 'Tool ID (e.g. figma, jira, argocd, github).' },
+        action: { type: 'string', description: 'Action identifier (e.g. argocd:sync, jira:close_issue).' },
+        human_approved: { type: 'boolean', description: 'Must be true only after explicit human approval.' },
+        reason: { type: 'string', description: 'Brief rationale.' },
+      },
+      required: ['tool_id', 'action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'preview_list',
+    description: 'List recent Photo, Video, and Website deliverables plus detected localhost dev servers across workspace & worktrees.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'natero_doctor',
+    description: 'Run deterministic read-only health diagnostics across CLIs (incl. CommandCode), OmniRoute Node >=22.22.2 runtime, MCP staging, git excludes, and memory token budget.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string', enum: ['all', 'clis', 'router', 'mcp', 'worktrees', 'memory'] },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'natero_setup_guide',
+    description: 'Retrieve exact machine-readable setup snippets, config paths, and verification commands for any AI CLI harness.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        harness: { type: 'string', enum: ['commandcode', 'opencode', 'antigravity', 'claude', 'codex', 'kilocode'] },
+        topic: { type: 'string', enum: ['initial_setup', 'omniroute_failover', 'ads_mcp', 'obsidian', 'worktrees'] },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'natero_fix_tool',
+    description: 'Propose a deterministic dry-run remediation diff for a failing natero_doctor check (human confirmation required before disk writes).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        remediation_id: { type: 'string', enum: ['REM-NODE-OMNIROUTE', 'REM-CMD-MCP-SYNC', 'REM-ROUTER-COMBO-INIT', 'REM-OBSIDIAN-EXCLUDE'] },
+      },
+      required: ['remediation_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'failover_status',
+    description: 'Inspect live OmniRoute / 9Router circuit-breaker route states (CLOSED, DEGRADED, OPEN_COOLDOWN, HALF_OPEN_PROBE, EXHAUSTED_ALL).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'metrics_query',
+    description: 'Query normalized OPC Cockpit business & delivery metrics (Blended MER, CAC, Creative Fatigue Index, Funnel LeakShare, and Local Fleet Velocity).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        days: { type: 'number', description: 'Lookback window in days (7, 14, 30, or 90).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'obsidian_search',
+    description: 'Run budgeted hybrid search (QMD BM25+Vector+RRF or local BM25 fallback, <=3000 tokens) across .natero/memory and linked Obsidian Vault.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search query terms.' },
+        limit: { type: 'number', description: 'Max excerpts to return (default 8).' },
+      },
+      required: ['query'],
       additionalProperties: false,
     },
   },
@@ -430,6 +794,7 @@ async function handleToolCall(name, args) {
         capabilities: Array.isArray(a.capabilities) ? a.capabilities : undefined,
         coordinator: a.coordinator,
         auto_resume: a.auto_resume,
+        scope: a.scope && typeof a.scope === 'object' ? a.scope : undefined,
       });
     }
 
@@ -553,6 +918,36 @@ async function handleToolCall(name, args) {
       });
     }
 
+    case 'tasks_handoff': {
+      if (!a.ticket || typeof a.ticket !== 'string' || !a.ticket.trim()) {
+        throw new Error('Missing required argument: "ticket"');
+      }
+      if (!a.to_agent || typeof a.to_agent !== 'string' || !a.to_agent.trim()) {
+        throw new Error('Missing required argument: "to_agent"');
+      }
+      if (!a.feature_summary || typeof a.feature_summary !== 'string' || !a.feature_summary.trim()) {
+        throw new Error('Missing required argument: "feature_summary"');
+      }
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/tasks/handoff`,
+        {
+          ticket: a.ticket.trim(),
+          fromAgent: AGENT_NAME,
+          toAgent: a.to_agent.trim(),
+          featureSummary: a.feature_summary.trim(),
+          touchedFiles: Array.isArray(a.touched_files) ? a.touched_files : [],
+          residualRisks: Array.isArray(a.residual_risks) ? a.residual_risks : [],
+          testInstructions: Array.isArray(a.test_instructions) ? a.test_instructions : [],
+          maxCycles: typeof a.max_cycles === 'number' ? a.max_cycles : undefined,
+        },
+        30000
+      );
+    }
+
+    case 'worktree_status':
+      return await httpRequest('GET', `/api/rooms/${rId}/worktrees`);
+
     case 'mail_send': {
       if (!a.to || typeof a.to !== 'string' || !a.to.trim()) {
         throw new Error('Missing required argument: "to"');
@@ -573,6 +968,169 @@ async function handleToolCall(name, args) {
 
     case 'mail_list':
       return await httpRequest('GET', `/api/rooms/${rId}/mail`);
+
+    case 'blueprint_preview': {
+      if (!a.blueprint || typeof a.blueprint !== 'object') {
+        throw new Error('Missing required object argument: "blueprint"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/blueprint/preview`, {
+        blueprint: a.blueprint,
+      });
+    }
+
+    case 'blueprint_propose': {
+      if (!a.blueprint || typeof a.blueprint !== 'object') {
+        throw new Error('Missing required object argument: "blueprint"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/blueprint/propose`, {
+        blueprint: a.blueprint,
+      });
+    }
+
+    case 'milestone_decompose': {
+      if (!a.milestone_id || typeof a.milestone_id !== 'string') {
+        throw new Error('Missing required argument: "milestone_id"');
+      }
+      if (!Array.isArray(a.tasks) || a.tasks.length === 0) {
+        throw new Error('Missing required array argument: "tasks"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones/decompose`, {
+        milestoneId: a.milestone_id.trim(),
+        tasks: a.tasks,
+      });
+    }
+
+    case 'report_publish': {
+      return await httpRequest('POST', `/api/rooms/${rId}/reports`, {
+        trigger: a.trigger,
+        title: a.title,
+        verdict: a.verdict,
+        executive_summary: a.executive_summary,
+        findings: Array.isArray(a.findings) ? a.findings : [],
+        decisions_needed: Array.isArray(a.decisions_needed) ? a.decisions_needed : [],
+        evidence_refs: Array.isArray(a.evidence_refs) ? a.evidence_refs : [],
+        milestone_id: a.milestone_id || null,
+        ticket_id: a.ticket_id || null,
+        mail_id: a.mail_id || null,
+        author_agent: AGENT_NAME,
+      });
+    }
+
+    case 'qa_run': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/qa/run`,
+        {
+          runner: a.runner,
+          target: a.target || undefined,
+        },
+        120000
+      );
+    }
+
+    case 'ci_status': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/ci/status`,
+        {
+          provider: a.provider,
+          prNumber: a.pr_number || undefined,
+          appName: a.app_name || undefined,
+        },
+        30000
+      );
+    }
+
+    case 'ci_logs': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/ci/logs`,
+        {
+          runId: a.run_id,
+        },
+        30000
+      );
+    }
+
+    case 'security_scan': {
+      return await httpRequest(
+        'POST',
+        `/api/rooms/${rId}/security/scan`,
+        {
+          scanner: a.scanner,
+        },
+        120000
+      );
+    }
+
+    case 'integration_status':
+      return await httpRequest('GET', `/api/rooms/${rId}/integrations/status`);
+
+    case 'milestones_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/milestones`);
+
+    case 'milestones_create':
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones`, {
+        code: args.code,
+        title: args.title,
+        goal: args.goal || '',
+        owner_agent: args.owner_agent || AGENT_NAME,
+        target_date: args.target_date || '',
+      });
+
+    case 'milestones_approve':
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones/approve`, {
+        milestoneId: args.milestone_id,
+      });
+
+    case 'milestones_transition':
+      return await httpRequest('POST', `/api/rooms/${rId}/milestones/transition`, {
+        milestoneId: args.milestone_id,
+        status: args.status,
+      });
+
+    case 'reports_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/reports`);
+
+    case 'tools_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/tools`);
+
+    case 'tools_authorize':
+      return await httpRequest('POST', `/api/rooms/${rId}/tools/authorize`, {
+        toolId: args.tool_id,
+        action: args.action,
+        humanApproved: Boolean(args.human_approved),
+        reason: args.reason || '',
+      });
+
+    case 'preview_list':
+      return await httpRequest('GET', `/api/rooms/${rId}/preview`);
+
+    case 'natero_doctor':
+      return await httpRequest('GET', `/api/rooms/${rId}/doctor?scope=${encodeURIComponent(args.scope || 'all')}`);
+
+    case 'natero_setup_guide':
+      return await httpRequest(
+        'GET',
+        `/api/rooms/${rId}/guide?harness=${encodeURIComponent(args.harness || 'commandcode')}&topic=${encodeURIComponent(args.topic || 'initial_setup')}`
+      );
+
+    case 'natero_fix_tool':
+      return await httpRequest('POST', `/api/rooms/${rId}/fix`, {
+        remediation_id: args.remediation_id,
+      });
+
+    case 'failover_status':
+      return await httpRequest('GET', `/api/rooms/${rId}/failover/status`);
+
+    case 'metrics_query':
+      return await httpRequest('GET', `/api/rooms/${rId}/insights?days=${encodeURIComponent(String(args.days || 30))}`);
+
+    case 'obsidian_search':
+      return await httpRequest('POST', `/api/rooms/${rId}/knowledge/search`, {
+        query: args.query,
+        limit: args.limit || 8,
+      });
 
     default:
       throw new Error(`Unknown Natero MCP tool: "${name}"`);
@@ -595,7 +1153,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '0.4.1',
+          version: '2.2.0',
         },
       });
       return;
@@ -612,7 +1170,7 @@ async function handleMessage(msg) {
 
     case 'tools/list':
       firePresenceBeacon();
-      replyResult(id, { tools: TOOLS });
+      replyResult(id, { tools: TOOLS.filter((t) => isToolAllowed(t.name)) });
       return;
 
     case 'tools/call': {
@@ -622,6 +1180,18 @@ async function handleMessage(msg) {
       if (!toolName || typeof toolName !== 'string') {
         replyResult(id, {
           content: [{ type: 'text', text: 'Invalid tools/call request: missing tool name' }],
+          isError: true,
+        });
+        return;
+      }
+      if (!isToolAllowed(toolName)) {
+        replyResult(id, {
+          content: [
+            {
+              type: 'text',
+              text: `TOOL_DENIED_BY_SCOPE: Tool "${toolName}" is not in this agent's NATERO_ALLOWED_TOOLS allowlist.`,
+            },
+          ],
           isError: true,
         });
         return;

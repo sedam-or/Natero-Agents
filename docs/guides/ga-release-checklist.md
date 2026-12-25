@@ -27,7 +27,7 @@ This checklist tracks security verification, rollback drills, launch hygiene, an
 
 ## 3. Launch Execution & Community Hygiene (`Day -14 -> Day +30`)
 
-- **Day -14 to -1:** Freeze non-critical features on `staging`, verify fresh `natero-demo.mp4` / `.gif` media, confirm `good first issue` templates in [templates/](../../templates/README.md), and publish [Privacy Policy](../privacy.md).
+- **Day -14 to -1:** Freeze non-critical features on `staging`, verify fresh `natero-v2-workflow.mp4` / `.webm` media, confirm `good first issue` templates in [templates/](../../templates/README.md), and publish [Privacy Policy](../privacy.md).
 - **Launch Day:** Cut signed `v1.0.0` release only after explicit maintainer approval to promote `staging` → `main`; share honest technical release notes with real demos (zero astroturfing).
 - **Day +1 to +30:** Maintain `< 24h` PR/issue triage SLA, track community templates, and review Windows/Linux/Android crash-free reports.
 

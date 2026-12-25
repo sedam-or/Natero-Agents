@@ -1,5 +1,101 @@
 # Changelog
 
+## [2.2.0] - 2026-12-24
+
+### Added
+
+- **First-Class CommandCode CLI (`cmd`) & 5-State OmniRoute / 9Router Failover Router (`model-failover-router.cjs`):** Full CommandCode CLI integration (`defaultModel: deepseek/deepseek-v4.1-flash`, `--effort`, `--local-only`, `.commandcode/mcp.json` sync), deterministic 5-state circuit breaker (`CLOSED → DEGRADED → OPEN_COOLDOWN → HALF_OPEN_PROBE → EXHAUSTED_ALL`), precedence-ordered PTY failure detection (`AUTH > QUOTA > OVERLOAD > RATE_LIMIT`), Michael Nygard decorrelated jitter, single-flight canary mutex, NVM/Volta/fnm Node `>= 22.22.2` resolver, strict `Tier-A ↛ Tier-C` Data-Tier Firewall, loopback SSRF guard, and `natero.handoff/v2` bounded warm handoff envelopes.
+- **OPC Business Cockpit & Zero-Dependency Tufte SVG Charts (`metrics-engine.cjs`, `OpcInsightsDashboard.tsx`):** Strict CSP L3 zero-dependency SVG visualizations combining local agent delivery with live read-only **Meta Ads**, **Google Ads**, **GA4**, **PostHog**, and **Stripe** MCP streams — featuring Avinash Kaushik Blended MER + `1.35×` Attribution Drift alerts, Byron Sharp Creative Fatigue Index (`CFI`), Peep Laja Funnel Leak Share, honest zero-fake-data empty states, and HMAC-SHA256 120s single-use `Propose → Confirm` mutation gates.
+- **Isolated Engineering SDLC Pillar (`sdlc-inspector.cjs`, `EngineeringPane.tsx`):** Dedicated division bulkhead separating Live CLI PTY, Git branches, `.worktrees/<ticket-id>` leases, Conventional Commits, draft changelogs, and technical handoff mail from Business/GTM threads to eliminate context rot.
+- **Knowledge Vault: Karpathy 3-Tier Context-as-RAM & Obsidian Sync (`obsidian-sync.cjs`, `MemoryVault.tsx`):** 20,000-token RAM meter (`Hot 6k` / `Warm 8k` / `Cold 6k`), 8-state Obsidian sync with `.obsidian/` and symlink hard confinement, loopback-only Local REST API probe, conflict-safe YAML+`[[Wikilinks]]` writes, **JSON Canvas 1.0 (`.canvas`)** fleet export, and `qmd` hybrid search with built-in pure-JS BM25 fallback (`<= 3,000 tok`).
+- **Self-Healing Doctor Diagnostics & Agent-Friendly MCP/CLI Parity (`doctor-engine.cjs`, `natero-mcp.cjs` v2.2.0, `natero-ctl.cjs`):** Top-bar **Doctor** modal plus 6 new MCP tools (`natero_doctor`, `natero_setup_guide`, `natero_fix_tool`, `failover_status`, `metrics_query`, `obsidian_search`) and full `natero-ctl` CLI parity with dry-run-first `REM-*` remediations.
+- **3D Architectural Office Overhaul (`ThreeOfficeScene.ts`):** Carved a true Floor-2 stairwell atrium (`x ∈ [+6.6, +11.6]`) joined to `upperLanding` with a 16-step oak+charcoal staircase, steel stringers, glass balustrades, and automated AABB zero-overlap verification, plus procedural Dark/Light Sky Horizon Dome, exterior skyline silhouettes, courtyard trees, 4 framed wall paintings, Floor-1 Sprint Kanban Whiteboard, and division floor pods.
+- **Unified Milestones ↔ Linear-Clean Kanban & 5-Pillar Calm Navigation (`App.tsx`, `CommandCenterPane.tsx`, `BacklogBoard.tsx`):** Consolidated 9 top-bar tabs into 5 calm pillars (`Cockpit`, `Engineering`, `Studio`, `Knowledge`, `Hub`), embedded unified Milestones Ribbon + Lineage Connector + drag-and-drop Kanban inside `Cockpit`, and added Studio orientation & live misconfiguration Do/Don't guardrails.
+
+## [2.0.0] - 2026-12-22
+
+### Added
+
+- **Flexible Tool Ecosystem Hub (`tool-hub.cjs`, `ToolsHubPane.tsx`):** 7-state deterministic lifecycle (`not_configured` -> `setup_required` -> `configuring` -> `verifying` -> `connected_healthy` / `degraded_retry` / `rate_limited` / `auth_expired` / `paused_disabled`) with friendly 3-step guided setup, real live HTTP/MCP/CLI handshake probing, Zero-Read Secret Broker validation, per-role tool scoping, and explicit Human Approval Gates for **Figma MCP**, **Penpot MCP (OSS)**, **Jira**, **Linear (`/readonly`)**, **GitHub**, **Argo CD / K3s**, **Grafana**, **ChatOps**, **Obsidian/Notion**, and **Custom MCP** servers.
+- **Cross-Role Preview Studio (`artifact-watcher.cjs`, `PreviewStudioPane.tsx`):** Dedicated `Preview` tab auto-discovering Photo, Video, and HTML deliverables plus live `localhost` dev servers across workspace &amp; Git worktrees, featuring zoom/pan, alpha checkerboard, Git `HEAD` Before/After split-compare, XSS-sanitized SVG preview, `-1f/+1f` video frame stepping with pinned timestamps, multi-viewport web testing (`1440px` / `1280px` / `768px` / `390px`), and 1-click `Approve` / `Request Revision -> Agent Mail`.
+- **True 3D Interactive Telemetry Office (`ThreeOfficeScene.ts`, `HumanoidRig.ts`, `AdaptiveQualityMonitor.ts`):** Lazy-loaded Three.js WebGL 2-floor studio with 360° `OrbitControls`, camera presets, 12+ bone articulated humanoid rigs (seated typing/mousepad gestures, collision-free A* staircase navigation), monotonic `AdaptiveQualityMonitor`, automatic 2D WebGL fallback, and 100% live workspace telemetry (zero hardcoded dialogue).
+- **Agnostic Boundary Firewall, Step-Budget Breaker &amp; Honest Risk Engine (`boundary-firewall.cjs`, `risk-analyzer.cjs`):** Pluggable `strict` / `advisory` / `off` firewall, Tier-C env scrubbing, auto-generated `.agents/hooks.json`, ping-pong &amp; step-budget circuit breaker, resilient fuzzy output parser for non-strict agents, and Honest Risk &amp; Consequence disclosure during One-Time Setup.
+- **New Signature Brand Identity (*The Convergence Aperture*) &amp; *Precision Instrumentalist* Design System (`NateroLogoMark.tsx`, `ActionButton.tsx`):** Replaced generic `N` gradient logo and radial glass mesh with a flat geometric tri-relay mark, 95/5 neutral-first surfaces, Graphite/Chalk Ink primary CTAs, zero-friction hover transitions, and 4-state `ActionButton` + `ActionReceiptStack`.
+- **Full MCP / `natero-ctl` / HTTP Parity &amp; Persistent Runtime Staging:** Staged `natero-mcp.cjs` &amp; `natero-ctl` into persistent user-data runtime (`~/.local/share/natero/runtime/bin`) so AppImage restarts never break MCP paths, isolated `agy --no-server`, and added full `milestones`, `reports`, `tools`, `preview`, and `/firewall/check` parity.
+
+### Changed &amp; Removed
+
+- **100% Free &amp; Open-Source Commitment:** Removed all Cloud, Billing, Pricing, Auth, and Supabase plans across website, CSP, and documentation.
+- **One-Time Setup Lifecycle &amp; Cleaner Chrome:** Removed the bottom-left `AGENTS / LIVE CLIS` counter box, removed `Setup Architect` from the top bar once bootstrapped (reopenable via `More ▾ -> Re-Architect Team`), and eliminated top-bar label clipping.
+
+## [1.0.8] - 2026-12-22
+
+### Added
+
+- **Command Center with Embedded 3D Virtual Office & Macro-to-Micro Decision Engine (`CommandCenterPane.tsx`, `milestone-engine.cjs`):** Unified first tab (`Command`) with 3 sub-views (**Overview & Milestones**, **Live Collaboration**, and **3D Virtual Office** embedded with optional fullscreen). Introduces deterministic Macro Milestone state machine (`draft` → `proposed` → `active` → `needs_decision` / `blocked` → `ready_for_review` → `completed` → `archived`), MCP `milestone_decompose` approval gate before seeding specific atomic tasks into `Backlog`, automatic bidirectional progress/blocker roll-up, and Central Decision Input Queue.
+- **Custom Workspace Logos (`workspace-logo.cjs`, `dialog:pickWorkspaceLogo`):** Upload, change, or reset a custom PNG/JPEG/WebP logo per workspace across the Projects Rail, Project Launcher, and Command Center. Strict magic-byte verification, 2 MiB input cap, raw SVG XSS rejection, and `128×128` PNG re-encoding via Electron `nativeImage` strip EXIF/polyglot payloads.
+- **Enterprise App Integrations 6-State Machine & QA/CI Provisioner (`enterprise-hub.cjs`, `tool-provisioner.cjs`, `QaRunnersDrawer.tsx`):** Explicit lifecycle (`unconfigured` → `configured` → `connected` → `degraded` / `rate_limited` → `auth_expired` → `disabled`) for Jira, Argo CD/K3s, GitHub Actions, Linear/GitLab, Figma/Penpot, Grafana/SigNoz, and ChatOps, wired with Zero-Read Secret Brokers (`broker-adapters.cjs`), IPv4/IPv6-mapped SSRF guards, allowlisted `shell: false` runners, SHA-256 Evidence JSON, and 7 new scoped MCP tools (`milestone_decompose`, `report_publish`, `qa_run`, `ci_status`, `ci_logs`, `security_scan`, `integration_status`).
+- **Unified Inbox, Concise Major-Only CEO Reports & Global 500 ms Tooltips (`MailInbox.tsx`, `TooltipProvider.tsx`):** Clicking **Wake CEO Lead with Mail** automatically marks mail read (`status: 'waked'`) and moves it out of `Unread` into `All`; `Unread` focuses on incoming agent items awaiting `Accept` / `Reject` (with 1-line revision directive auto-reply); CEO Executive Reports enforce concise major-only triggers mirrored to `.natero/reports/<id>.md` (`.git/info/exclude`). Global WCAG 1.4.13 500 ms hover/focus tooltip engine covers every button and icon.
+- **Deterministic Seeded Monkey-Test & Loophole Stress-Test Suite (`v108-monkey-stress.test.cjs`):** 550+ seeded randomized operations verifying Macro↔Micro invariants, Inbox/Quarantine safety, Enterprise Hub SSRF/secret redaction, Workspace Logo fuzzing, Scoped MCP enforcement, and business-process loophole resistance.
+
+### Changed & Cleaned Up
+
+- **Removed Static `Wings` & Standalone `Handoffs` Drawers:** Deleted `MultiWorkspaceRail.tsx`, `HandoffDrawer.tsx`, and dead `.mw-*` / `.hd-*` CSS; replaced static wing counters with dynamic real-agent grouping inside `Command → Live Collaboration` and merged handoff/quarantine approvals into `Inbox`.
+- **Simplified Top Bar:** Trimmed right-hand top bar from 13 controls to 6 clean controls (`Natero` status · `Architect` · `QA & CI` · `More ▾` · `IDE ▾` · `Workspace Path`) and relocated `3D Office` into `Command`.
+
+## [1.0.7] - 2026-12-22
+
+### Added
+
+- **Kanban Explicit Ticket IDs & Bounded Structured Handoff Edges (`handoff-engine.cjs`):** Monotonic human-readable ticket IDs (e.g. `TRL-S1-01`, never reusing deleted IDs), `max_cycles` guard with escalation & explicit human override, anti-circular delegation enforcement via `m4/anti-rot`, automatic 64 KiB capped `git diff` + `touchedFiles` collection, prompt-injection quarantine, MCP `tasks_handoff`, and Structured Handoff Inspector Slide-Over in `BacklogBoard`.
+- **Single-Source Role Manifest & Per-Agent Scoped MCP (`agent-manifest.cjs`, `natero-mcp.cjs`):** Arbitrary `1..N` declarative role definitions in `.natero/agents.json` synced 1:1 to `<workspace>/.agents/agents/<id>.md` and `<workspace>/.agents/skills/<id>/{SKILL.md,workflow.md}` for uniform discovery in Natero and Antigravity 2.0, plus strict `NATERO_ALLOWED_TOOLS` allowlist enforcement (`tools/list` filtering + fail-closed `TOOL_DENIED_BY_SCOPE` on `tools/call`) and per-agent `allowedMcpServers` filtering.
+- **Git Worktree Per-Task Isolation & 24h TTL Reaper (`worktree-manager.cjs`, `WorktreePanel.tsx`):** Automatic isolated worktree provisioning (`.worktrees/<ticket-id>` registered in `.git/info/exclude`, optional sibling `../wt-<agent>-<ticket>`) when dispatching IC tasks, `worktree_status` MCP tool, and dirty-safe 24-hour branch TTL reaper (never auto-deletes dirty or unmerged worktrees).
+
+### Changed & Cleaned Up
+
+- Removed all hardcoded demo arrays (`INITIAL_HANDOFF_CONTRACTS`, `INITIAL_REVIEWS`, `INITIAL_LEDGER`) from `HandoffDrawer` & `DisagreementLedgerDrawer`.
+- Replaced broken `m4.checkDiversity` call & FNV-1a mock hash with live `m4:evaluateReviewGate` & SHA-256 `m4:appendDecision` persisted to `state.json`.
+- Persisted `active_wing` filtering in `MultiWorkspaceRail` and removed stale local `__pycache__` artifacts.
+
+## [1.0.6] - 2026-12-21
+
+### Fixed & Improved
+
+- **Instant Proposal Review Gate via `blueprint_propose` MCP Tool:** Added native read-only MCP tool `blueprint_propose` (`POST /api/rooms/:id/blueprint/propose`) that validates proposed blueprints server-side and immediately pushes `architect:proposal` to the UI without fragile terminal scraping — zero state writes until explicit user approval.
+- **4-Layer Proposal Detection (`architect:scanProposal`):** `Scan Output` now shows active spinner + timestamp and checks (1) MCP `blueprint_propose` queue, (2) file-drop fallback, (3) Antigravity CLI full JSONL transcript (beats TUI `ctrl+o to expand` collapse), and (4) hardened PTY buffer extraction (strips box-drawing margins, handles unterminated fences, unfenced balanced `{ ... }` JSON, smart quotes, trailing commas, and PTY hard-wraps).
+- **Fixed `Paste JSON` Workflow:** Auto-focuses and scrolls into view, adds one-click **Read Clipboard**, live valid-blueprint indicator, and clear error feedback with **Ask CLI to Call blueprint_propose** action.
+- **Setup Architect UI/UX Overhaul:** Added 3-step workflow stepper (`Prompt CLI` → `Review Gate` → `Approve & Setup`), unmistakable affordance hierarchy (CLI tabs vs segmented safety toggle vs bordered secondary buttons vs solid primary CTAs vs passive status badges vs clear disabled states), readable 2×2 starter prompt cards, high-contrast bottom composer with `Ctrl + Enter` hint, `Esc` shortcut, and sticky approval actions.
+- **Windows TitleBar Overlay Polish:** Added `padding-right: 148px` on `[data-os='win32'] .architect-header` so the Close button never overlaps native Windows window controls.
+
+## [1.0.5] - 2026-12-21
+
+### Added
+
+- **AI Setup Architect Chat & Auto-Injected Natero System Context:** Launch an interactive Architect session with `agy` (Antigravity CLI), `kilocode`, `opencode`, `freebuff`, `claude`, `codex`, or `gemini` to design system prompts, roles, agents, wing scopes, shared memory, and starter tasks while Natero automatically injects MCP rules, roster, scope policy, and anti-yes-man diversity rules.
+- **Mandatory Proposal Review Gate (*Plan → Approve → Setup*):** Forces proposal-first read-only mode until the user reviews the **Executive Summary**, interactive **Architecture Diagram** (wings, 3D avatars, harness, model, scope, delegation & review edges + copyable sanitized Mermaid), and **Roster Diff**, blocking all state writes unless explicitly approved (`approved: true`).
+- **Per-Agent Scope & Guardrails:** Added `Agent.scope` (`wing`, `access: read-only | read-write`, `allowedPaths`, `deniedPaths`, `rules`, `noCodeEdit`) editable in Agent Studio and automatically compiled into every agent's boot prompt, `.natero/prompts/*.md`, and `AGENTS.md` / `GEMINI.md` / `SKILL.md`.
+- **Read-Only `blueprint_preview` MCP Tool:** Added `blueprint_preview` and optional `scope` support on `agents_create` / `agents_update` in `natero-mcp.cjs`.
+
+### Security
+
+- Fail-closed `validateBlueprint` rejects path traversal (`..`, absolute paths, Windows drive letters, null bytes), unsupported CLI providers, duplicate agent names, and unsafe Mermaid directives via `m4.sanitizeMermaidDiagram`.
+- `applyBlueprintToRoom` enforces `approved: true` and preserves existing `last_session_id` values on agent updates.
+
+## [1.0.2] - 2026-12-21
+
+### Added
+
+- **Kilo Code (`kilo`) & Freebuff (`freebuff`) Integration (#150):** Native `natero` MCP injection, `--auto` / `--trust-agents` turbo flags, auto-resume, and free-tier failover routing.
+- **Unique 3D Role Mascot Avatars:** 8 Blender 5.2 Cycles role portraits (`lead`, `architect`, `frontend`, `backend`, `security`, `qa`, `growth`, `default`) across Launcher, Studio, Console, and Virtual Office.
+- **Full-Screen Live Virtual Office:** Embedded viewport studio synced to active workspace crew & live speech bubbles with docked roster and inspector.
+- **SEO & GEO Discovery (#149):** Root `llms.txt`, entity disambiguation, `natero.web.id` links, and FAQ.
+
+### Security & Fixed
+
+- Upgraded `@capacitor/android`, `@capacitor/core`, and `@capacitor/cli` to `^7.6.11` (closes critical `#90`).
+- Sanitized HTTP orchestration error responses in `desktop/electron/main.cjs` (`#32`).
+- Removed hardcoded `bash` label for Windows interactive shell (`types.ts`).
+
 All notable changes to **Natero** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

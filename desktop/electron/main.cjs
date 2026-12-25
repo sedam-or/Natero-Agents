@@ -10,6 +10,7 @@ const {
   powerSaveBlocker,
   Menu,
   nativeTheme,
+  nativeImage,
   screen,
   crashReporter,
 } = require('electron');
@@ -52,18 +53,102 @@ const { createWin32PtyBridge } = require('./pty/win32-bridge.cjs');
 const { CLI_CATALOG, diagnoseCliStart } = require('./cli/catalog.cjs');
 const { buildMultiAccountSpawnEnv, buildSshCommand, createPowerSaveController } = require('./cli/runtime.cjs');
 const { SECRET_BROKERS } = require('./security/secret-broker.cjs');
+const { createBrokerAdapters } = require('./security/broker-adapters.cjs');
+const workspaceLogo = require('./security/workspace-logo.cjs');
 const { scanUntrustedText } = require('./security/prompt-injection.cjs');
 const { evaluateCommandPolicy, getPolicySummary } = require('./security/permission-policy.cjs');
 const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
 const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
 const m3 = require('./m3/index.cjs');
 const m4 = require('./m4/index.cjs');
+const architect = require('./architect/system-context.cjs');
+const handoffEngine = require('./orchestration/handoff-engine.cjs');
+const agentManifest = require('./orchestration/agent-manifest.cjs');
+const worktreeManager = require('./orchestration/worktree-manager.cjs');
+const milestoneEngine = require('./orchestration/milestone-engine.cjs');
+const enterpriseHub = require('./integrations/enterprise-hub.cjs');
+const toolHub = require('./integrations/tool-hub.cjs');
+const boundaryFirewall = require('./security/boundary-firewall.cjs');
+const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
+const artifactWatcher = require('./preview/artifact-watcher.cjs');
+const failoverRouter = require('./cli/model-failover-router.cjs');
+const metricsEngine = require('./insights/metrics-engine.cjs');
+const sdlcInspector = require('./engineering/sdlc-inspector.cjs');
+const obsidianSync = require('./knowledge/obsidian-sync.cjs');
+const doctorEngine = require('./diagnostics/doctor-engine.cjs');
+const runtimeFailover = failoverRouter.createFailoverRouter();
+const mutationGate = metricsEngine.createMutationGate();
+const toolProvisioner = require('./qa/tool-provisioner.cjs');
+const secretBrokerAdapters = createBrokerAdapters();
 const officeSm = require('./m5/office-state-machine.cjs');
 const qaRunners = require('./m5/qa-runners.cjs');
 const tailscaleBridge = require('./m6/tailscale-bridge.cjs');
 const jiraQaAudit = require('./m6/jira-qa-audit.cjs');
 const m6Trackers = require('./m6/trackers-chatops-multidevice.cjs');
 const m6Sessions = tailscaleBridge.createBridgeSessionManager();
+const pendingArchitectProposals = new Map();
+
+function architectProposalFilePath(roomId) {
+  return path.join(RUNTIME_DIR, `architect-proposal-${sanitizeFileId(roomId)}.json`);
+}
+
+function buildValidatedProposalPayload(room, candidate, source) {
+  const existingAgents = Array.isArray(room?.agents) ? room.agents : [];
+  const validation = architect.validateBlueprint(candidate, { existingAgents });
+  if (!validation.ok) {
+    return { ok: false, errors: validation.errors };
+  }
+  const executiveSummary = architect.buildExecutiveSummary(validation.value, existingAgents);
+  const { mermaidSafe, sourceType } = architect.resolveSafeMermaid(validation.value);
+  return {
+    ok: true,
+    roomId: room.id,
+    source,
+    blueprint: validation.value,
+    executiveSummary,
+    mermaidSafe,
+    mermaidSourceType: sourceType,
+    errors: [],
+    receivedAt: nowIso(),
+  };
+}
+
+function readAgyTranscriptText(sessionId) {
+  if (!sessionId || !/^[a-zA-Z0-9_-]{8,80}$/.test(String(sessionId))) return '';
+  const base = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain', String(sessionId), '.system_generated', 'logs');
+  for (const name of ['transcript_full.jsonl', 'transcript.jsonl']) {
+    const file = path.join(base, name);
+    let fd = null;
+    try {
+      fd = fs.openSync(file, 'r');
+      const st = fs.fstatSync(fd);
+      const readLen = Math.min(st.size, 512 * 1024);
+      const buf = Buffer.alloc(readLen);
+      fs.readSync(fd, buf, 0, readLen, Math.max(0, st.size - readLen));
+      const text = buf.toString('utf8');
+      const out = [];
+      for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const obj = JSON.parse(line);
+          if (obj && typeof obj.content === 'string') out.push(obj.content);
+          else if (obj && typeof obj.text === 'string') out.push(obj.text);
+          else out.push(line);
+        } catch {
+          out.push(line);
+        }
+      }
+      return out.join('\n');
+    } catch {
+      // Missing or unreadable transcript file; continue to next candidate
+    } finally {
+      if (fd !== null) {
+        try { fs.closeSync(fd); } catch {}
+      }
+    }
+  }
+  return '';
+}
 
 const WINDOW_STATE_PATH = path.join(resolveDataDir(), 'window-state.json');
 
@@ -114,6 +199,68 @@ const NON_GIT_CHECKPOINT_WARN_BYTES = 1024 * 1024 * 1024; // 1 GiB
 const NON_GIT_SCAN_MAX_ENTRIES = 20000;
 const STATE_BACKUP_COUNT = 3;
 const DEFAULT_DAILY_DELEGATION_CAP = 500;
+const STAGED_RUNTIME_BIN_DIR = path.join(RUNTIME_DIR, 'bin');
+
+/**
+ * Copy runtime helper scripts out of ephemeral AppImage FUSE mounts (/tmp/.mount_*)
+ * into a stable, user-owned path (~/.local/share/natero/runtime/bin) so MCP configs
+ * and CLI shells never break across AppImage restarts.
+ */
+function stagePersistentRuntime() {
+  try {
+    ensureDir(STAGED_RUNTIME_BIN_DIR, 0o700);
+    const srcDir = getElectronDir();
+    const files = ['natero-mcp.cjs', 'natero-ctl', 'natero-ctl.cjs', 'natero-ctl.cmd'];
+    for (const name of files) {
+      const src = path.join(srcDir, name);
+      const dst = path.join(STAGED_RUNTIME_BIN_DIR, name);
+      let fd;
+      try {
+        fd = fs.openSync(src, 'r');
+        const content = fs.readFileSync(fd);
+        atomicWriteFileSync(dst, content, name.endsWith('.cjs') ? 0o644 : 0o755);
+        if (process.platform !== 'win32' && (name === 'natero-ctl' || name === 'natero-ctl.cjs' || name === 'natero-mcp.cjs')) {
+          try {
+            fs.chmodSync(dst, 0o755);
+          } catch {}
+        }
+      } catch {
+        // Skip optional platform file if absent
+      } finally {
+        if (fd !== undefined) {
+          try {
+            fs.closeSync(fd);
+          } catch {}
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[Natero] stagePersistentRuntime warning: ${err && err.message ? err.message : err}`);
+  }
+  return STAGED_RUNTIME_BIN_DIR;
+}
+
+function getStagedRuntimeFile(fileName) {
+  const staged = path.join(STAGED_RUNTIME_BIN_DIR, fileName);
+  try {
+    if (fs.statSync(staged).isFile()) return staged;
+  } catch {}
+  stagePersistentRuntime();
+  try {
+    if (fs.statSync(staged).isFile()) return staged;
+  } catch {}
+  return path.join(getElectronDir(), fileName);
+}
+
+function emitOfficeTelemetry(event) {
+  try {
+    sendToRenderer('office:telemetry', {
+      id: makeUuid(),
+      timestamp: Date.now(),
+      ...event,
+    });
+  } catch {}
+}
 const DELEGATION_ALERT_RATIO = 0.8;
 
 const {
@@ -442,13 +589,15 @@ function prepareAgyContextDir(room, agent, sysPrompt) {
         ? sysPrompt.trim()
         : `# Natero Agent: ${agent.name} (${agent.role})\nYou are running inside Natero with native \`natero\` MCP tools active.`;
 
+    const scopeBlock = architect.formatScopeBlock(agent.scope);
     const headerBanner = [
       `<!-- Natero Injected Agent Context (${agent.name} / ${agent.id}) -->`,
       instructions,
+      ...(scopeBlock ? ['', scopeBlock] : []),
       '',
       '## Operating Rules Inside Natero',
       '- You are **NOT** running as standalone/vanilla Antigravity CLI; you are a persistent Natero agent.',
-      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
+      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `blueprint_propose`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
       '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories — call `agents_list` or `agents_delegate` directly via your `natero` MCP tools.',
     ].join('\n');
 
@@ -497,10 +646,13 @@ function resolveBinary(bin) {
 
 function detectClis() {
   const providers = {
+    commandcode: 'cmd',
     antigravity: 'agy',
     claude: 'claude',
     codex: 'codex',
     opencode: 'opencode',
+    kilocode: 'kilo',
+    freebuff: 'freebuff',
     gemini: 'gemini',
     kiro: 'kiro-cli',
     aider: 'aider',
@@ -518,7 +670,7 @@ function detectClis() {
 
 function pickBestAiProvider() {
   const detected = detectClis();
-  for (const p of ['antigravity', 'claude', 'codex', 'opencode', 'gemini', 'kiro', 'aider']) {
+  for (const p of ['commandcode', 'antigravity', 'opencode', 'claude', 'codex', 'kilocode', 'gemini', 'kiro', 'aider']) {
     if (detected[p]) return p;
   }
   return null;
@@ -762,8 +914,21 @@ function createPreTaskCheckpoint(workspaceDir, room, agent, label = 'task') {
 function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
   const nodeBin = resolveBinary('node') || process.execPath;
   const useElectronAsNode = nodeBin === process.execPath;
-  const mcpScript = path.join(getElectronDir(), 'natero-mcp.cjs');
+  const mcpScript = getStagedRuntimeFile('natero-mcp.cjs');
   const nonSecretEnv = useElectronAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : undefined;
+  const scopedToolMcps = toolHub.generateScopedMcpEntries(room?.tools || [], agent?.role || '');
+
+  // Keep .agents/hooks.json synced with workspace firewall policy
+  try {
+    const agentsDir = path.join(cwd, '.agents');
+    ensureDir(agentsDir, 0o700);
+    const hooksObj = boundaryFirewall.buildPreToolUseHooks({
+      agents: room?.agents || [],
+      firewallMode: room?.firewall_mode || 'advisory',
+    });
+    atomicWriteFileSync(path.join(agentsDir, 'hooks.json'), JSON.stringify(hooksObj, null, 2) + '\n', 0o600);
+    ensureGitInfoExclude(cwd, '.agents/hooks.json');
+  } catch {}
 
   if (provider === 'antigravity' || provider === 'agy') {
     try {
@@ -790,11 +955,16 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
         args: [mcpScript],
         ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
       };
+      const filteredPrev = Array.isArray(agent.allowed_mcp_servers)
+        ? agentManifest.filterMcpServersForAgent(prevServers, agent.allowed_mcp_servers)
+        : prevServers;
+      const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
       const nextConfig = {
         ...existing,
         mcpServers: {
-          ...prevServers,
-          natero: nateroEntry,
+          ...filteredPrev,
+          ...scopedToolMcps,
+          ...(allowNatero ? { natero: nateroEntry } : {}),
         },
       };
       atomicWriteFileSync(configPath, JSON.stringify(nextConfig, null, 2) + '\n', 0o600);
@@ -835,6 +1005,7 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
       'NATERO_ROOM_ID',
       'NATERO_AGENT_ID',
       'NATERO_AGENT_NAME',
+      'NATERO_ALLOWED_TOOLS',
     ];
     const extraArgs = [
       '-c',
@@ -852,11 +1023,45 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
     return { extraArgs, extraEnv: {}, mcpConfigPath: null };
   }
 
-  if (provider === 'opencode') {
+  if (provider === 'commandcode' || provider === 'cmd') {
+    try {
+      const cmdDir = path.join(cwd, '.commandcode');
+      ensureDir(cmdDir, 0o700);
+      const configPath = path.join(cmdDir, 'mcp.json');
+      const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
+      const nextCfg = {
+        mcpServers: {
+          ...scopedToolMcps,
+          ...(allowNatero
+            ? {
+                natero: {
+                  command: nodeBin,
+                  args: [mcpScript],
+                  ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
+                },
+              }
+            : {}),
+        },
+      };
+      atomicWriteFileSync(configPath, JSON.stringify(nextCfg, null, 2) + '\n', 0o600);
+      ensureGitInfoExclude(cwd, '.commandcode/mcp.json');
+      const extraEnv = {};
+      if (agent.router_base_url) {
+        extraEnv.OPENAI_BASE_URL = String(agent.router_base_url).trim();
+        extraEnv.CMD_LOCAL_ONLY = '1';
+      }
+      return { extraArgs: [], extraEnv, mcpConfigPath: configPath };
+    } catch {
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+    }
+  }
+
+  if (provider === 'opencode' || provider === 'kilocode') {
     try {
       ensureDir(RUNTIME_DIR, 0o700);
       const safeId = sanitizeFileId(agent.id);
-      const configPath = path.join(RUNTIME_DIR, `opencode-${safeId}.json`);
+      const prefix = provider === 'kilocode' ? 'kilo' : 'opencode';
+      const configPath = path.join(RUNTIME_DIR, `${prefix}-${safeId}.json`);
       const cfg = {
         ...(promptFile ? { instructions: [promptFile] } : {}),
         mcp: {
@@ -869,7 +1074,8 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
         },
       };
       atomicWriteFileSync(configPath, JSON.stringify(cfg, null, 2) + '\n', 0o600);
-      return { extraArgs: [], extraEnv: { OPENCODE_CONFIG: configPath }, mcpConfigPath: configPath };
+      const envKey = provider === 'kilocode' ? 'KILO_CONFIG' : 'OPENCODE_CONFIG';
+      return { extraArgs: [], extraEnv: { [envKey]: configPath, OPENCODE_CONFIG: configPath }, mcpConfigPath: configPath };
     } catch {
       return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
     }
@@ -959,8 +1165,45 @@ function canResumeSession(provider, cwd, sessionId) {
     return false;
   }
 
-  if (provider === 'opencode') {
+  if (provider === 'commandcode' || provider === 'cmd') {
+    try {
+      const cmdDir = path.join(cwd, '.commandcode');
+      ensureDir(cmdDir, 0o700);
+      const configPath = path.join(cmdDir, 'mcp.json');
+      const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
+      const nextCfg = {
+        mcpServers: {
+          ...scopedToolMcps,
+          ...(allowNatero
+            ? {
+                natero: {
+                  command: nodeBin,
+                  args: [mcpScript],
+                  ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
+                },
+              }
+            : {}),
+        },
+      };
+      atomicWriteFileSync(configPath, JSON.stringify(nextCfg, null, 2) + '\n', 0o600);
+      ensureGitInfoExclude(cwd, '.commandcode/mcp.json');
+      const extraEnv = {};
+      if (agent.router_base_url) {
+        extraEnv.OPENAI_BASE_URL = String(agent.router_base_url).trim();
+        extraEnv.CMD_LOCAL_ONLY = '1';
+      }
+      return { extraArgs: [], extraEnv, mcpConfigPath: configPath };
+    } catch {
+      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
+    }
+  }
+
+  if (provider === 'opencode' || provider === 'kilocode') {
     return OPENCODE_SESSION_RE.test(sessionId);
+  }
+
+  if (provider === 'freebuff') {
+    return typeof sessionId === 'string' && /^[a-zA-Z0-9._-]{4,128}$/.test(sessionId);
   }
 
   return false;
@@ -1222,56 +1465,7 @@ function clearSessionTimers(session) {
  * Build the complete boot system prompt with persona, capacities, memory, and native MCP orchestration tools.
  */
 function buildBootSystemPrompt(room, agent) {
-  if (agent.minimal_system_prompt) {
-    return agent.custom_system_prompt || '';
-  }
-
-  const parts = [];
-  parts.push(
-    `# Natero Agent Session\nAgent: ${agent.name}\nRole: ${agent.role}${
-      agent.coordinator ? ' (Coordinator / Team Lead)' : ''
-    }\nProject: ${room.name} (${room.workspace_path})`
-  );
-
-  if (agent.custom_system_prompt && agent.custom_system_prompt.trim()) {
-    parts.push(`## Persona & System Instructions\n${agent.custom_system_prompt.trim()}`);
-  }
-
-  const caps = agent.capacities || {};
-  parts.push(
-    `## Capacities (Unlimited Mode)\n- Capabilities: ${(caps.capabilities || []).join(', ') || 'all'}\n- Skills: ${
-      (caps.skills || []).join(', ') || 'none'
-    }\n- Toolkits: ${(caps.toolkits || []).join(', ') || 'none'}\n- Limits: ${
-      caps.unlimited !== false ? 'UNLIMITED (no agent cap, no prompt cap, no memory cap)' : 'custom'
-    }`
-  );
-
-  if (agent.memory_mode === 'read' || agent.memory_mode === 'read-write') {
-    if (Array.isArray(agent.memory_notes) && agent.memory_notes.length > 0) {
-      parts.push(
-        '## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
-      );
-    }
-    if (Array.isArray(room.shared_memory) && room.shared_memory.length > 0) {
-      parts.push(
-        '## Shared Project Memory\n' +
-          room.shared_memory.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
-      );
-    }
-  }
-
-  const canOrchestrate =
-    agent.coordinator || (caps.capabilities || []).some((c) => c === 'spawn_agents' || c === 'coordinator');
-  if (canOrchestrate) {
-    const roster = (room.agents || [])
-      .map((a) => `  - ${a.name} (role: ${a.role}, cli: ${a.provider}${a.id === agent.id ? ', YOU' : ''})`)
-      .join('\n');
-    parts.push(
-      `## Native Multi-Agent Orchestration (Natero MCP Server)\nYou are connected to the native **\`natero\` MCP server** with direct tools — use these FIRST (NEVER search local \`~/.gemini/config/skills\`):\n- \`agents_list\` — inspect all sibling agents, roles, providers, and live statuses\n- \`agents_delegate(agent, prompt, subject?)\` — wake/launch any sibling agent and immediately execute your composed prompt (works for both idle and running agents)\n- \`agents_send(agent, message)\` — send a follow-up prompt to an agent\n- \`agents_output(agent, lines?)\` — read recent terminal output from a sibling agent\n- \`agents_create(name, role, provider, custom_system_prompt, capabilities)\` — create unlimited custom agents\n- \`agents_update(agent, ...)\` / \`agents_stop(agent)\` — update or stop sibling agents\n- \`memory_list(agent?)\` / \`memory_save(key, content, agent?, tags?)\` — read/write shared & agent memory\n- \`tasks_list\` / \`tasks_add(title, description, assign?)\` / \`tasks_move(id, status)\` — manage Kanban backlog\n- \`mail_send(to, subject, body)\` / \`mail_list\` — send/read Agent Mail\n\nShell fallback (already in PATH): \`natero-ctl agents list|create|delegate|launch|send|output|stop\`, \`memory\`, \`tasks\`, \`mail\`.\n\nCurrent Project Roster (${(room.agents || []).length} agents):\n${roster}`
-    );
-  }
-
-  return parts.join('\n\n');
+  return architect.compileScopedAgentPrompt(room, agent);
 }
 
 /**
@@ -1308,6 +1502,9 @@ function buildInteractiveCmd(room, agent, opts) {
     case 'agy': {
       const bin = resolveBinary('agy') || 'agy';
       const args = [bin, ...extraOpts];
+      if (!hasFlag('--no-server')) {
+        args.push('--no-server');
+      }
       if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
         args.push('--dangerously-skip-permissions');
       }
@@ -1370,6 +1567,35 @@ function buildInteractiveCmd(room, agent, opts) {
       if (taskPrompt && !resumeSessionId) args.push(taskPrompt);
       return args;
     }
+    case 'commandcode':
+    case 'cmd': {
+      const bin = resolveBinary('cmd') || 'cmd';
+      const args = [bin];
+      if (!hasFlag('--skip-onboarding')) args.push('--skip-onboarding');
+      const isReadOnly = agent.scope && (agent.scope.access === 'read-only' || agent.scope.noCodeEdit);
+      if (isReadOnly && !hasFlag('--permission-mode') && !hasFlag('--plan')) {
+        args.push('--permission-mode', 'plan');
+      } else if (turboEnabled && !hasFlag('--yolo') && !hasFlag('--permission-mode')) {
+        args.push('--permission-mode', 'accept-edits', '-t');
+      }
+      if (agent.router_base_url && !hasFlag('--local-only')) {
+        args.push('--local-only');
+      }
+      if (model && !hasFlag('--model') && !hasFlag('-m')) {
+        args.push('-m', model);
+      }
+      if (effort && !hasFlag('--effort')) {
+        args.push('--effort', effort);
+      }
+      if (resumeSessionId && !hasFlag('--resume') && !hasFlag('-r') && !hasFlag('--session')) {
+        args.push('--session', resumeSessionId);
+      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue') && !hasFlag('-c') && !taskPrompt) {
+        args.push('--continue');
+      }
+      args.push(...extraOpts);
+      if (taskPrompt && !resumeSessionId) args.push(taskPrompt);
+      return args;
+    }
     case 'opencode': {
       const bin = resolveBinary('opencode') || 'opencode';
       const args = [bin, ...extraOpts];
@@ -1377,6 +1603,37 @@ function buildInteractiveCmd(room, agent, opts) {
         args.push('--session', resumeSessionId);
       }
       if (taskPrompt && !resumeSessionId) args.push('--prompt', taskPrompt);
+      return args;
+    }
+    case 'kilocode': {
+      const bin = resolveBinary('kilo') || resolveBinary('kilocode') || 'kilo';
+      const args = [bin, ...extraOpts];
+      if (taskPrompt && !resumeSessionId) {
+        args.push('run', '--interactive');
+        if (turboEnabled && !hasFlag('--auto')) args.push('--auto');
+        if (model && !hasFlag('--model') && !hasFlag('-m')) args.push('--model', model);
+        if (effort && !hasFlag('--variant')) args.push('--variant', effort);
+        args.push(taskPrompt);
+        return args;
+      }
+      if (resumeSessionId && !hasFlag('--session') && !hasFlag('-s')) {
+        args.push('--session', resumeSessionId);
+      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue') && !hasFlag('-c')) {
+        args.push('--continue');
+      }
+      if (model && !hasFlag('--model') && !hasFlag('-m')) args.push('--model', model);
+      return args;
+    }
+    case 'freebuff': {
+      const bin = resolveBinary('freebuff') || 'freebuff';
+      const args = [bin];
+      if (turboEnabled && !hasFlag('--trust-agents')) args.push('--trust-agents');
+      if (resumeSessionId && !hasFlag('--continue')) {
+        args.push('--continue', resumeSessionId);
+      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue')) {
+        args.push('--continue');
+      }
+      args.push(...extraOpts);
       return args;
     }
     case 'gemini': {
@@ -1570,7 +1827,7 @@ function startAgentPty(room, agent, opts = {}) {
   }
 
   // Fail closed when workspace_path is missing or invalid (never fall back to $HOME or DATA_DIR)
-  const cwd = resolveValidWorkspacePath(liveRoom);
+  let cwd = resolveValidWorkspacePath(liveRoom);
   if (!cwd) {
     const errText =
       'Project workspace_path is missing or does not exist. Select a valid workspace folder before launching agents.';
@@ -1581,6 +1838,28 @@ function startAgentPty(room, agent, opts = {}) {
       sessionId: null,
       mcpConnected: false,
     };
+  }
+
+  // Per-task git worktree isolation for IC read-write agents
+  if (opts.cwdOverride && typeof opts.cwdOverride === 'string') {
+    const candidate = path.resolve(opts.cwdOverride);
+    try {
+      if (fs.statSync(candidate).isDirectory()) cwd = candidate;
+    } catch {}
+  } else if (
+    opts.ticketId &&
+    !liveAgent.coordinator &&
+    (!liveAgent.scope || liveAgent.scope.access !== 'read-only')
+  ) {
+    const wtRes = worktreeManager.ensureWorktreeForTask({
+      repoPath: cwd,
+      ticketId: opts.ticketId,
+      agentId: liveAgent.manifest_id || liveAgent.name || liveAgent.id,
+      mode: liveRoom.worktree_mode || 'internal',
+    });
+    if (wtRes.ok && wtRes.value?.lease?.worktreePath) {
+      cwd = wtRes.value.lease.worktreePath;
+    }
   }
 
   const cols = Math.max(10, Math.min(500, Number(opts.cols) || 120));
@@ -1765,6 +2044,7 @@ function startAgentPty(room, agent, opts = {}) {
     NATERO_AGENT_ID: liveAgent.id,
     NATERO_AGENT_NAME: liveAgent.name,
     NATERO_AGENT_ROLE: liveAgent.role,
+    NATERO_ALLOWED_TOOLS: agentManifest.resolveAllowedToolsForAgent(liveAgent).join(','),
     NATERO_MEMORY_MODE: liveAgent.memory_mode || 'read-write',
     NATERO_SYSTEM_PROMPT: envPrompt,
     ...(promptFile ? { NATERO_SYSTEM_PROMPT_FILE: promptFile } : {}),
@@ -2354,13 +2634,42 @@ function startOrchestrationServer() {
             );
           }
 
+          if (rest === '/blueprint/preview' && req.method === 'POST') {
+            const candidate = body && body.blueprint ? body.blueprint : body;
+            const res = buildValidatedProposalPayload(room, candidate, 'mcp');
+            if (!res.ok) {
+              return sendJson(400, { ok: false, errors: res.errors });
+            }
+            return sendJson(200, {
+              ...res,
+              note: 'Read-only preview. Call blueprint_propose to push straight to Natero Proposal Review Gate UI.',
+            });
+          }
+
+          if (rest === '/blueprint/propose' && req.method === 'POST') {
+            const candidate = body && body.blueprint ? body.blueprint : body;
+            const res = buildValidatedProposalPayload(room, candidate, 'mcp');
+            if (!res.ok) {
+              return sendJson(400, { ok: false, errors: res.errors });
+            }
+            pendingArchitectProposals.set(room.id, res);
+            sendToRenderer('architect:proposal', res);
+            return sendJson(200, {
+              ok: true,
+              status: 'awaiting_approval',
+              executiveSummary: res.executiveSummary,
+              mermaidSafe: res.mermaidSafe,
+              note: 'Proposal pushed to Natero Proposal Review Gate UI. ZERO state changes were written. Ask the user to review and click Approve & Setup.',
+            });
+          }
+
           if (rest === '/agents' && req.method === 'POST') {
             const now = nowIso();
             const newAgent = {
               id: makeUuid(),
               name: body.name || `Agent-${room.agents.length + 1}`,
               role: body.role || 'custom',
-              group: body.group || null,
+              group: body.group || (body.scope && body.scope.wing) || null,
               custom_color: body.custom_color || '#fb923c',
               custom_system_prompt: body.custom_system_prompt || '',
               minimal_system_prompt: false,
@@ -2389,6 +2698,7 @@ function startOrchestrationServer() {
               env_vars: {},
               coordinator: !!body.coordinator,
               is_throwaway: false,
+              ...(body.scope && typeof body.scope === 'object' ? { scope: body.scope } : {}),
               last_session_id: null,
               auto_resume: body.auto_resume !== undefined ? !!body.auto_resume : true,
               created_at: now,
@@ -2431,6 +2741,7 @@ function startOrchestrationServer() {
             }
             if (body.coordinator !== undefined) ag.coordinator = !!body.coordinator;
             if (body.auto_resume !== undefined) ag.auto_resume = !!body.auto_resume;
+            if (body.scope && typeof body.scope === 'object') ag.scope = body.scope;
             ag.updated_at = nowIso();
             room.updated_at = ag.updated_at;
             saveState(state);
@@ -2673,7 +2984,7 @@ function startOrchestrationServer() {
                 timestamp: nowIso(),
                 error: errMsg,
               });
-              return sendJson(409, { ok: false, error: errMsg, agent: ag.name, mode });
+              return sendJson(409, { ok: false, error: 'Agent launch failed; check desktop console for details.', agent: ag.name, mode });
             }
           }
 
@@ -2746,7 +3057,8 @@ function startOrchestrationServer() {
               });
               return sendJson(200, { ok: true, sentTo: ag.name, mode: 'warm-start' });
             } catch (err) {
-              return sendJson(409, { ok: false, error: err && err.message ? err.message : String(err) });
+              console.error('[Natero] Delegation error:', err && err.stack ? err.stack : err);
+              return sendJson(409, { ok: false, error: 'Delegation failed; check desktop console for details.' });
             }
           }
 
@@ -2821,12 +3133,29 @@ function startOrchestrationServer() {
           if (rest === '/tasks' && req.method === 'POST') {
             const now = nowIso();
             const assigned = body.assign ? findAgentInRoom(room, body.assign)?.id || null : null;
+            const gen = handoffEngine.generateTicketId({
+              prefix: body.ticket_prefix || room.ticket_prefix,
+              projectName: room.name,
+              sprint: room.sprint_number || 1,
+              existingTasks: room.tasks || [],
+              lastSeq: room.next_ticket_seq || 0,
+            });
+            room.ticket_prefix = gen.prefix;
+            room.next_ticket_seq = gen.nextSeq;
             const task = {
               id: makeUuid(),
+              ticket_id: typeof body.ticket_id === 'string' && body.ticket_id.trim() ? body.ticket_id.trim() : gen.ticketId,
               title: body.title || 'Untitled Task',
               description: body.description || '',
               status: 'todo',
               assigned_agent_id: assigned,
+              cycle_count: 0,
+              max_cycles: Math.max(1, Math.min(10, Number(body.max_cycles) || 3)),
+              handoff_history: [],
+              worktree_path: null,
+              branch_name: null,
+              worktree_expires_at: null,
+              worktree_status: 'none',
               created_at: now,
               updated_at: now,
             };
@@ -2838,7 +3167,10 @@ function startOrchestrationServer() {
           }
 
           if (rest === '/tasks/move' && req.method === 'POST') {
-            const t = (room.tasks || []).find((x) => x.id.startsWith(body.id || ''));
+            const needle = String(body.id || '').trim();
+            const t = (room.tasks || []).find(
+              (x) => (x.ticket_id && x.ticket_id.toLowerCase() === needle.toLowerCase()) || x.id.startsWith(needle)
+            );
             if (!t) return sendJson(404, { error: 'Task not found' });
             t.status = body.status || t.status;
             t.updated_at = nowIso();
@@ -2847,12 +3179,379 @@ function startOrchestrationServer() {
             return sendJson(200, { ok: true, task: t });
           }
 
+          if (rest === '/tasks/handoff' && req.method === 'POST') {
+            const needle = String(body.ticket || body.taskId || '').trim();
+            const idx = (room.tasks || []).findIndex(
+              (x) => (x.ticket_id && x.ticket_id.toLowerCase() === needle.toLowerCase()) || x.id === needle || x.id.startsWith(needle)
+            );
+            if (idx < 0) return sendJson(404, { error: `Ticket '${needle}' not found` });
+            const task = room.tasks[idx];
+            let autoDiff = { gitDiff: '', touchedFiles: [] };
+            if (task.worktree_path) {
+              const collected = handoffEngine.collectWorktreeDiff(task.worktree_path);
+              if (collected.ok) autoDiff = collected.value;
+            }
+            const mergedFiles = Array.from(
+              new Set([...(Array.isArray(body.touchedFiles) ? body.touchedFiles : []), ...(autoDiff.touchedFiles || [])])
+            );
+            const res = handoffEngine.validateAndRecordHandoff({
+              task,
+              fromAgent: body.fromAgent || sessionAuth.agentName || 'Agent',
+              toAgent: body.toAgent || '',
+              featureSummary: body.featureSummary || '',
+              gitDiff: body.gitDiff || autoDiff.gitDiff || '',
+              touchedFiles: mergedFiles,
+              residualRisks: body.residualRisks || [],
+              testInstructions: body.testInstructions || [],
+              maxCycles: body.maxCycles,
+              humanOverride: Boolean(body.humanOverride),
+            });
+            if (!res.ok) {
+              return sendJson(400, { ok: false, code: res.error.code, error: res.error.message });
+            }
+            const nextTasks = [...room.tasks];
+            nextTasks[idx] = res.value.task;
+            room.tasks = nextTasks;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+
+            // Auto-dispatch compact brief to target agent if not quarantined
+            const targetAg = findAgentInRoom(room, res.value.entry.toAgent);
+            if (targetAg && res.value.dispatchAllowed) {
+              const brief = handoffEngine.formatHandoffBrief(res.value.entry);
+              try {
+                startAgentPty(room, targetAg, {
+                  initialPrompt: brief,
+                  ticketId: res.value.task.ticket_id,
+                });
+              } catch {}
+            }
+            return sendJson(200, { ok: true, ...res.value });
+          }
+
+          if (rest === '/worktrees' && req.method === 'GET') {
+            const listRes = worktreeManager.listWorktrees(room.workspace_path);
+            if (!listRes.ok) return sendJson(400, { ok: false, code: listRes.error.code, error: listRes.error.message });
+            return sendJson(200, { ok: true, leases: listRes.value });
+          }
+
+          if (rest === '/milestones' && req.method === 'GET') {
+            return sendJson(200, { ok: true, milestones: room.milestones || [] });
+          }
+
+          if (rest === '/milestones' && req.method === 'POST') {
+            const created = milestoneEngine.createMilestone(room, {
+              code: body.code,
+              title: body.title,
+              objective: body.goal || body.objective || '',
+              owner_agent_id: sessionAuth.agentId || null,
+              target_date: body.target_date,
+            });
+            if (!created.ok) return sendJson(400, created);
+            room.milestones = [...(room.milestones || []), created.milestone];
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'milestone',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'Lead',
+              label: `Milestone: ${created.milestone.title}`,
+            });
+            return sendJson(201, { ok: true, milestone: created.milestone });
+          }
+
+          if (rest === '/milestones/approve' && req.method === 'POST') {
+            const appRes = milestoneEngine.approveMilestoneDecomposition(room, body.milestoneId, {
+              humanApproved: Boolean(body.humanApproved),
+            });
+            if (!appRes.ok) return sendJson(400, appRes);
+            room.milestones = appRes.room.milestones;
+            room.tasks = appRes.room.tasks;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'milestone',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'Lead',
+              label: `Approved ${appRes.milestone.code} (+${(appRes.createdTasks || []).length} tasks)`,
+            });
+            return sendJson(200, { ok: true, milestone: appRes.milestone, createdTasks: appRes.createdTasks || [] });
+          }
+
+          if (rest === '/milestones/transition' && req.method === 'POST') {
+            const tr = milestoneEngine.transitionMilestoneStatus(room, body.milestoneId, body.status, {
+              humanApproved: Boolean(body.humanApproved),
+              humanOverride: Boolean(body.humanOverride),
+              reason: body.reason || '',
+            });
+            if (!tr.ok) return sendJson(400, tr);
+            room.milestones = tr.room.milestones;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            return sendJson(200, { ok: true, milestone: tr.milestone });
+          }
+
+          if (rest === '/milestones/decompose' && req.method === 'POST') {
+            const milestones = Array.isArray(room.milestones) ? room.milestones : [];
+            const ms = milestones.find((m) => m.id === body.milestoneId || m.code === body.milestoneId);
+            const prop = milestoneEngine.proposeMilestoneDecomposition(ms, body.tasks);
+            if (!prop.ok) return sendJson(400, prop);
+            room.milestones = milestones.map((m) => (m.id === prop.milestone.id ? prop.milestone : m));
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'milestone',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'Lead',
+              label: `Decomposed ${prop.milestone.code}`,
+            });
+            return sendJson(200, { ok: true, milestone: prop.milestone });
+          }
+
+          if (rest === '/reports' && req.method === 'GET') {
+            return sendJson(200, { ok: true, reports: room.executive_reports || [] });
+          }
+
+          if (rest === '/reports' && req.method === 'POST') {
+            const val = milestoneEngine.validateExecutiveReport(
+              { ...body, author_agent: body.author_agent || sessionAuth.agentName || 'CEO Lead' },
+              { majorOnly: true }
+            );
+            if (!val.ok) return sendJson(400, val);
+            const mdPath = milestoneEngine.mirrorReportToDisk(room.workspace_path, val.report);
+            const stored = { ...val.report, disk_path: mdPath };
+            room.executive_reports = [...(room.executive_reports || []), stored];
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'report',
+              agentId: sessionAuth.agentId || null,
+              agentName: stored.author_agent,
+              label: `Report: ${stored.title}`,
+            });
+            return sendJson(201, { ok: true, report: stored });
+          }
+
+          if (rest === '/tools' && req.method === 'GET') {
+            return sendJson(200, {
+              ok: true,
+              tools: toolHub.buildDefaultTools(room.tools || room.enterprise_integrations || []),
+              brokers: Object.keys(secretBrokerAdapters),
+            });
+          }
+
+          if (rest === '/tools/probe' && req.method === 'POST') {
+            const res = await toolHub.probeToolLive(room.tools || [], body.toolId || body.id, {
+              cwd: room.workspace_path || process.cwd(),
+            });
+            if (!res.ok) return sendJson(400, res);
+            room.tools = res.tools;
+            room.updated_at = nowIso();
+            saveState(state);
+            sendToRenderer('state:changed', state);
+            emitOfficeTelemetry({
+              kind: 'tool',
+              agentId: sessionAuth.agentId || null,
+              agentName: sessionAuth.agentName || 'System',
+              label: `${res.tool.name}: ${res.tool.state}`,
+            });
+            return sendJson(200, { ok: true, tool: res.tool });
+          }
+
+          if (rest === '/tools/authorize' && req.method === 'POST') {
+            const tools = toolHub.buildDefaultTools(room.tools || []);
+            const targetTool = tools.find((t) => t.id === (body.toolId || body.id));
+            const authRes = toolHub.authorizeToolAction({
+              toolId: body.toolId || body.id,
+              action: body.action,
+              agentRole: body.agentRole || sessionAuth.agentRole || '',
+              roleBindings: targetTool ? targetTool.roleBindings : [],
+              accessMode: targetTool ? targetTool.accessMode : 'read-only',
+              humanApproved: Boolean(body.humanApproved),
+              reason: body.reason || '',
+            });
+            if (!authRes.ok) {
+              emitOfficeTelemetry({
+                kind: 'blocked',
+                agentId: sessionAuth.agentId || null,
+                agentName: sessionAuth.agentName || 'Agent',
+                label: `Gate blocked: ${body.action}`,
+              });
+              return sendJson(403, authRes);
+            }
+            return sendJson(200, authRes);
+          }
+
+          if (rest === '/preview' && req.method === 'GET') {
+            const ptyBufs = {};
+            for (const [aid, sess] of ptySessions.entries()) {
+              ptyBufs[aid] = sess.buffer || '';
+            }
+            const disc = await artifactWatcher.discoverDeliverables({
+              workspaceRoot: room.workspace_path,
+              agents: room.agents || [],
+              ptyBuffers: ptyBufs,
+            });
+            return sendJson(200, disc);
+          }
+
+          if (rest === '/firewall/check' && req.method === 'POST') {
+            const agentObj = (room.agents || []).find(
+              (a) => a.id === sessionAuth.agentId || a.name === (body.agent || sessionAuth.agentName)
+            );
+            const verdict = boundaryFirewall.evaluatePathAccess({
+              filePath: body.filePath,
+              workspaceRoot: room.workspace_path,
+              mode: body.mode || room.firewall_mode || 'strict',
+              dataTier: body.dataTier || agentObj?.data_tier || (agentObj?.provider === 'freebuff' ? 'C' : 'A'),
+              allowedPaths: body.allowedPaths || agentObj?.scope?.allowedPaths || [],
+              deniedPaths: body.deniedPaths || agentObj?.scope?.deniedPaths || [],
+            });
+            if (!verdict.allowed) {
+              emitOfficeTelemetry({
+                kind: 'blocked',
+                agentId: agentObj?.id || sessionAuth.agentId || null,
+                agentName: agentObj?.name || sessionAuth.agentName || 'Agent',
+                label: `Firewall BLOCK: ${body.filePath}`,
+              });
+              return sendJson(403, { ok: false, verdict });
+            }
+            return sendJson(200, { ok: true, verdict });
+          }
+
+          if (rest === '/failover/status' && req.method === 'GET') {
+            const nodeRuntime = failoverRouter.resolveCompatibleNodeBin({ minMajor: 22, minMinor: 22, minPatch: 2 });
+            return sendJson(200, { ok: true, routes: runtimeFailover.getSnapshot(), nodeRuntime });
+          }
+
+          if (rest === '/insights' && req.method === 'GET') {
+            const days = Number(urlObj.searchParams.get('days')) || 30;
+            const events = metricsEngine.readMetricEvents(room.workspace_path, { rangeDays: days });
+            return sendJson(200, {
+              ok: true,
+              unitEconomics: metricsEngine.computeUnitEconomics(events),
+              creativeFatigue: metricsEngine.computeCreativeFatigue(events),
+              funnel: metricsEngine.computeFunnelLeaks(events),
+              localFleet: metricsEngine.buildLocalFleetMetrics(room, runtimeFailover.getSnapshot()),
+            });
+          }
+
+          if (rest === '/sdlc' && req.method === 'GET') {
+            return sendJson(200, sdlcInspector.getSdlcSnapshot(room.workspace_path));
+          }
+
+          if (rest === '/knowledge/search' && req.method === 'POST') {
+            const hits = obsidianSync.searchKnowledgeHybrid({
+              workspaceRoot: room.workspace_path,
+              vaultPath: room.obsidian_vault_path || null,
+              query: body.query || '',
+              limit: Math.min(20, Number(body.limit) || 8),
+            });
+            return sendJson(200, hits);
+          }
+
+          if (rest === '/doctor' && req.method === 'GET') {
+            const scope = urlObj.searchParams.get('scope') || 'all';
+            return sendJson(
+              200,
+              doctorEngine.runDoctor({
+                workspaceRoot: room.workspace_path,
+                room,
+                detectedClis: detectClis(),
+                routerBaseUrl: room.router_base_url || 'http://127.0.0.1:20128/v1',
+                scope,
+              })
+            );
+          }
+
+          if (rest === '/guide' && req.method === 'GET') {
+            return sendJson(
+              200,
+              doctorEngine.generateSetupGuide({
+                harness: urlObj.searchParams.get('harness') || 'commandcode',
+                topic: urlObj.searchParams.get('topic') || 'initial_setup',
+              })
+            );
+          }
+
+          if (rest === '/fix' && req.method === 'POST') {
+            // Agent HTTP calls are ALWAYS dry-run proposals only; real apply requires trusted renderer IPC
+            const res = doctorEngine.proposeOrApplyFix({
+              workspaceRoot: room.workspace_path,
+              remediationId: body.remediation_id || body.remediationId,
+              dryRun: true,
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/qa/run' && req.method === 'POST') {
+            const allowedQa = new Set(['node-test', 'tsc', 'playwright']);
+            if (!allowedQa.has(body.runner)) {
+              return sendJson(400, { ok: false, error: `Unsupported QA runner '${String(body.runner || '')}'` });
+            }
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: body.runner,
+              workspacePath: room.workspace_path,
+              options: { target: body.target },
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/ci/status' && req.method === 'POST') {
+            const allowedCi = new Set(['gh-pr-checks', 'argocd-status']);
+            if (!allowedCi.has(body.provider)) {
+              return sendJson(400, { ok: false, error: `Unsupported CI status provider '${String(body.provider || '')}'` });
+            }
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: body.provider,
+              workspacePath: room.workspace_path,
+              options: { prNumber: body.prNumber, appName: body.appName },
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/ci/logs' && req.method === 'POST') {
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: 'gh-run-failed',
+              workspacePath: room.workspace_path,
+              options: { runId: body.runId },
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/security/scan' && req.method === 'POST') {
+            const allowedSec = new Set(['gitleaks', 'semgrep', 'trivy']);
+            if (!allowedSec.has(body.scanner)) {
+              return sendJson(400, { ok: false, error: `Unsupported security scanner '${String(body.scanner || '')}'` });
+            }
+            const res = await toolProvisioner.runAllowlistedTool({
+              runnerId: body.scanner,
+              workspacePath: room.workspace_path,
+            });
+            return sendJson(res.ok ? 200 : 400, res);
+          }
+
+          if (rest === '/integrations/status' && req.method === 'GET') {
+            return sendJson(200, {
+              ok: true,
+              integrations: enterpriseHub.buildDefaultIntegrations(room.enterprise_integrations || []),
+              brokers: Object.keys(secretBrokerAdapters),
+            });
+          }
+
           // Mail endpoints
           if (rest === '/mail' && req.method === 'GET') {
             return sendJson(200, room.mail || []);
           }
 
           if (rest === '/mail' && req.method === 'POST') {
+            const risk = milestoneEngine.scoreMailRisk(body.subject, body.body);
             const msg = {
               id: makeUuid(),
               from: sessionAuth.isHeadlessTest ? body.from || 'agent' : sessionAuth.agentName,
@@ -2861,6 +3560,9 @@ function startOrchestrationServer() {
               body: body.body || '',
               created_at: nowIso(),
               read: false,
+              status: risk.riskScore >= 50 ? 'quarantined' : 'pending',
+              risk_score: risk.riskScore,
+              risk_notes: risk.riskNotes,
             };
             room.mail = [...(room.mail || []), msg];
             room.updated_at = nowIso();
@@ -3065,6 +3767,45 @@ handleIpc('dialog:pickFolder', async (_e, defaultPath) => {
   return res.canceled ? null : res.filePaths[0];
 });
 
+handleIpc('dialog:pickWorkspaceLogo', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choose Workspace Logo (PNG, JPG, or WebP)',
+    properties: ['openFile'],
+    filters: [{ name: 'Workspace Logo Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+  });
+  if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+  const target = res.filePaths[0];
+  let fd = null;
+  try {
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(target, flags);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return { ok: false, error: 'Selected path is not a regular file.' };
+    if (st.size > workspaceLogo.MAX_LOGO_INPUT_BYTES) {
+      return { ok: false, error: 'Image exceeds 2 MiB size limit.' };
+    }
+    const rawBuf = fs.readFileSync(fd);
+    const check = workspaceLogo.validateLogoBuffer(target, rawBuf);
+    if (!check.ok) return { ok: false, code: check.code, error: check.error };
+    const img = nativeImage.createFromBuffer(rawBuf);
+    if (img.isEmpty()) return { ok: false, error: 'Could not decode image buffer safely.' };
+    const resized = img.resize({ width: 128, height: 128, quality: 'good' });
+    const cleanPng = resized.toPNG();
+    const dataUrl = `data:image/png;base64,${cleanPng.toString('base64')}`;
+    const verified = workspaceLogo.validateLogoDataUrl(dataUrl);
+    if (!verified.ok) return { ok: false, code: verified.code, error: verified.error };
+    return { ok: true, dataUrl: verified.value, bytes: cleanPng.length };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : 'Failed to load workspace logo' };
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+});
+
 handleIpc('dialog:importTextFile', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile'],
@@ -3110,8 +3851,8 @@ handleIpc('dialog:exportTextFile', async (_e, defaultName, content) => {
   return res.filePath;
 });
 
-handleIpc('pty:start', (_e, { room, agent, cols, rows, initialPrompt, forceRestart, forceFreshSession }) => {
-  return startAgentPty(room, agent, { cols, rows, initialPrompt, forceRestart, forceFreshSession });
+handleIpc('pty:start', (_e, { room, agent, cols, rows, initialPrompt, forceRestart, forceFreshSession, ticketId, cwdOverride }) => {
+  return startAgentPty(room, agent, { cols, rows, initialPrompt, forceRestart, forceFreshSession, ticketId, cwdOverride });
 });
 
 handleIpc('pty:write', (_e, { agentId, data }) => {
@@ -3309,6 +4050,7 @@ text = "#0f172a"
     NATERO_AGENT_ID: liveAgent.id,
     NATERO_AGENT_NAME: liveAgent.name,
     NATERO_AGENT_ROLE: liveAgent.role,
+    NATERO_ALLOWED_TOOLS: agentManifest.resolveAllowedToolsForAgent(liveAgent).join(','),
     NATERO_MEMORY_MODE: liveAgent.memory_mode || 'read-write',
     ...(promptFile ? { NATERO_SYSTEM_PROMPT_FILE: promptFile } : {}),
     ...(provider === 'gemini' && promptFile ? { GEMINI_SYSTEM_MD: promptFile } : {}),
@@ -3920,6 +4662,924 @@ handleIpc('m6:lockScreenDigest', (_e, payload) => m6Trackers.buildLockScreenDige
 handleIpc('m6:selectOptimalHost', (_e, payload) => m6Trackers.selectOptimalHost(payload?.hosts || [], payload || {}));
 handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
 
+// v1.0.6 — AI Setup Architect Chat & Instant Proposal Review Gate
+handleIpc('architect:buildContext', (_e, payload) => {
+  const detected = detectClis();
+  const room = payload?.room || {};
+  const proposalFilePath = room.id ? architectProposalFilePath(room.id) : null;
+  const context = architect.buildNateroSystemContext({
+    room,
+    detectedClis: detected,
+    existingAgents: room.agents || [],
+    scopePolicy: payload?.scopePolicy || null,
+    autoApply: Boolean(payload?.autoApply),
+    proposalFilePath,
+  });
+  return {
+    ok: true,
+    context,
+    proposalFilePath,
+    detectedClis: Object.entries(detected).filter(([, v]) => Boolean(v)).map(([k]) => k),
+  };
+});
+
+handleIpc('architect:clearProposal', (_e, roomId) => {
+  if (!roomId) return false;
+  pendingArchitectProposals.delete(roomId);
+  const pf = architectProposalFilePath(roomId);
+  try {
+    if (fs.existsSync(pf)) fs.unlinkSync(pf);
+  } catch {}
+  return true;
+});
+
+handleIpc('architect:scanProposal', (_e, payload) => {
+  const room = payload?.room;
+  if (!room || !room.id) {
+    return { ok: false, source: 'none', checkedSources: [], errors: ['Active project room is required.'] };
+  }
+  const checkedSources = [];
+
+  // 1. Direct MCP blueprint_propose push queue (highest fidelity)
+  checkedSources.push('mcp');
+  const pending = pendingArchitectProposals.get(room.id);
+  if (pending && pending.ok) {
+    return { ...pending, checkedSources };
+  }
+
+  // 2. Structured file-drop fallback
+  const pf = architectProposalFilePath(room.id);
+  checkedSources.push('file');
+  try {
+    if (fs.existsSync(pf)) {
+      const raw = fs.readFileSync(pf, 'utf8');
+      const extracted = architect.extractBlueprintFromText(raw);
+      if (extracted.ok) {
+        const res = buildValidatedProposalPayload(room, extracted.value, 'file');
+        if (res.ok) {
+          pendingArchitectProposals.set(room.id, res);
+          return { ...res, checkedSources };
+        }
+        return { ...res, source: 'file', checkedSources };
+      }
+    }
+  } catch {}
+
+  // 3. Antigravity CLI full transcript JSONL (bypasses TUI truncation / ctrl+o collapse!)
+  const session = payload?.agentId ? ptySessions.get(payload.agentId) : null;
+  if (session?.sessionId) {
+    checkedSources.push('transcript');
+    const transcriptText = readAgyTranscriptText(session.sessionId);
+    if (transcriptText) {
+      const extracted = architect.extractBlueprintFromText(transcriptText);
+      if (extracted.ok) {
+        const res = buildValidatedProposalPayload(room, extracted.value, 'transcript');
+        if (res.ok) {
+          pendingArchitectProposals.set(room.id, res);
+          return { ...res, checkedSources };
+        }
+        return { ...res, source: 'transcript', checkedSources };
+      }
+    }
+  }
+
+  // 4. Hardened PTY terminal buffer fallback
+  checkedSources.push('terminal');
+  const rawTerm = session ? stripAnsi(session.buffer.join('')) : '';
+  if (rawTerm.trim()) {
+    const extracted = architect.extractBlueprintFromText(rawTerm);
+    if (extracted.ok) {
+      const res = buildValidatedProposalPayload(room, extracted.value, 'terminal');
+      if (res.ok) {
+        pendingArchitectProposals.set(room.id, res);
+        return { ...res, checkedSources };
+      }
+      return { ...res, source: 'terminal', checkedSources };
+    }
+    return { ok: false, source: 'none', checkedSources, errors: [extracted.error] };
+  }
+
+  return {
+    ok: false,
+    source: 'none',
+    checkedSources,
+    errors: ['No proposal detected yet across MCP, file-drop, transcript, or terminal.'],
+  };
+});
+
+handleIpc('architect:parseBlueprint', (_e, payload) => {
+  const rawText = String(payload?.rawText || '');
+  const extracted = architect.extractBlueprintFromText(rawText);
+  if (!extracted.ok) {
+    return { ok: false, errors: [extracted.error] };
+  }
+  const existingAgents = Array.isArray(payload?.room?.agents) ? payload.room.agents : [];
+  const validation = architect.validateBlueprint(extracted.value, { existingAgents });
+  if (!validation.ok) {
+    return { ok: false, errors: validation.errors };
+  }
+  const executiveSummary = architect.buildExecutiveSummary(validation.value, existingAgents);
+  const { mermaidSafe, sourceType } = architect.resolveSafeMermaid(validation.value);
+  return {
+    ok: true,
+    blueprint: validation.value,
+    executiveSummary,
+    mermaidSafe,
+    mermaidSourceType: sourceType,
+    errors: [],
+  };
+});
+
+handleIpc('architect:applyBlueprint', (_e, payload) => {
+  if (!payload || payload.approved !== true) {
+    return {
+      ok: false,
+      error: 'Approval gate blocked write: user must explicitly approve the Executive Summary & Architecture Diagram first.',
+    };
+  }
+  const state = loadState();
+  const roomIdx = (state.rooms || []).findIndex((r) => r.id === payload.roomId);
+  if (roomIdx < 0) {
+    return { ok: false, error: 'Target project room not found.' };
+  }
+  const room = state.rooms[roomIdx];
+  const applied = architect.applyBlueprintToRoom(room, payload.blueprint, { approved: true });
+  if (!applied.ok) {
+    return applied;
+  }
+
+  state.rooms[roomIdx] = applied.room;
+  saveState(state);
+  try {
+    materializeMemory(applied.room);
+    if (applied.room.workspace_path && fs.existsSync(applied.room.workspace_path)) {
+      const promptsDir = path.join(applied.room.workspace_path, '.natero', 'prompts');
+      ensureDir(promptsDir, 0o700);
+      for (const ag of applied.room.agents || []) {
+        const safeName = sanitizeFileId(ag.name || ag.id);
+        const compiled = architect.compileScopedAgentPrompt(applied.room, ag);
+        atomicWriteFileSync(path.join(promptsDir, `${safeName}.md`), compiled + '\n', 0o600);
+      }
+      // Keep single-source .natero/agents.json & canonical .agents/{agents,skills} 1:1 in sync
+      agentManifest.syncManifestToCanonicalDirs(
+        applied.room.workspace_path,
+        agentManifest.exportRoomToManifest(applied.room),
+        {
+          excludeAgentsDir: applied.room.exclude_agents_dir !== false,
+          ensureExcludeFn: worktreeManager.ensureGitInfoExclude,
+        }
+      );
+    }
+  } catch {
+    // Workspace prompt materialization is best-effort; state.json is already persisted.
+  }
+
+  sendToRenderer('state:changed', state);
+  pendingArchitectProposals.delete(applied.room.id);
+  try {
+    const pf = architectProposalFilePath(applied.room.id);
+    if (fs.existsSync(pf)) fs.unlinkSync(pf);
+  } catch {}
+
+  if (payload.launch === true) {
+    for (const id of applied.launchAgentIds || []) {
+      const target = applied.room.agents.find((a) => a.id === id);
+      if (target) {
+        try {
+          startAgentPty(applied.room, target, {});
+        } catch {}
+      }
+    }
+  }
+
+  return applied;
+});
+
+handleIpc('architect:startSession', (_e, payload) => {
+  const room = payload?.room;
+  if (!room || !room.id) {
+    return { ok: false, error: 'Active project room is required.' };
+  }
+  const provider = String(payload?.provider || 'antigravity').trim().toLowerCase();
+  const detected = detectClis();
+  const proposalFilePath = architectProposalFilePath(room.id);
+  try {
+    if (payload?.forceFreshSession && fs.existsSync(proposalFilePath)) {
+      fs.unlinkSync(proposalFilePath);
+    }
+  } catch {}
+  const context = architect.buildNateroSystemContext({
+    room,
+    detectedClis: detected,
+    existingAgents: room.agents || [],
+    autoApply: Boolean(payload?.autoApply),
+    proposalFilePath,
+  });
+  const now = nowIso();
+  const architectAgent = {
+    id: `architect-${sanitizeFileId(room.id)}`,
+    name: 'Setup Architect',
+    role: 'architect',
+    group: 'executive',
+    custom_color: '#4f46e5',
+    custom_system_prompt: context,
+    minimal_system_prompt: true,
+    memory_mode: 'read',
+    always_memorize: false,
+    memory_notes: [],
+    capacities: {
+      capabilities: payload?.autoApply
+        ? ['fs_read', 'mcp', 'spawn_agents']
+        : ['fs_read', 'mcp'],
+      skills: [],
+      toolkits: [],
+      connections: [],
+      max_concurrent_tasks: null,
+      max_memory_notes: null,
+      max_context_tokens: null,
+      terminal_scrollback_lines: null,
+      auto_pause_minutes: null,
+      unlimited: true,
+    },
+    provider,
+    cli_command: null,
+    model: payload?.model || null,
+    reasoning_effort: 'high',
+    cli_options: [],
+    env_vars: {
+      NATERO_ARCHITECT_MODE: payload?.autoApply ? 'auto-apply' : 'proposal-first',
+    },
+    coordinator: false,
+    is_throwaway: true,
+    scope: {
+      wing: 'executive',
+      access: 'read-only',
+      allowedPaths: ['docs/**', 'README.md'],
+      deniedPaths: ['.env*', '**/*.key', '**/*.pem'],
+      rules: [
+        'Always emit an Executive Summary and fenced natero-blueprint JSON before applying changes.',
+        'Do not mutate workspace files or agents until the user approves.',
+      ],
+      noCodeEdit: true,
+    },
+    last_session_id: null,
+    auto_resume: true,
+    created_at: now,
+    updated_at: now,
+  };
+
+  const started = startAgentPty(room, architectAgent, {
+    cols: payload?.cols || 100,
+    rows: payload?.rows || 28,
+    initialPrompt: payload?.initialPrompt || undefined,
+    forceRestart: Boolean(payload?.forceRestart),
+    forceFreshSession: Boolean(payload?.forceFreshSession),
+  });
+  return {
+    ...started,
+    agentId: architectAgent.id,
+    agent: architectAgent,
+    context,
+    proposalFilePath,
+  };
+});
+
+// v1.0.7 — Enterprise Orchestration IPCs (Handoffs, Single-Source Manifest, Worktrees)
+handleIpc('orchestration:handoff', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const tIdx = (room.tasks || []).findIndex(
+    (t) => t.id === payload?.taskId || (t.ticket_id && t.ticket_id === payload?.taskId)
+  );
+  if (tIdx < 0) return { ok: false, error: 'Ticket not found.' };
+  const task = room.tasks[tIdx];
+  let autoDiff = { gitDiff: '', touchedFiles: [] };
+  if (task.worktree_path) {
+    const collected = handoffEngine.collectWorktreeDiff(task.worktree_path);
+    if (collected.ok) autoDiff = collected.value;
+  }
+  const mergedFiles = Array.from(
+    new Set([...(Array.isArray(payload?.touchedFiles) ? payload.touchedFiles : []), ...(autoDiff.touchedFiles || [])])
+  );
+  const res = handoffEngine.validateAndRecordHandoff({
+    task,
+    fromAgent: payload?.fromAgent || 'Human',
+    toAgent: payload?.toAgent || '',
+    featureSummary: payload?.featureSummary || '',
+    gitDiff: payload?.gitDiff || autoDiff.gitDiff || '',
+    touchedFiles: mergedFiles,
+    residualRisks: payload?.residualRisks || [],
+    testInstructions: payload?.testInstructions || [],
+    maxCycles: payload?.maxCycles,
+    humanOverride: Boolean(payload?.humanOverride),
+  });
+  if (!res.ok) return { ok: false, code: res.error.code, error: res.error.message };
+  room.tasks[tIdx] = res.value.task;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, entry: res.value.entry, task: res.value.task, quarantined: res.value.quarantined };
+});
+
+handleIpc('orchestration:manifestSync', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room || !room.workspace_path) return { ok: false, error: 'Active workspace room not found.' };
+  const manifest = agentManifest.exportRoomToManifest(room);
+  const res = agentManifest.syncManifestToCanonicalDirs(room.workspace_path, manifest, {
+    excludeAgentsDir: payload?.excludeAgentsDir !== undefined ? Boolean(payload.excludeAgentsDir) : room.exclude_agents_dir !== false,
+    ensureExcludeFn: worktreeManager.ensureGitInfoExclude,
+  });
+  if (!res.ok) return { ok: false, error: res.error.message };
+  return { ok: true, ...res.value };
+});
+
+handleIpc('orchestration:manifestImport', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const readRes = agentManifest.readWorkspaceManifest(room.workspace_path);
+  if (!readRes.ok) return { ok: false, error: readRes.error.message };
+  const imp = agentManifest.importManifestIntoRoom(room, readRes.value);
+  if (!imp.ok) return { ok: false, error: imp.error.message };
+  state.rooms[rIdx] = imp.value.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, room: imp.value.room, created: imp.value.created, updated: imp.value.updated };
+});
+
+handleIpc('orchestration:worktreeEnsure', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = worktreeManager.ensureWorktreeForTask({
+    repoPath: room.workspace_path,
+    ticketId: payload?.ticketId,
+    agentId: payload?.agentId || 'ic',
+    mode: payload?.mode || room.worktree_mode || 'internal',
+    ttlHours: payload?.ttlHours || 24,
+  });
+  if (!res.ok) return { ok: false, code: res.error.code, error: res.error.message };
+  const lease = res.value.lease;
+  const tIdx = (room.tasks || []).findIndex((t) => t.ticket_id === lease.ticketId);
+  if (tIdx >= 0) {
+    room.tasks[tIdx] = {
+      ...room.tasks[tIdx],
+      worktree_path: lease.worktreePath,
+      branch_name: lease.branchName,
+      worktree_expires_at: lease.expiresAt,
+      worktree_status: 'active',
+      updated_at: nowIso(),
+    };
+    saveState(state);
+    sendToRenderer('state:changed', state);
+  }
+  return { ok: true, reused: res.value.reused, lease };
+});
+
+handleIpc('orchestration:worktreeList', (_e, payload) => {
+  const res = worktreeManager.listWorktrees(payload?.workspacePath || '');
+  if (!res.ok) return { ok: false, error: res.error.message };
+  return { ok: true, leases: res.value };
+});
+
+handleIpc('orchestration:worktreeReap', (_e, payload) => {
+  const res = worktreeManager.reapExpiredWorktrees(payload?.workspacePath || '', {
+    dryRun: Boolean(payload?.dryRun),
+  });
+  if (!res.ok) return { ok: false, error: res.error.message };
+  return { ok: true, ...res.value };
+});
+
+handleIpc('orchestration:worktreeRemove', (_e, payload) => {
+  const res = worktreeManager.removeWorktreeForTask(payload?.workspacePath || '', {
+    ticketId: payload?.ticketId,
+    force: Boolean(payload?.force),
+  });
+  if (!res.ok) return { ok: false, code: res.error.code, error: res.error.message };
+  return { ok: true, ...res.value };
+});
+
+handleIpc('milestones:create', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = milestoneEngine.createMilestone(room, payload);
+  if (!res.ok) return res;
+  room.milestones = [...(room.milestones || []), res.milestone];
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, milestone: res.milestone, room };
+});
+
+handleIpc('milestones:propose', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const ms = (room.milestones || []).find((m) => m.id === payload?.milestoneId);
+  const res = milestoneEngine.proposeMilestoneDecomposition(ms, payload?.tasks || []);
+  if (!res.ok) return res;
+  room.milestones = (room.milestones || []).map((m) => (m.id === res.milestone.id ? res.milestone : m));
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, milestone: res.milestone, room };
+});
+
+handleIpc('milestones:approve', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const res = milestoneEngine.approveMilestoneDecomposition(state.rooms[rIdx], payload?.milestoneId, {
+    humanApproved: Boolean(payload?.humanApproved),
+    editedTasks: payload?.editedTasks || null,
+  });
+  if (!res.ok) return res;
+  state.rooms[rIdx] = res.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, createdTasks: res.createdTasks, room: res.room };
+});
+
+handleIpc('milestones:transition', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const res = milestoneEngine.transitionMilestoneStatus(state.rooms[rIdx], payload?.milestoneId, payload?.targetStatus, {
+    humanApproved: Boolean(payload?.humanApproved),
+    humanOverride: Boolean(payload?.humanOverride),
+    reason: payload?.reason || '',
+  });
+  if (!res.ok) return res;
+  state.rooms[rIdx] = res.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, idempotent: res.idempotent, room: res.room };
+});
+
+handleIpc('reports:publish', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const val = milestoneEngine.validateExecutiveReport(payload, { majorOnly: payload?.majorOnly !== false });
+  if (!val.ok) return val;
+  const mdPath = milestoneEngine.mirrorReportToDisk(room.workspace_path, val.report);
+  const stored = { ...val.report, disk_path: mdPath };
+  room.executive_reports = [...(room.executive_reports || []), stored];
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, report: stored, room };
+});
+
+handleIpc('mail:decide', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const res = milestoneEngine.applyMailAction(state.rooms[rIdx], payload?.mailId, payload?.action, {
+    reason: payload?.reason || '',
+    humanOverride: Boolean(payload?.humanOverride),
+  });
+  if (!res.ok) return res;
+  state.rooms[rIdx] = res.room;
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, idempotent: res.idempotent, mail: res.mail, revisionMail: res.revisionMail || null, room: res.room };
+});
+
+handleIpc('qa:discover', async (_e, workspacePath) => {
+  const tools = await toolProvisioner.discoverQaTools({ cwd: workspacePath || process.cwd() });
+  return { ok: true, tools };
+});
+
+handleIpc('qa:run', async (_e, payload) => {
+  return await toolProvisioner.runAllowlistedTool({
+    runnerId: payload?.runnerId,
+    workspacePath: payload?.workspacePath || process.cwd(),
+    options: payload?.options || {},
+  });
+});
+
+handleIpc('integrations:list', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  return {
+    ok: true,
+    integrations: enterpriseHub.buildDefaultIntegrations(room?.enterprise_integrations || []),
+    brokers: Object.keys(secretBrokerAdapters),
+  };
+});
+
+handleIpc('integrations:configure', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = enterpriseHub.configureIntegration(room.enterprise_integrations || [], payload?.id, payload?.patch || {});
+  if (!res.ok) return res;
+  room.enterprise_integrations = res.integrations;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, integration: res.integration, integrations: res.integrations };
+});
+
+handleIpc('integrations:probe', async (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = await enterpriseHub.probeIntegrationLive(room.enterprise_integrations || [], payload?.id, {
+    cwd: room.workspace_path || process.cwd(),
+  });
+  if (!res.ok) return res;
+  room.enterprise_integrations = res.integrations;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, integration: res.integration, integrations: res.integrations };
+});
+
+handleIpc('integrations:authorize', (_e, payload) => {
+  return enterpriseHub.authorizeIntegrationAction(payload || {});
+});
+
+// ---- v2.0.0 Flexible Tool Hub IPC ----
+handleIpc('tools:list', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  return {
+    ok: true,
+    tools: toolHub.buildDefaultTools(room?.tools || room?.enterprise_integrations || []),
+    brokers: Object.keys(secretBrokerAdapters),
+  };
+});
+
+handleIpc('tools:checkPrereqs', async (_e, toolId) => {
+  return await toolHub.checkToolPrerequisites(toolId);
+});
+
+handleIpc('tools:configure', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = toolHub.configureTool(room.tools || room.enterprise_integrations || [], payload?.id, payload?.patch || {});
+  if (!res.ok) return res;
+  room.tools = res.tools;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, tool: res.tool, tools: res.tools };
+});
+
+handleIpc('tools:probe', async (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const res = await toolHub.probeToolLive(room.tools || room.enterprise_integrations || [], payload?.id, {
+    cwd: room.workspace_path || process.cwd(),
+  });
+  if (!res.ok) return res;
+  room.tools = res.tools;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  emitOfficeTelemetry({
+    kind: 'tool',
+    agentId: null,
+    agentName: 'Tool Hub',
+    label: `${res.tool.name}: ${res.tool.state}`,
+  });
+  return { ok: true, tool: res.tool, tools: res.tools };
+});
+
+handleIpc('tools:authorize', (_e, payload) => {
+  return toolHub.authorizeToolAction(payload || {});
+});
+
+handleIpc('tools:generateMcp', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  const entries = toolHub.generateScopedMcpEntries(room?.tools || [], payload?.agentRole || '');
+  return { ok: true, mcpServers: entries };
+});
+
+// ---- v2.0.0 Preview Studio IPC ----
+handleIpc('preview:discover', async (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  const ws = payload?.workspacePath || room?.workspace_path || '';
+  const ptyBufs = {};
+  for (const [aid, sess] of ptySessions.entries()) {
+    ptyBufs[aid] = sess.buffer || '';
+  }
+  const wts = ws ? worktreeManager.listManagedWorktrees(ws)?.worktrees || [] : [];
+  return await artifactWatcher.discoverDeliverables({
+    workspaceRoot: ws,
+    worktrees: wts,
+    agents: room?.agents || [],
+    ptyBuffers: ptyBufs,
+  });
+});
+
+handleIpc('preview:readFile', (_e, payload) => {
+  return artifactWatcher.readSafeMediaFile({
+    workspaceRoot: payload?.workspaceRoot,
+    relPath: payload?.relPath,
+  });
+});
+
+handleIpc('preview:getGitHead', async (_e, payload) => {
+  return await artifactWatcher.getGitHeadFileBase64({
+    workspaceRoot: payload?.workspaceRoot,
+    relPath: payload?.relPath,
+  });
+});
+
+handleIpc('preview:sendRevision', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const room = state.rooms[rIdx];
+  const mailPayload = artifactWatcher.buildRevisionMailPayload(payload || {});
+  const msg = {
+    id: makeUuid(),
+    from: mailPayload.from,
+    to: mailPayload.to,
+    subject: mailPayload.subject,
+    body: mailPayload.body,
+    created_at: nowIso(),
+    read: false,
+    status: 'pending',
+  };
+  room.mail = [...(room.mail || []), msg];
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  emitOfficeTelemetry({
+    kind: 'mail',
+    agentId: null,
+    agentName: mailPayload.to,
+    label: mailPayload.subject,
+  });
+  return { ok: true, mail: msg };
+});
+
+// ---- v2.0.0 Boundary Firewall, Honest Risk Analyzer & One-Time Setup Lifecycle IPC ----
+handleIpc('firewall:evaluate', (_e, payload) => {
+  return boundaryFirewall.evaluatePathAccess(payload || {});
+});
+
+handleIpc('risks:analyze', (_e, payload) => {
+  return riskAnalyzer.analyzeSetupRisks(payload || {});
+});
+
+handleIpc('setup:setState', (_e, payload) => {
+  const state = loadState();
+  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
+  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
+  const allowed = new Set(['uninitialized', 'setup_in_progress', 'bootstrapped']);
+  if (!allowed.has(payload?.setupState)) return { ok: false, error: 'Invalid setupState' };
+  const room = state.rooms[rIdx];
+  room.setup_state = payload.setupState;
+  if (payload?.firewallMode && boundaryFirewall.FIREWALL_MODES.has(payload.firewallMode)) {
+    room.firewall_mode = payload.firewallMode;
+  }
+  if (Array.isArray(payload?.acceptedRisks)) {
+    room.accepted_risks = payload.acceptedRisks;
+  }
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, room };
+});
+
+handleIpc('failover:status', async (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  const baseUrl = room?.router_base_url || 'http://127.0.0.1:20128/v1';
+  const proxy = await failoverRouter.probeOmniRouteProxy(baseUrl, { timeoutMs: 1200 });
+  const nodeRuntime = failoverRouter.resolveCompatibleNodeBin({ minMajor: 22, minMinor: 22, minPatch: 2 });
+  return {
+    ok: true,
+    routes: runtimeFailover.getSnapshot(),
+    proxyAlive: Boolean(proxy.ok),
+    proxyModels: proxy.models || [],
+    nodeRuntime,
+    baseUrl,
+  };
+});
+
+handleIpc('failover:probeProxy', async (_e, baseUrl) => {
+  return failoverRouter.probeOmniRouteProxy(baseUrl || 'http://127.0.0.1:20128/v1');
+});
+
+handleIpc('failover:resetCooldown', (_e, routeKey) => {
+  runtimeFailover.resetCooldown(routeKey);
+  return { ok: true, routes: runtimeFailover.getSnapshot() };
+});
+
+handleIpc('failover:triggerWarmHandoff', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const ag = (room.agents || []).find((a) => a.id === payload?.agentId);
+  if (!ag) return { ok: false, error: 'Agent not found.' };
+  const detected = detectClis();
+  const installedIds = Object.entries(detected).filter(([, p]) => Boolean(p)).map(([id]) => id);
+  const agentTier = ag.provider === 'freebuff' ? 'C' : 'A';
+  const candidates = (ag.failover_combo && ag.failover_combo.length > 0 ? ag.failover_combo : installedIds).map((id) => ({
+    routeKey: `${id}:default:auto`,
+    provider: id,
+    dataTier: id === 'freebuff' ? 'C' : 'A',
+    state: 'CLOSED',
+  }));
+  const picked = failoverRouter.selectNextSafeFailoverRoute(candidates, {
+    agentDataTier: agentTier,
+    currentRouteKey: `${ag.provider}:default:auto`,
+  });
+  if (!picked.ok || !picked.route) {
+    return { ok: false, error: 'No tier-safe alternate CLI available for warm handoff.' };
+  }
+  const envRes = failoverRouter.buildWarmHandoffEnvelope({
+    sessionId: ag.last_session_id || ag.id,
+    fromProvider: ag.provider,
+    toProvider: picked.route.provider,
+    reason: 'manual_or_quota_failover',
+    cwd: room.workspace_path,
+    branch: null,
+    worktreePath: null,
+    recentTurns: [],
+  });
+  if (!envRes.ok) return envRes;
+  ag.provider = picked.route.provider;
+  ag.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true, toProvider: picked.route.provider, envelope: envRes.envelope };
+});
+
+handleIpc('insights:getDashboard', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const rangeDays = Number(payload?.rangeDays) || 30;
+  const events = metricsEngine.readMetricEvents(room.workspace_path, { rangeDays });
+  return {
+    ok: true,
+    unitEconomics: metricsEngine.computeUnitEconomics(events),
+    creativeFatigue: metricsEngine.computeCreativeFatigue(events),
+    funnel: metricsEngine.computeFunnelLeaks(events),
+    localFleet: metricsEngine.buildLocalFleetMetrics(room, runtimeFailover.getSnapshot()),
+  };
+});
+
+handleIpc('insights:syncSources', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const connected = (room.tools || []).filter((t) => t.state === 'connected_healthy').map((t) => t.id);
+  return { ok: true, synced: ['natero_local', ...connected], failed: [] };
+});
+
+handleIpc('insights:proposeMutation', (_e, payload) => {
+  return mutationGate.propose(payload || {});
+});
+
+handleIpc('insights:confirmMutation', (_e, payload) => {
+  return mutationGate.confirm(payload || {});
+});
+
+handleIpc('engineering:getSdlcSnapshot', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return sdlcInspector.getSdlcSnapshot(room.workspace_path);
+});
+
+handleIpc('knowledge:getVaultStatus', async (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const restProbe = await obsidianSync.probeObsidianRestApi(room.obsidian_rest_url || 'http://127.0.0.1:27123/');
+  const qmdBin = resolveBinary('qmd');
+  const tokenUsage = obsidianSync.computeMemoryTokenBudget({
+    sharedNotes: room.shared_memory || [],
+    agentNotes: (room.agents || []).flatMap((a) => a.memory_notes || []),
+  });
+  const vaultCheck = room.obsidian_vault_path ? obsidianSync.validateVaultPath(room.obsidian_vault_path) : { ok: false };
+  const vaultState = !room.obsidian_vault_path
+    ? 'UNLINKED'
+    : !vaultCheck.ok
+    ? 'PATH_REJECTED'
+    : restProbe.alive && qmdBin
+    ? 'CONNECTED_MCP_HYBRID'
+    : 'CONNECTED_FILESYSTEM';
+  return {
+    ok: true,
+    state: vaultState,
+    vaultPath: room.obsidian_vault_path || null,
+    restApiAlive: Boolean(restProbe.alive),
+    qmdInstalled: Boolean(qmdBin),
+    tokenUsage,
+  };
+});
+
+handleIpc('knowledge:linkVault', async (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const check = obsidianSync.validateVaultPath(payload?.vaultPath);
+  if (!check.ok) return check;
+  room.obsidian_vault_path = check.vaultRealPath;
+  if (payload?.restApiUrl) room.obsidian_rest_url = String(payload.restApiUrl).trim();
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  const restProbe = await obsidianSync.probeObsidianRestApi(room.obsidian_rest_url || 'http://127.0.0.1:27123/');
+  return {
+    ok: true,
+    state: restProbe.alive ? 'CONNECTED_MCP_HYBRID' : 'CONNECTED_FILESYSTEM',
+    vaultPath: check.vaultRealPath,
+    restApiAlive: Boolean(restProbe.alive),
+  };
+});
+
+handleIpc('knowledge:syncVault', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return obsidianSync.syncMemoryToVault({
+    workspaceRoot: room.workspace_path,
+    vaultPath: room.obsidian_vault_path,
+    room,
+  });
+});
+
+handleIpc('knowledge:exportCanvas', (_e, roomId) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return obsidianSync.exportJsonCanvas10({
+    workspaceRoot: room.workspace_path,
+    vaultPath: room.obsidian_vault_path || null,
+    room,
+  });
+});
+
+handleIpc('knowledge:searchHybrid', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  return obsidianSync.searchKnowledgeHybrid({
+    workspaceRoot: room.workspace_path,
+    vaultPath: room.obsidian_vault_path || null,
+    query: payload?.query || '',
+    limit: Math.min(20, Number(payload?.limit) || 8),
+  });
+});
+
+handleIpc('doctor:run', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  return doctorEngine.runDoctor({
+    workspaceRoot: room?.workspace_path || '',
+    room,
+    detectedClis: detectClis(),
+    routerBaseUrl: room?.router_base_url || 'http://127.0.0.1:20128/v1',
+    scope: payload?.scope || 'all',
+  });
+});
+
+handleIpc('doctor:getGuide', (_e, payload) => {
+  return doctorEngine.generateSetupGuide(payload || {});
+});
+
+handleIpc('doctor:applyFix', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  // Trusted renderer click mints ephemeral confirm token explicitly
+  const humanToken = payload?.dryRun ? null : crypto.randomBytes(16).toString('hex');
+  return doctorEngine.proposeOrApplyFix({
+    workspaceRoot: room.workspace_path,
+    remediationId: payload?.remediationId,
+    dryRun: Boolean(payload?.dryRun),
+    confirmToken: humanToken,
+    expectedToken: humanToken,
+  });
+});
+
 function cleanupAllSessions() {
   powerSaveCtrl.releaseAll();
   destroyBrowserView();
@@ -3943,7 +5603,19 @@ function cleanupAllSessions() {
 }
 
 app.whenReady().then(async () => {
+  stagePersistentRuntime();
   await startOrchestrationServer();
+  // Safe 24h worktree TTL reaper on startup & every 30 min (never deletes dirty/unmerged worktrees)
+  const runSafeReaper = () => {
+    try {
+      const st = loadState();
+      for (const r of st.rooms || []) {
+        if (r && r.workspace_path) worktreeManager.reapExpiredWorktrees(r.workspace_path);
+      }
+    } catch {}
+  };
+  setTimeout(runSafeReaper, 15_000).unref();
+  setInterval(runSafeReaper, 30 * 60 * 1000).unref();
   if (process.env.NATERO_HEADLESS_CTL_TEST === '1') {
     headlessTestToken = crypto.randomBytes(32).toString('hex');
     process.stdout.write(

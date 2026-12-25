@@ -1,49 +1,45 @@
-# 📚 Natero Documentation
+# Natero Documentation (`v2.2.0`)
 
-Welcome to the official **Natero** documentation (**Apache-2.0**, local-first multi-agent desktop studio for **Linux `.AppImage`** and **Windows `.exe`**).
+Welcome to the exhaustive **Natero `v2.2.0`** documentation — built for **One-Person Company (OPC) founders** and **autonomous AI agents** researching, configuring, operating, or self-healing Natero from zero context.
 
-> 🚀 **Ethos:** *Less Building, More Shipping.* Zero cloud lock-in, zero forced accounts, full local control.
+> **14-Chapter Documentation Book:** [https://natero.web.id/docs/](https://natero.web.id/docs/) (and [https://docs.natero.web.id/](https://docs.natero.web.id/))
+> **Official Website:** [https://natero.web.id/](https://natero.web.id/)
+> **License:** 100% Free & Open-Source (`Apache-2.0`) — Zero cloud subscriptions, zero forced accounts, zero telemetry.
 
-<div align="center">
-  <img src="assets/natero-demo.gif" alt="Natero real desktop demo walkthrough" width="92%">
-</div>
-
-## 🗺️ Recommended Reading Path
+## End-to-End OPC Command Center Architecture
 
 ```mermaid
 flowchart LR
-  Start["⚡ 1. Getting Started"] --> Tut["🎓 2. First Multi-Agent Project"]
-  Tut --> Workflows["🧩 3. Multi-Agent Workflows"]
-  Workflows --> Platform["🖥️ 4. Linux & Windows Guide"]
-  Platform --> Ref["📖 5. CLI, Env & MCP Reference"]
-  Ref --> Help["🛠️ Troubleshooting & FAQ"]
+  Setup["1. Adaptive One-Time Setup\n& Honest Risk Matrix"] --> Bulkhead["2. Division Bulkhead\n(Business Cockpit vs Engineering SDLC)"]
+  Bulkhead --> Failover["3. Zero-Downtime Failover\n(CommandCode + OpenCode + OmniRoute 5-State)"]
+  Failover --> Knowledge["4. Knowledge Vault\n(Karpathy 20k RAM + Obsidian + QMD)"]
+  Knowledge --> Gate["5. Preview Studio & Human Gate\n(HMAC Propose -> Confirm & Ship)"]
 ```
 
-## 📂 Documentation Map (Diátaxis)
+## Documentation Map (Diátaxis)
 
-### 🎓 Learn by Doing (Tutorials)
+### Tutorials (Learn by Doing)
 
-- ⚡ [Getting Started](./getting-started.md) — Install Natero on Linux (`.AppImage`) or Windows (`.exe`), verify SHA-256 checksums, and launch your first project.
-- 🎓 [Your First Multi-Agent Project](./tutorials/01-first-multi-agent-project.md) — Assemble a Coordinator, Developer, and QA team, delegate tasks live, and verify session auto-resume.
+- [3-Minute Quickstart](./getting-started.md) — Install Linux `.AppImage` or Windows `.exe`, verify SHA-256, and launch without an account.
+- [Your First Multi-Agent Project](./tutorials/01-first-multi-agent-project.md) — Run your first adaptive setup, review honest risks, and delegate across Business & Engineering divisions.
 
-### 🧩 Accomplish Specific Tasks (Guides)
+### How-To Guides (Accomplish Specific Tasks)
 
-- 🧩 [Multi-Agent Workflows](./guides/multi-agent-workflows.md) — Multi-workspace wings, handoff approvals, cross-model reviews, Virtual Office, and QA Runners.
-- 🖥️ [Linux & Windows Platform Guide](./guides/platform-linux-windows.md) — OS-native shells, Alacritty / Windows Terminal pop-outs, WSL2, and Light/Dark glass themes.
-- 🏢 [Team Cloud & Enterprise Architecture](./guides/enterprise-and-cloud.md) — Zero-knowledge sync boundary, Org Tailscale ACL/SSO, and SIEM audit schema.
-- ✅ [GA Release Readiness Checklist](./guides/ga-release-checklist.md) — STRIDE/ASVS verification, rollback GameDay (`MTTR <= 15m`), and launch gates.
-- 🧩 [Community Team Templates](../templates/README.md) — 12 ready-to-use multi-agent starter templates with schema validation.
+- [CommandCode CLI & OmniRoute 5-State Failover](./guides/commandcode-and-failover.md) — `cmd` setup, Node `>= 22.22.2` resolver, circuit breaker, Nygard jitter, Data-Tier Firewall, and `natero.handoff/v2`.
+- [OPC Business Cockpit, Tufte SVG Charts & Ads/Revenue MCP](./guides/ads-and-business-mcp.md) — Meta Ads, Google Ads, GA4, PostHog, Stripe MCP, Blended MER, Creative Fatigue Index, Funnel Leaks, and HMAC `Propose → Confirm` gates.
+- [Knowledge Vault, Karpathy RAM Budget & Obsidian/QMD Sync](./guides/obsidian-and-qmd.md) — 3-tier 20k token budget, `.obsidian/` & symlink confinement, JSON Canvas 1.0, and hybrid BM25/QMD search.
+- [Tools & Ecosystem Hub](./guides/tools-hub.md) — Friendly 3-step setup for Figma, Penpot, Jira, Linear, GitHub, Argo CD/K3s, Grafana, ChatOps, and Custom MCP.
+- [Preview Studio (Photo, Video & Live Web)](./guides/preview-studio.md) — Inspect deliverables across roles, split-compare Before/After, step video frames, and send revisions to Agent Mail.
+- [Multi-Agent Workflows & True 3D Office](./guides/multi-agent-workflows.md) — Unified Milestones ↔ Kanban, Division Bulkhead, Boundary Firewall, Step-Budget Breaker, and upgraded 3D Office.
+- [Linux & Windows Platform Guide](./guides/platform-linux-windows.md) — Persistent AppImage runtime staging, Windows 11 ConPTY, and Named Pipes.
 
-### 📖 Look Up Exact Specs (Reference)
+### Technical Reference
 
-- 📖 [Environment Variables, `natero-ctl` & MCP Reference](./reference/env-and-mcp.md) — Every injected `NATERO_*` variable, CLI subcommand, and MCP tool schema.
-- 🔒 [Privacy Policy & Play Data Safety](./privacy.md) — Zero-telemetry guarantee, GDPR/UU PDP posture, and Reviewer Demo Mode.
+- [State Machines & Architectural Invariants](./guides/state-machines.md) — Complete formal transitions for Setup, Failover (5-state), Tool Hub (7-state), Obsidian Sync (8-state), Milestones ↔ Kanban, Division Bulkhead, and 3D Office AABB geometry.
+- [CLI (`natero-ctl`), 22 MCP Tools & Environment Reference](./reference/env-and-mcp.md) — Exact subcommands, MCP schemas, PTY env vars, and `NATERO_ALLOWED_TOOLS` scoping.
+- [Privacy & Zero-Telemetry Guarantee](./privacy.md) — 100% local-first, Apache-2.0, zero cloud lock-in, zero forced accounts.
 
-### 🛟 Get Unstuck
+### Troubleshooting & FAQ
 
-- 🛠️ [Troubleshooting](./troubleshooting.md) — Fast symptom-to-fix guide for installation, CLI detection, terminals, and session recovery.
-- ❓ [Frequently Asked Questions (FAQ)](./faq.md) — Privacy, licensing, updates, uninstallation, and supported AI CLIs.
-
----
-
-🔗 **Quick Links:** [GitHub Releases](https://github.com/sedam-or/Natero-Agents/releases/latest) · [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Security Policy](../SECURITY.md)
+- [Troubleshooting & Self-Healing Doctor Runbook](./troubleshooting.md) — `natero_doctor`, `natero_setup_guide`, and dry-run `REM-*` fixes.
+- [Frequently Asked Questions](./faq.md) — Licensing, supported CLIs, privacy, and architecture.
