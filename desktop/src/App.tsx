@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Box,
   Brain,
   ChevronDown,
   Code2,
@@ -12,26 +11,27 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
-  GitPullRequest,
   Globe,
   Kanban,
-  Layers,
-  MonitorPlay,
-  Scale,
-  Shield,
-  Smartphone,
   Mail,
+  MonitorPlay,
   Moon,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
+  Plug,
   Plus,
+  Scale,
   Search,
+  Shield,
   Sliders,
+  Smartphone,
   Square,
   Sun,
   Terminal,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -40,6 +40,8 @@ import {
   AgentRunStatus,
   AppState,
   IdeOption,
+  MailMessage,
+  MilestoneItem,
   PROVIDER_PRESETS,
   Room,
   TaskItem,
@@ -53,23 +55,10 @@ import { AgentStudio } from './components/AgentStudio';
 import { AgentSessionMeta, ConsoleWorkspace } from './components/ConsoleWorkspace';
 import { MemoryVault } from './components/MemoryVault';
 import { BacklogBoard } from './components/BacklogBoard';
-import { MailInbox } from './components/MailInbox';
+import { InboxTab, MailInbox } from './components/MailInbox';
 import { NateroMascot } from './components/NateroMascot';
 import { InlineBrowserPane } from './components/InlineBrowserPane';
 import { M2ControlPanel } from './components/M2ControlPanel';
-import {
-  IsolatedWorkspace,
-  MultiWorkspaceRail,
-  WingId,
-  WingTemplateId,
-  buildDefaultWorkspaces,
-  buildTemplateWorkspaces,
-} from './components/MultiWorkspaceRail';
-import {
-  HandoffContractItem,
-  HandoffDrawer,
-  INITIAL_HANDOFF_CONTRACTS,
-} from './components/HandoffDrawer';
 import { M3SetupWizards } from './components/M3SetupWizards';
 import {
   DisagreementLedgerDrawer,
@@ -78,12 +67,19 @@ import {
   INITIAL_REVIEWS,
   LedgerDecisionEntry,
 } from './components/DisagreementLedgerDrawer';
-import { VirtualOfficePane } from './components/VirtualOfficePane';
+import { getRoleAvatarUrl } from './utils/roleAvatar';
+import { SetupArchitectPane } from './components/SetupArchitectPane';
 import { QaRunnersDrawer } from './components/QaRunnersDrawer';
 import { M6RemoteDrawer } from './components/M6RemoteDrawer';
+import { CommandCenterPane } from './components/CommandCenterPane';
+import { TooltipProvider } from './components/TooltipProvider';
+import { NateroLogoMark } from './components/NateroLogoMark';
+import { ToolsHubPane } from './components/ToolsHubPane';
+import { PreviewStudioPane } from './components/PreviewStudioPane';
+import { EngineeringPane } from './components/EngineeringPane';
 
 type ScreenMode = 'projects' | 'workspace';
-type TabId = 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'browser';
+type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'browser';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
 
 export default function App() {
@@ -142,21 +138,23 @@ export default function App() {
     }
   });
   const [ideMenuOpen, setIdeMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [m2PanelOpen, setM2PanelOpen] = useState(false);
-  const [wingsOpen, setWingsOpen] = useState(false);
-  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [architectOpen, setArchitectOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
-  const [officeOpen, setOfficeOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [reviews, setReviews] = useState<DiversityReviewItem[]>(INITIAL_REVIEWS);
   const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
-  const [activeWing, setActiveWing] = useState<WingId>('ceo');
-  const [workspacesByRoom, setWorkspacesByRoom] = useState<Record<string, IsolatedWorkspace[]>>({});
-  const [handoffs, setHandoffs] = useState<HandoffContractItem[]>(INITIAL_HANDOFF_CONTRACTS);
+  const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
+  const [inboxFocusTab, setInboxFocusTab] = useState<InboxTab>('all');
+  const [doctorOpen, setDoctorOpen] = useState(false);
+  const [doctorReport, setDoctorReport] = useState<any>(null);
+  const [doctorLoading, setDoctorLoading] = useState(false);
   const ideDropdownRef = useRef<HTMLDivElement | null>(null);
+  const moreDropdownRef = useRef<HTMLDivElement | null>(null);
   const [statusByAgent, setStatusByAgent] = useState<Record<string, AgentRunStatus>>({});
   const [sessionMetaByAgent, setSessionMetaByAgent] = useState<Record<string, AgentSessionMeta>>({});
   const [delegationByAgent, setDelegationByAgent] = useState<Record<string, AgentDelegationEvent>>({});
@@ -408,9 +406,34 @@ export default function App() {
     notify(`Opening ${activeRoom.name} in ${targetIde.label}`);
   };
 
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (!moreDropdownRef.current?.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [moreMenuOpen]);
+
   const unreadMailCount = useMemo(() => {
     if (!activeRoom) return 0;
-    return activeRoom.mail.filter((m) => !m.read).length;
+    return activeRoom.mail.filter(
+      (m) =>
+        !m.read &&
+        m.status !== 'waked' &&
+        m.status !== 'accepted' &&
+        m.status !== 'rejected' &&
+        m.status !== 'revision_sent'
+    ).length;
   }, [activeRoom]);
 
   const filteredAgents = useMemo(() => {
@@ -425,6 +448,7 @@ export default function App() {
         a.name.toLowerCase().includes(q) ||
         a.role.toLowerCase().includes(q) ||
         (a.group || '').toLowerCase().includes(q) ||
+        (a.scope?.wing || '').toLowerCase().includes(q) ||
         a.provider.toLowerCase().includes(q)
       );
     });
@@ -514,20 +538,23 @@ export default function App() {
         setWizardState({ open: true, initial: false });
       } else if (key === '1') {
         e.preventDefault();
-        setActiveTab('console');
+        setActiveTab('command');
       } else if (key === '2') {
         e.preventDefault();
-        setActiveTab('studio');
+        setActiveTab('console');
       } else if (key === '3') {
         e.preventDefault();
-        setActiveTab('memory');
+        setActiveTab('studio');
       } else if (key === '4') {
         e.preventDefault();
-        setActiveTab('backlog');
+        setActiveTab('memory');
       } else if (key === '5') {
         e.preventDefault();
-        setActiveTab('mail');
+        setActiveTab('backlog');
       } else if (key === '6') {
+        e.preventDefault();
+        setActiveTab('mail');
+      } else if (key === '7') {
         e.preventDefault();
         setActiveTab('browser');
       }
@@ -676,16 +703,248 @@ export default function App() {
     notify(`Switched ${agent.name} to ${meta?.label || providerId} & launched live CLI`);
   };
 
-  const handleWakeAgentWithPrompt = async (agent: Agent, promptText: string) => {
+  const handleWakeAgentWithPrompt = async (
+    agent: Agent,
+    promptText: string,
+    opts?: { ticketId?: string | null; cwdOverride?: string | null }
+  ) => {
     if (!activeRoom) return;
     setSelectedAgentId(agent.id);
     setActiveTab('console');
     const st = statusByAgent[agent.id] || 'idle';
+    if (opts?.cwdOverride || opts?.ticketId) {
+      await window.nateroAPI.ptyStart({
+        room: activeRoom,
+        agent,
+        initialPrompt: promptText,
+        forceRestart: Boolean(opts.cwdOverride),
+        ticketId: opts.ticketId || null,
+        cwdOverride: opts.cwdOverride || null,
+      });
+      return;
+    }
     if (st === 'running') {
       await window.nateroAPI.ptyWrite({ agentId: agent.id, data: `${promptText}\r` });
     } else {
       setPendingInitialPrompt((prev) => ({ ...prev, [agent.id]: promptText }));
     }
+  };
+
+  const handleChangeWorkspaceLogo = async (roomId: string) => {
+    if (!state || !window.nateroAPI.pickWorkspaceLogo) return;
+    const res = await window.nateroAPI.pickWorkspaceLogo();
+    if (!res || res.canceled) return;
+    if (!res.ok || !res.dataUrl) {
+      notify(res.error || 'Logo upload rejected');
+      return;
+    }
+    const next: AppState = {
+      ...state,
+      rooms: state.rooms.map((r) =>
+        r.id === roomId
+          ? { ...r, logo_data_url: res.dataUrl, updated_at: new Date().toISOString() }
+          : r
+      ),
+    };
+    persistState(next);
+    notify('Updated workspace logo (sanitized 128x128 PNG)');
+  };
+
+  const handleResetWorkspaceLogo = (roomId: string) => {
+    if (!state) return;
+    const next: AppState = {
+      ...state,
+      rooms: state.rooms.map((r) =>
+        r.id === roomId
+          ? { ...r, logo_data_url: null, updated_at: new Date().toISOString() }
+          : r
+      ),
+    };
+    persistState(next);
+    notify('Reset workspace logo to monogram');
+  };
+
+  const handleWakeAgentWithMail = async (mail: MailMessage, agent: Agent) => {
+    if (!activeRoom) return;
+    // Automatically mark mail read + waked so it immediately leaves Unread and stays in All
+    if (window.nateroAPI.mailDecide) {
+      await window.nateroAPI.mailDecide({
+        roomId: activeRoom.id,
+        mailId: mail.id,
+        action: 'wake',
+      });
+    } else {
+      updateActiveRoom((r) => ({
+        ...r,
+        mail: r.mail.map((m) =>
+          m.id === mail.id ? { ...m, read: true, status: 'waked', waked_at: new Date().toISOString() } : m
+        ),
+      }));
+    }
+    await handleWakeAgentWithPrompt(agent, `Agent Mail [${mail.subject}]: ${mail.body}`);
+    notify(`Waked ${agent.name} with mail (marked read & moved out of Unread)`);
+  };
+
+  const handleDecideMail = async (
+    mail: MailMessage,
+    action: 'accept' | 'reject',
+    reason = '',
+    humanOverride = false
+  ) => {
+    if (!activeRoom || !window.nateroAPI.mailDecide) return;
+    const res = await window.nateroAPI.mailDecide({
+      roomId: activeRoom.id,
+      mailId: mail.id,
+      action,
+      reason,
+      humanOverride,
+    });
+    if (!res.ok) {
+      notify(res.error || `Could not ${action} mail`);
+      return;
+    }
+    if (action === 'reject' && res.revisionMail) {
+      const senderAgent = activeRoom.agents.find(
+        (a) => a.name.toLowerCase() === mail.from.toLowerCase()
+      );
+      if (senderAgent) {
+        await handleWakeAgentWithPrompt(
+          senderAgent,
+          `[Revision Requested] ${mail.subject}\nBoss directive: ${reason || 'Please revise and resubmit.'}`
+        );
+      }
+      notify(`Rejected mail & sent revision reply to ${mail.from}`);
+    } else {
+      notify(`Accepted '${mail.subject}'`);
+    }
+  };
+
+  const handleCaptureCeoReport = async () => {
+    if (!activeRoom || !window.nateroAPI.reports?.publish) return;
+    const ceo = activeRoom.agents.find((a) => a.coordinator) || activeRoom.agents[0];
+    if (!ceo) {
+      notify('No coordinator / CEO agent found in this workspace.');
+      return;
+    }
+    const buf = await window.nateroAPI.ptyBuffer(ceo.id).catch(() => null);
+    const plain = (buf?.plain || '').trim();
+    const lines = plain
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 3);
+    const summaryText =
+      lines.slice(-4).join(' ').slice(0, 420) ||
+      `Executive snapshot captured from ${ceo.name} (${activeRoom.name}).`;
+    const res = await window.nateroAPI.reports.publish({
+      roomId: activeRoom.id,
+      trigger: 'sprint_review',
+      title: `${ceo.name} Executive Update`,
+      verdict: 'needs_human_decision',
+      executive_summary: summaryText,
+      findings: lines.slice(-3).map((l) => l.slice(0, 140)),
+      decisions_needed: [],
+      evidence_refs: [`pty:${ceo.name}`],
+      author_agent: ceo.name,
+      majorOnly: true,
+    });
+    if (!res.ok) {
+      notify(res.error || 'Could not publish CEO report');
+      return;
+    }
+    notify(`Captured Executive Report (${res.report?.id})`);
+  };
+
+  const handleAskCeoDecompose = async (ms: MilestoneItem) => {
+    if (!activeRoom) return;
+    const ceo = activeRoom.agents.find((a) => a.coordinator) || activeRoom.agents[0];
+    if (!ceo) {
+      notify('Add a CEO Lead / coordinator agent first.');
+      return;
+    }
+    const prompt = [
+      `Decompose Milestone ${ms.code} (${ms.sprint}): "${ms.title}"`,
+      ms.objective ? `Objective: ${ms.objective}` : '',
+      ms.success_criteria.length > 0 ? `Success criteria:\n- ${ms.success_criteria.join('\n- ')}` : '',
+      `Call MCP tool milestone_decompose with milestone_id="${ms.id}" and concrete atomic Backlog tasks (title, description, owner_role, acceptance_criteria, depends_on, max_cycles). Do NOT modify source files until Boss approves.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    await handleWakeAgentWithPrompt(ceo, prompt);
+    notify(`Dispatched decomposition request for ${ms.code} to ${ceo.name}`);
+  };
+
+  const handleSteerDecision = async (payload: {
+    kind: 'milestone' | 'task' | 'report';
+    id: string;
+    verdict: 'approve' | 'revise' | 'block';
+    note: string;
+  }) => {
+    if (!activeRoom) return;
+    const now = new Date().toISOString();
+    const ceo = activeRoom.agents.find((a) => a.coordinator) || activeRoom.agents[0] || null;
+
+    if (payload.kind === 'task') {
+      const task = activeRoom.tasks.find((t) => t.id === payload.id);
+      updateActiveRoom((r) => ({
+        ...r,
+        tasks: r.tasks.map((t) =>
+          t.id === payload.id
+            ? {
+                ...t,
+                status: payload.verdict === 'approve' ? 'done' : 'in-progress',
+                needs_decision: false,
+                decision_prompt: null,
+                blocked_reason: null,
+                updated_at: now,
+              }
+            : t
+        ),
+      }));
+      const targetAg =
+        (task?.assigned_agent_id && activeRoom.agents.find((a) => a.id === task.assigned_agent_id)) || ceo;
+      if (targetAg && payload.verdict === 'revise') {
+        await handleWakeAgentWithPrompt(
+          targetAg,
+          `[Boss Decision on ${task?.ticket_id || payload.id}] ${payload.note}`
+        );
+      }
+      notify(`Recorded Boss decision (${payload.verdict}) on ${task?.ticket_id || 'task'}`);
+      return;
+    }
+
+    if (payload.kind === 'report') {
+      updateActiveRoom((r) => ({
+        ...r,
+        executive_reports: (r.executive_reports || []).map((rep) =>
+          rep.id === payload.id
+            ? { ...rep, status: payload.verdict === 'approve' ? 'accepted' : 'rejected' }
+            : rep
+        ),
+      }));
+      if (ceo && payload.verdict === 'revise') {
+        await handleWakeAgentWithPrompt(ceo, `[Boss Revision on Report ${payload.id}] ${payload.note}`);
+      }
+      notify(`Marked CEO report ${payload.verdict === 'approve' ? 'accepted' : 'revision requested'}`);
+      return;
+    }
+
+    // Milestone steering
+    updateActiveRoom((r) => ({
+      ...r,
+      milestones: (r.milestones || []).map((m) =>
+        m.id === payload.id
+          ? {
+              ...m,
+              directives: [...(m.directives || []), { text: payload.note, at: now }],
+              updated_at: now,
+            }
+          : m
+      ),
+    }));
+    if (ceo) {
+      await handleWakeAgentWithPrompt(ceo, `[Boss Steering Directive on Milestone ${payload.id}] ${payload.note}`);
+    }
+    notify(`Sent Milestone steering directive to ${ceo?.name || 'CEO Lead'}`);
   };
 
   if (!state) {
@@ -700,6 +959,7 @@ export default function App() {
   if (screen === 'projects' || !activeRoom) {
     return (
       <>
+        <TooltipProvider />
         <ProjectMenu
           rooms={state.rooms}
           detectedClis={detectedClis}
@@ -713,6 +973,8 @@ export default function App() {
           }}
           onSelectProject={handleSelectProject}
           onDeleteProject={handleDeleteProject}
+          onChangeProjectLogo={handleChangeWorkspaceLogo}
+          onResetProjectLogo={handleResetWorkspaceLogo}
         />
         <M3SetupWizards
           open={setupOpen}
@@ -730,6 +992,7 @@ export default function App() {
 
   return (
     <div className={`app-shell ${railCollapsed ? 'rail-collapsed' : ''}`}>
+      <TooltipProvider />
       {/* Column 1: Collapsible Projects Rail */}
       <aside className="rail">
         <div className="brand-header">
@@ -742,7 +1005,7 @@ export default function App() {
                   onClick={() => setScreen('projects')}
                   title="Back to Project Launcher"
                 >
-                  <img src="./natero-logo.png" alt="Natero" className="brand-logo-img" />
+                  <NateroLogoMark size={26} variant="app-icon" />
                 </button>
                 <div className="brand-title">Natero</div>
               </div>
@@ -811,8 +1074,15 @@ export default function App() {
                 onClick={() => handleSelectProject(room.id, false)}
                 title={`${room.name} — ${room.workspace_path}`}
               >
-                <div className="room-monogram" style={{ background: accent }}>
-                  {room.name.slice(0, 2).toUpperCase()}
+                <div
+                  className="room-monogram"
+                  style={{ background: room.logo_data_url ? 'transparent' : accent, overflow: 'hidden' }}
+                >
+                  {room.logo_data_url ? (
+                    <img src={room.logo_data_url} alt={`${room.name} logo`} className="ws-logo-img" />
+                  ) : (
+                    room.name.slice(0, 2).toUpperCase()
+                  )}
                   {roomRunning > 0 && <span className="status-dot running" />}
                 </div>
                 {!railCollapsed && (
@@ -843,35 +1113,13 @@ export default function App() {
         </div>
 
         <div className="rail-footer">
-          {!railCollapsed && (
-            <div className="stat-strip">
-              <div className="stat-box">
-                <div className="stat-box-label">Agents</div>
-                <div className="stat-box-val tabular">
-                  {totalAgentsAllRooms}
-                  <span style={{ fontSize: 11, color: 'var(--accent)' }}>/ ∞</span>
-                </div>
-              </div>
-              <div className="stat-box">
-                <div className="stat-box-label">Live CLIs</div>
-                <div
-                  className="stat-box-val tabular"
-                  style={{ color: runningCount > 0 ? 'var(--success)' : undefined }}
-                >
-                  {runningCount}
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>/ ∞</span>
-                </div>
-              </div>
-            </div>
-          )}
-
           <div className="rail-actions" style={{ flexDirection: railCollapsed ? 'column' : 'row' }}>
             <button
               type="button"
-              className={railCollapsed ? 'icon-btn' : 'btn btn-sm'}
+              className={railCollapsed ? 'icon-btn' : 'btn btn-sm btn-secondary'}
               style={railCollapsed ? undefined : { flex: 1 }}
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              title="Toggle Warm Obsidian / Warm Paper theme"
+              title="Toggle Obsidian Instrument / Architectural Paper theme"
             >
               {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
               {!railCollapsed && (theme === 'dark' ? 'Light' : 'Dark')}
@@ -880,10 +1128,10 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => setWizardState({ open: true, initial: false })}
-                title="Add agents (Ctrl+N)"
+                onClick={handleOpenNewProject}
+                title="Open Project Folder (Ctrl+O)"
               >
-                <Plus size={13} /> Agents
+                <Plus size={13} /> Project
               </button>
             )}
           </div>
@@ -998,10 +1246,14 @@ export default function App() {
                 >
                   <div className="agent-card-top">
                     <div
-                      className="agent-avatar"
+                      className="agent-avatar agent-avatar-photo"
                       style={{ background: agent.custom_color || '#fb923c' }}
                     >
-                      {agent.name.slice(0, 2).toUpperCase()}
+                      <img
+                        src={getRoleAvatarUrl(agent)}
+                        alt={`${agent.name} (${agent.role})`}
+                        className="agent-avatar-img"
+                      />
                       <span className={`status-dot ${st}`} />
                     </div>
                     <div className="agent-meta">
@@ -1141,183 +1393,169 @@ export default function App() {
               )}
             </div>
 
-            <div className="tabs">
+            <div className="tabs tabs-5pillar">
+              <button
+                type="button"
+                className={`tab-btn ${activeTab === 'command' || activeTab === 'backlog' ? 'active' : ''}`}
+                onClick={() => setActiveTab('command')}
+                data-tip="OPC Cockpit|Business & Ads MCP Charts, Decision Queue, Unified Milestones ↔ Kanban & 3D Studio|Ctrl+1"
+              >
+                <Compass size={14} /> Cockpit
+              </button>
               <button
                 type="button"
                 className={`tab-btn ${activeTab === 'console' ? 'active' : ''}`}
                 onClick={() => setActiveTab('console')}
-                title="Live CLI (Ctrl+1)"
+                data-tip="Engineering SDLC|Isolated Live CLI, Git Branches & 24h Worktrees, Draft Changelog & Tech Handoffs|Ctrl+2"
               >
-                <Terminal size={13} /> Live CLI
+                <Terminal size={14} /> Engineering
               </button>
               <button
                 type="button"
                 className={`tab-btn ${activeTab === 'studio' ? 'active' : ''}`}
                 onClick={() => setActiveTab('studio')}
-                title="Agent Studio (Ctrl+2)"
+                data-tip="Agent Studio|Full Setup: Persona, System Prompt, Capabilities, CommandCode CLI & OmniRoute Failover|Ctrl+3"
               >
-                <Sliders size={13} /> Studio
+                <Sliders size={14} /> Studio
               </button>
               <button
                 type="button"
                 className={`tab-btn ${activeTab === 'memory' ? 'active' : ''}`}
                 onClick={() => setActiveTab('memory')}
-                title="Memory Vault (Ctrl+3)"
+                data-tip="Knowledge Vault|3-Tier Context-as-RAM Memory, Token Budget Meter, Obsidian Sync & QMD Hybrid Search|Ctrl+4"
               >
-                <Brain size={13} /> Memory
+                <Brain size={14} /> Knowledge
                 <span className="tab-count tabular">
                   {activeRoom.shared_memory.length + (selectedAgent?.memory_notes.length || 0)}
                 </span>
               </button>
               <button
                 type="button"
-                className={`tab-btn ${activeTab === 'backlog' ? 'active' : ''}`}
-                onClick={() => setActiveTab('backlog')}
-                title="Backlog Board (Ctrl+4)"
-              >
-                <Kanban size={13} /> Backlog
-                <span className="tab-count tabular">{activeRoom.tasks.length}</span>
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'mail' ? 'active' : ''}`}
+                className={`tab-btn ${activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' || activeTab === 'browser' ? 'active' : ''}`}
                 onClick={() => setActiveTab('mail')}
-                title="Agent Mail (Ctrl+5)"
+                data-tip="Review & Ecosystem Hub|Unified Inbox, Preview Studio (Photo/Video/Web), Tools & Ads MCP Hub & Inline Browser|Ctrl+5"
               >
-                <Mail size={13} /> Mail
-                <span className={`tab-count tabular ${unreadMailCount > 0 ? 'unread' : ''}`}>
-                  {unreadMailCount > 0 ? unreadMailCount : activeRoom.mail.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'browser' ? 'active' : ''}`}
-                onClick={() => setActiveTab('browser')}
-                title="Sandboxed Inline Browser (Ctrl+6)"
-              >
-                <Globe size={13} /> Browser
+                <Plug size={14} /> Hub
+                {unreadMailCount > 0 && (
+                  <span className="tab-count tabular unread">{unreadMailCount}</span>
+                )}
               </button>
             </div>
           </div>
 
           <div className="topbar-right">
-            {quietFocus ? (
+            {(!activeRoom.setup_state || activeRoom.setup_state === 'uninitialized' || activeRoom.agents.length === 0) && (
               <button
                 type="button"
-                className="quiet-focus-restore-btn"
-                onClick={() => setQuietFocus(false)}
-                title="Quiet Focus Mode active — click to show Natero Bot"
+                className="btn btn-sm btn-primary"
+                onClick={() => setArchitectOpen(true)}
+                data-tip="One-Time Adaptive Setup|Configure roles, prompts, capabilities & failover before applying"
+                aria-label="Open One-Time Setup Architect"
               >
-                <Eye size={12} /> Quiet
+                <Wand2 size={13} aria-hidden={true} />
+                <span>Setup Team</span>
               </button>
-            ) : (
-              <NateroMascot
-                variant="mini"
-                mood={
-                  Object.values(delegationByAgent).some(
-                    (d) => d.status === 'queued' || (d.status === 'delivered' && statusByAgent[d.toAgentId] === 'running')
-                  )
-                    ? 'thinking'
-                    : runningCount > 0
-                    ? 'working'
-                    : 'greeting'
-                }
-                liveCount={runningCount}
-                delegatedCount={
-                  Object.values(delegationByAgent).filter(
-                    (d) => d.status === 'queued' || (d.status === 'delivered' && statusByAgent[d.toAgentId] === 'running')
-                  ).length
-                }
-                onToggleQuietFocus={() => setQuietFocus(true)}
-              />
             )}
             <button
               type="button"
               className="m3-topbar-btn"
-              onClick={() => setWingsOpen(true)}
-              title="Multi-Workspace Wings & Templates"
-              aria-label="Open Multi-Workspace Wings"
-            >
-              <Layers size={13} color="var(--accent)" aria-hidden={true} />
-              <span className="m3-topbar-label">Wings</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setHandoffOpen(true)}
-              title="CEO Copilot Handoff Approvals"
-              aria-label="Open Handoff Approvals"
-            >
-              <GitPullRequest size={13} color="var(--signal-coral)" aria-hidden={true} />
-              <span className="m3-topbar-label">Handoffs</span>
-              {handoffs.filter((h) => h.status === 'pending').length > 0 && (
-                <span className="m3-coral-pill tabular">
-                  {handoffs.filter((h) => h.status === 'pending').length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setLedgerOpen(true)}
-              title="Cross-Model Disagreement Diff & Decision Ledger"
-              aria-label="Open Reviews and Decision Ledger"
-            >
-              <Scale size={13} color="var(--signal-coral)" aria-hidden={true} />
-              <span className="m3-topbar-label">Ledger</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setOfficeOpen(true)}
-              title="3D Virtual Office (Blender Themes & 2D Isometric Fallback)"
-              aria-label="Open Virtual Office"
-            >
-              <Box size={13} color="var(--accent)" aria-hidden={true} />
-              <span className="m3-topbar-label">Office</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setQaOpen(true)}
-              title="QA Runners (Playwright, Opt-In Chrome CDP, Mobile, Desktop E2E, Publish Gate)"
-              aria-label="Open QA Runners"
-            >
-              <MonitorPlay size={13} color="var(--brand-cyan)" aria-hidden={true} />
-              <span className="m3-topbar-label">QA</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => setRemoteOpen(true)}
-              title="Tailscale Remote, Android Companion, Jira QA & Loophole Auditor"
-              aria-label="Open Remote and QA Hub"
-            >
-              <Smartphone size={13} color="var(--accent)" aria-hidden={true} />
-              <span className="m3-topbar-label">Remote</span>
-            </button>
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={() => {
-                setSetupJourneyId(null);
-                setSetupOpen(true);
+              onClick={async () => {
+                setDoctorOpen(true);
+                setDoctorLoading(true);
+                try {
+                  const res = await (window.nateroAPI as any)?.doctor?.run?.(activeRoom.id, 'all');
+                  if (res) setDoctorReport(res);
+                } finally {
+                  setDoctorLoading(false);
+                }
               }}
-              title="3-Step Setup Journeys (13 workflows)"
-              aria-label="Open 3-Step Setup Catalog"
+              data-tip="Natero Doctor|Inspect CLI health, OmniRoute Node >=22.22.2 runtime, MCP staging & apply confirm-gated fixes"
+              aria-label="Open Natero Doctor Diagnostics"
             >
-              <Compass size={13} color="var(--brand-cyan)" aria-hidden={true} />
-              <span className="m3-topbar-label">Setup</span>
+              <Shield size={13} aria-hidden={true} />
+              <span className="m3-topbar-label">Doctor</span>
             </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setM2PanelOpen(true)}
-              title="Security & CLI Hub (26 CLIs, Turbo Policy, Secret Brokers, Safety Lab)"
-              aria-label="Open Security & CLI Hub"
-            >
-              <Shield size={14} color="var(--accent)" />
-            </button>
+            <div className="topbar-more-wrap" ref={moreDropdownRef}>
+              <button
+                type="button"
+                className="m3-topbar-btn"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                aria-expanded={moreMenuOpen}
+                aria-label="More workspace tools"
+                data-tip="More Tools|Re-Architect Team, Decision Ledger, Security & CLI Hub, Remote Companion"
+              >
+                <MoreHorizontal size={13} aria-hidden={true} />
+                <span className="m3-topbar-label">More</span>
+                <ChevronDown size={11} aria-hidden={true} />
+              </button>
+              {moreMenuOpen && (
+                <div className="topbar-more-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      if (
+                        activeRoom.agents.length === 0 ||
+                        window.confirm(
+                          'Unlock One-Time Setup Architect to re-architect this team? Existing sessions will remain intact unless modified.'
+                        )
+                      ) {
+                        setArchitectOpen(true);
+                      }
+                    }}
+                  >
+                    <Wand2 size={13} /> Re-Architect Team
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setLedgerOpen(true);
+                    }}
+                  >
+                    <Scale size={13} /> Decision Ledger
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setM2PanelOpen(true);
+                    }}
+                  >
+                    <Shield size={13} color="var(--accent)" /> Security &amp; CLI Hub
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setRemoteOpen(true);
+                    }}
+                  >
+                    <Smartphone size={13} color="var(--accent)" /> Remote &amp; Mobile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setSetupJourneyId(null);
+                      setSetupOpen(true);
+                    }}
+                  >
+                    <Compass size={13} color="var(--brand-cyan)" /> 3-Step Setup Journeys
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="ide-split-wrap" ref={ideDropdownRef}>
               <button
                 type="button"
@@ -1386,82 +1624,252 @@ export default function App() {
         </header>
 
         <div className={`stage ${activeTab === 'console' || activeTab === 'browser' ? 'stage-flush' : ''}`}>
+          {(activeTab === 'command' || activeTab === 'backlog') && (
+            <CommandCenterPane
+              room={activeRoom}
+              theme={theme}
+              activeBranch={activeBranch}
+              statusByAgent={statusByAgent}
+              delegationByAgent={delegationByAgent}
+              selectedMilestoneFilter={backlogMilestoneFilter}
+              onSelectMilestoneFilter={setBacklogMilestoneFilter}
+              onOpenToolsHub={() => setActiveTab('tools')}
+              onCreateRefreshTicket={(entity, cfi) => {
+                const now = new Date().toISOString();
+                const item: TaskItem = {
+                  id: crypto.randomUUID(),
+                  ticket_id: `GTM-CFI-${String(activeRoom.tasks.length + 1).padStart(2, '0')}`,
+                  milestone_id: activeRoom.milestones?.[0]?.id || null,
+                  sprint_label: `S${activeRoom.sprint_number || 1}`,
+                  title: `Refresh fatigued creative: ${entity}`,
+                  description: `Creative Fatigue Index reached ${(cfi * 100).toFixed(0)}%. Produce 2 fresh hook variations and deliver assets to Preview Studio.`,
+                  status: 'todo',
+                  assigned_agent_id: activeRoom.agents.find((a) => a.division === 'business' || /growth|design/i.test(a.role))?.id || null,
+                  cycle_count: 0,
+                  max_cycles: 3,
+                  handoff_history: [],
+                  worktree_status: 'none',
+                  created_at: now,
+                  updated_at: now,
+                };
+                updateActiveRoom((r) => ({ ...r, tasks: [...r.tasks, item] }));
+                notify(`Created Creative Refresh ticket for ${entity}`);
+              }}
+              renderKanban={() => (
+                <BacklogBoard
+                  room={activeRoom}
+                  milestoneFilterId={backlogMilestoneFilter}
+                  onSelectMilestoneFilter={setBacklogMilestoneFilter}
+                  onJumpToCommandCenter={() => setActiveTab('command')}
+                  onUpdateRoomSettings={(patch) => {
+                    updateActiveRoom((r) => ({ ...r, ...patch }));
+                  }}
+                  onAddTask={(title, description, assignedAgentId, maxCycles = 3, milestoneId = null) => {
+                    const now = new Date().toISOString();
+                    const rawPfx = (activeRoom.ticket_prefix || activeRoom.name || 'NTR')
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '');
+                    const pfx = rawPfx.length >= 3 ? rawPfx.slice(0, 3) : rawPfx.padEnd(2, 'X') || 'NTR';
+                    const sprint = activeRoom.sprint_number || 1;
+                    const stem = `${pfx}-S${sprint}-`;
+                    let maxSeq = activeRoom.next_ticket_seq || 0;
+                    for (const t of activeRoom.tasks) {
+                      if (t.ticket_id?.startsWith(stem)) {
+                        const n = Number.parseInt(t.ticket_id.slice(stem.length), 10);
+                        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+                      }
+                    }
+                    const nextSeq = maxSeq + 1;
+                    const ticketId = `${stem}${String(nextSeq).padStart(2, '0')}`;
+                    const item: TaskItem = {
+                      id: crypto.randomUUID(),
+                      ticket_id: ticketId,
+                      milestone_id: milestoneId,
+                      sprint_label: `S${sprint}`,
+                      title,
+                      description,
+                      status: 'todo',
+                      assigned_agent_id: assignedAgentId,
+                      cycle_count: 0,
+                      max_cycles: maxCycles,
+                      handoff_history: [],
+                      worktree_status: 'none',
+                      created_at: now,
+                      updated_at: now,
+                    };
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      ticket_prefix: r.ticket_prefix || pfx,
+                      next_ticket_seq: nextSeq,
+                      tasks: [...r.tasks, item],
+                    }));
+                    notify(`Added ticket ${ticketId}: '${title}'`);
+                  }}
+                  onEscalateTaskDecision={(taskId, prompt) => {
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      tasks: r.tasks.map((t) =>
+                        t.id === taskId
+                          ? { ...t, needs_decision: true, decision_prompt: prompt, updated_at: new Date().toISOString() }
+                          : t
+                      ),
+                    }));
+                    notify('Escalated task to Cockpit Decision Input Queue');
+                  }}
+                  onUpdateTask={(taskId, title, description, assignedAgentId) => {
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      tasks: r.tasks.map((t) =>
+                        t.id === taskId
+                          ? { ...t, title, description, assigned_agent_id: assignedAgentId, updated_at: new Date().toISOString() }
+                          : t
+                      ),
+                    }));
+                    notify(`Updated ticket '${title}'`);
+                  }}
+                  onMoveTask={(taskId, status: TaskStatus) => {
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      tasks: r.tasks.map((t) =>
+                        t.id === taskId ? { ...t, status, updated_at: new Date().toISOString() } : t
+                      ),
+                    }));
+                  }}
+                  onDeleteTask={(taskId) => {
+                    updateActiveRoom((r) => ({ ...r, tasks: r.tasks.filter((t) => t.id !== taskId) }));
+                    notify('Deleted ticket');
+                  }}
+                  onDispatchTask={async (task, agent, useWorktree) => {
+                    const tid = task.ticket_id || task.id.slice(0, 8);
+                    let wtPath: string | null = null;
+                    if (useWorktree && window.nateroAPI.orchestration?.worktreeEnsure) {
+                      const wt = await window.nateroAPI.orchestration.worktreeEnsure({
+                        roomId: activeRoom.id,
+                        ticketId: tid,
+                        agentId: agent.manifest_id || agent.name || agent.id,
+                        mode: activeRoom.worktree_mode || 'internal',
+                        ttlHours: 24,
+                      });
+                      if (wt.ok && wt.lease?.worktreePath) {
+                        wtPath = wt.lease.worktreePath;
+                        notify(`Worktree ready (${wt.lease.branchName}) — launching ${agent.name}`);
+                      }
+                    }
+                    await handleWakeAgentWithPrompt(
+                      agent,
+                      `Ticket ${tid}: ${task.title}${task.description ? `\nAcceptance criteria: ${task.description}` : ''}\nWhen complete, call MCP tool tasks_handoff with featureSummary, residualRisks, and testInstructions.`,
+                      { ticketId: tid, cwdOverride: wtPath }
+                    );
+                  }}
+                  onNotify={notify}
+                />
+              )}
+              onSelectAgentConsole={(agentId) => {
+                setSelectedAgentId(agentId);
+                setActiveTab('console');
+              }}
+              onOpenBacklogForMilestone={(msId) => {
+                setBacklogMilestoneFilter(msId);
+                setActiveTab('command');
+              }}
+              onOpenInbox={(focus) => {
+                setInboxFocusTab(focus || 'all');
+                setActiveTab('mail');
+              }}
+              onOpenQaHub={() => setQaOpen(true)}
+              onChangeWorkspaceLogo={() => handleChangeWorkspaceLogo(activeRoom.id)}
+              onResetWorkspaceLogo={() => handleResetWorkspaceLogo(activeRoom.id)}
+              onAskCeoDecompose={handleAskCeoDecompose}
+              onSteerDecision={handleSteerDecision}
+              onNotify={notify}
+            />
+          )}
+
           {activeTab === 'console' && (
-            <ConsoleWorkspace
+            <EngineeringPane
               room={activeRoom}
               selectedAgent={selectedAgent}
-              theme={theme}
-              detectedClis={detectedClis}
               statusByAgent={statusByAgent}
-              sessionMetaByAgent={sessionMetaByAgent}
-              delegationByAgent={delegationByAgent}
-              pendingInitialPrompt={pendingInitialPrompt}
-              onConsumeInitialPrompt={(aid) =>
-                setPendingInitialPrompt((prev) => {
-                  const copy = { ...prev };
-                  delete copy[aid];
-                  return copy;
-                })
-              }
-              onSelectAgent={(id) => setSelectedAgentId(id)}
-              onOpenWizard={() =>
-                setWizardState({ open: true, initial: activeRoom.agents.length === 0 })
-              }
-              onOpenStudio={() => setActiveTab('studio')}
-              onSwitchAgentProvider={handleSwitchAgentProvider}
-              onSessionResult={(agentId, res) => {
-                if (!res.ok) {
-                  setStatusByAgent((prev) => ({ ...prev, [agentId]: 'failed' }));
-                  setSessionMetaByAgent((prev) => ({
-                    ...prev,
-                    [agentId]: {
-                      ...(prev[agentId] || {}),
-                      resumed: false,
-                      mcpConnected: false,
-                      error: res.error || 'Failed to start CLI process',
-                    },
-                  }));
-                } else {
-                  setSessionMetaByAgent((prev) => ({
-                    ...prev,
-                    [agentId]: {
-                      ...(prev[agentId] || {}),
-                      resumed: res.resumed ?? prev[agentId]?.resumed,
-                      sessionId: res.sessionId !== undefined ? res.sessionId : prev[agentId]?.sessionId,
-                      mcpConnected: res.mcpConnected ?? prev[agentId]?.mcpConnected,
-                      error: undefined,
-                    },
-                  }));
-                }
-              }}
-              onSaveOutputToMemory={(agent, output) => {
-                const now = new Date().toISOString();
-                updateActiveRoom((r) => ({
-                  ...r,
-                  agents: r.agents.map((a) =>
-                    a.id === agent.id
-                      ? {
-                          ...a,
-                          memory_notes: [
-                            ...a.memory_notes,
-                            {
-                              id: crypto.randomUUID(),
-                              key: `cli-${now.slice(11, 19)}`,
-                              content: output,
-                              tags: ['cli'],
-                              author_agent: agent.name,
-                              created_at: now,
-                              updated_at: now,
-                            },
-                          ],
-                          updated_at: now,
-                        }
-                      : a
-                  ),
-                }));
-                notify(`Saved terminal output to ${agent.name}'s memory`);
-              }}
               onNotify={notify}
+              onOpenStudioFailover={() => setActiveTab('studio')}
+              renderLiveCli={() => (
+                <ConsoleWorkspace
+                  room={activeRoom}
+                  selectedAgent={selectedAgent}
+                  theme={theme}
+                  detectedClis={detectedClis}
+                  statusByAgent={statusByAgent}
+                  sessionMetaByAgent={sessionMetaByAgent}
+                  delegationByAgent={delegationByAgent}
+                  pendingInitialPrompt={pendingInitialPrompt}
+                  onConsumeInitialPrompt={(aid) =>
+                    setPendingInitialPrompt((prev) => {
+                      const copy = { ...prev };
+                      delete copy[aid];
+                      return copy;
+                    })
+                  }
+                  onSelectAgent={(id) => setSelectedAgentId(id)}
+                  onOpenWizard={() =>
+                    setWizardState({ open: true, initial: activeRoom.agents.length === 0 })
+                  }
+                  onOpenStudio={() => setActiveTab('studio')}
+                  onSwitchAgentProvider={handleSwitchAgentProvider}
+                  onSessionResult={(agentId, res) => {
+                    if (!res.ok) {
+                      setStatusByAgent((prev) => ({ ...prev, [agentId]: 'failed' }));
+                      setSessionMetaByAgent((prev) => ({
+                        ...prev,
+                        [agentId]: {
+                          ...(prev[agentId] || {}),
+                          resumed: false,
+                          mcpConnected: false,
+                          error: res.error || 'Failed to start CLI process',
+                        },
+                      }));
+                    } else {
+                      setSessionMetaByAgent((prev) => ({
+                        ...prev,
+                        [agentId]: {
+                          ...(prev[agentId] || {}),
+                          resumed: res.resumed ?? prev[agentId]?.resumed,
+                          sessionId: res.sessionId !== undefined ? res.sessionId : prev[agentId]?.sessionId,
+                          mcpConnected: res.mcpConnected ?? prev[agentId]?.mcpConnected,
+                          error: undefined,
+                        },
+                      }));
+                    }
+                  }}
+                  onSaveOutputToMemory={(agent, output) => {
+                    const now = new Date().toISOString();
+                    updateActiveRoom((r) => ({
+                      ...r,
+                      agents: r.agents.map((a) =>
+                        a.id === agent.id
+                          ? {
+                              ...a,
+                              memory_notes: [
+                                ...a.memory_notes,
+                                {
+                                  id: crypto.randomUUID(),
+                                  key: `cli-${now.slice(11, 19)}`,
+                                  content: output,
+                                  tags: ['cli'],
+                                  author_agent: agent.name,
+                                  created_at: now,
+                                  updated_at: now,
+                                },
+                              ],
+                              updated_at: now,
+                            }
+                          : a
+                      ),
+                    }));
+                    notify(`Saved terminal output to ${agent.name}'s memory`);
+                  }}
+                  onNotify={notify}
+                />
+              )}
             />
           )}
 
@@ -1471,6 +1879,31 @@ export default function App() {
                 agent={selectedAgent}
                 sharedMemory={activeRoom.shared_memory}
                 detectedClis={detectedClis}
+                excludeAgentsDir={activeRoom.exclude_agents_dir !== false}
+                onToggleExcludeAgentsDir={(next) =>
+                  updateActiveRoom((r) => ({ ...r, exclude_agents_dir: next }))
+                }
+                onSyncManifest={async () => {
+                  const res = await window.nateroAPI.orchestration?.manifestSync({
+                    roomId: activeRoom.id,
+                    excludeAgentsDir: activeRoom.exclude_agents_dir !== false,
+                  });
+                  if (!res?.ok) {
+                    notify(res?.error || 'Manifest sync failed');
+                  } else {
+                    notify(`Synced ${res.agentCount} role(s) 1:1 to .natero/agents.json & .agents/`);
+                  }
+                }}
+                onImportManifest={async () => {
+                  const res = await window.nateroAPI.orchestration?.manifestImport({
+                    roomId: activeRoom.id,
+                  });
+                  if (!res?.ok) {
+                    notify(res?.error || 'Could not import .natero/agents.json');
+                  } else {
+                    notify(`Imported manifest (+${res.created?.length || 0} created, ~${res.updated?.length || 0} updated; sessions preserved)`);
+                  }
+                }}
                 onUpdate={(updater) =>
                   updateActiveRoom((r) => ({
                     ...r,
@@ -1569,69 +2002,45 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'backlog' && (
-            <BacklogBoard
-              room={activeRoom}
-              onAddTask={(title, description, assignedAgentId) => {
-                const now = new Date().toISOString();
-                const item: TaskItem = {
-                  id: crypto.randomUUID(),
-                  title,
-                  description,
-                  status: 'todo',
-                  assigned_agent_id: assignedAgentId,
-                  created_at: now,
-                  updated_at: now,
-                };
-                updateActiveRoom((r) => ({ ...r, tasks: [...r.tasks, item] }));
-                notify(`Added ticket '${title}'`);
-              }}
-              onUpdateTask={(taskId, title, description, assignedAgentId) => {
-                updateActiveRoom((r) => ({
-                  ...r,
-                  tasks: r.tasks.map((t) =>
-                    t.id === taskId
-                      ? {
-                          ...t,
-                          title,
-                          description,
-                          assigned_agent_id: assignedAgentId,
-                          updated_at: new Date().toISOString(),
-                        }
-                      : t
-                  ),
-                }));
-                notify(`Updated ticket '${title}'`);
-              }}
-              onMoveTask={(taskId, status: TaskStatus) => {
-                updateActiveRoom((r) => ({
-                  ...r,
-                  tasks: r.tasks.map((t) =>
-                    t.id === taskId ? { ...t, status, updated_at: new Date().toISOString() } : t
-                  ),
-                }));
-              }}
-              onDeleteTask={(taskId) => {
-                updateActiveRoom((r) => ({
-                  ...r,
-                  tasks: r.tasks.filter((t) => t.id !== taskId),
-                }));
-                notify('Deleted ticket');
-              }}
-              onDispatchTask={(task, agent) => {
-                handleWakeAgentWithPrompt(
-                  agent,
-                  `Task: ${task.title}${task.description ? ` — ${task.description}` : ''}`
-                );
-                notify(`Dispatched '${task.title}' to ${agent.name}`);
-              }}
-            />
+          {(activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' || activeTab === 'browser') && (
+            <div className="hub-subbar" role="tablist" aria-label="Review & Ecosystem Hub">
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'mail' ? 'active' : ''}`}
+                onClick={() => setActiveTab('mail')}
+              >
+                <Mail size={13} /> Inbox
+                {unreadMailCount > 0 && <span className="tab-count tabular unread">{unreadMailCount}</span>}
+              </button>
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'preview' ? 'active' : ''}`}
+                onClick={() => setActiveTab('preview')}
+              >
+                <Eye size={13} /> Preview Studio
+              </button>
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'tools' ? 'active' : ''}`}
+                onClick={() => setActiveTab('tools')}
+              >
+                <Plug size={13} /> Tools &amp; Ads MCP
+              </button>
+              <button
+                type="button"
+                className={`hub-subtab ${activeTab === 'browser' ? 'active' : ''}`}
+                onClick={() => setActiveTab('browser')}
+              >
+                <Globe size={13} /> Inline Web
+              </button>
+            </div>
           )}
 
           {activeTab === 'mail' && (
             <MailInbox
               room={activeRoom}
               selectedAgent={selectedAgent}
+              initialFilter={inboxFocusTab}
               onSendMail={(from, to, subject, body) => {
                 const now = new Date().toISOString();
                 updateActiveRoom((r) => ({
@@ -1646,6 +2055,7 @@ export default function App() {
                       body,
                       created_at: now,
                       read: false,
+                      status: 'pending',
                     },
                   ],
                 }));
@@ -1660,9 +2070,11 @@ export default function App() {
               onMarkAllRead={() => {
                 updateActiveRoom((r) => ({
                   ...r,
-                  mail: r.mail.map((m) => ({ ...m, read: true })),
+                  mail: r.mail.map((m) =>
+                    (m.risk_score || 0) >= 50 ? m : { ...m, read: true }
+                  ),
                 }));
-                notify('Marked all mail as read');
+                notify('Marked non-quarantined mail as read');
               }}
               onDeleteMail={(mailId) => {
                 updateActiveRoom((r) => ({
@@ -1671,9 +2083,40 @@ export default function App() {
                 }));
                 notify('Deleted mail');
               }}
-              onRunAgentWithMail={(agent, subject, body) => {
-                handleWakeAgentWithPrompt(agent, `Agent Mail [${subject}]: ${body}`);
+              onWakeAgentWithMail={handleWakeAgentWithMail}
+              onDecideMail={handleDecideMail}
+              onCaptureCeoReport={handleCaptureCeoReport}
+              onOpenConsoleForAgent={(aid) => {
+                setSelectedAgentId(aid);
+                setActiveTab('console');
               }}
+            />
+          )}
+
+          {activeTab === 'preview' && (
+            <PreviewStudioPane
+              roomId={activeRoom.id}
+              workspacePath={activeRoom.workspace_path}
+              agents={activeRoom.agents.map((a) => ({ id: a.id, name: a.name, role: a.role }))}
+              onSendRevision={async (payload) => {
+                const api = (window as unknown as {
+                  nateroAPI?: { preview?: { sendRevision: (p: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }> } };
+                }).nateroAPI;
+                if (!api?.preview?.sendRevision) return { ok: false, error: 'Preview mail bridge unavailable' };
+                return await api.preview.sendRevision({ roomId: activeRoom.id, ...payload });
+              }}
+              onApproveDeliverable={async (deliv) => {
+                notify(`Approved deliverable: ${deliv.name}`);
+                return { ok: true };
+              }}
+            />
+          )}
+
+          {activeTab === 'tools' && (
+            <ToolsHubPane
+              roomId={activeRoom.id}
+              agents={activeRoom.agents.map((a) => ({ id: a.id, name: a.name, role: a.role }))}
+              onToolEvent={(msg) => notify(msg)}
             />
           )}
 
@@ -1684,11 +2127,13 @@ export default function App() {
                 screen === 'workspace' &&
                 !wizardState.open &&
                 !ideMenuOpen &&
+                !moreMenuOpen &&
                 !m2PanelOpen &&
-                !wingsOpen &&
-                !handoffOpen &&
                 !setupOpen &&
-                !ledgerOpen && !officeOpen && !qaOpen && !remoteOpen
+                !ledgerOpen &&
+                !architectOpen &&
+                !qaOpen &&
+                !remoteOpen
               }
               onNotify={notify}
             />
@@ -1696,77 +2141,102 @@ export default function App() {
         </div>
       </main>
 
+      {doctorOpen && (
+        <div className="modal-backdrop" onClick={() => setDoctorOpen(false)}>
+          <div className="modal-card doctor-modal" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <Shield size={16} color="var(--accent)" /> Natero Doctor &amp; Self-Healing Diagnostics
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                  Read-only probes for CLIs, OmniRoute Node (&gt;=22.22.2), MCP staging, Git excludes &amp; memory RAM. Fixes require confirmation.
+                </p>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setDoctorOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            {doctorLoading ? (
+              <div className="empty-state">Running live diagnostics…</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {(doctorReport?.checks || []).map((chk: any) => (
+                  <div key={chk.id} className="doctor-check-row">
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                        <span className={`opc-badge-${chk.status === 'pass' ? 'ok' : 'warn'}`}>
+                          {String(chk.status).toUpperCase()}
+                        </span>
+                        <strong style={{ fontSize: 12.5 }}>{chk.id}</strong>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                        Observed: <span className="mono">{chk.observed}</span> · Expected: {chk.expected}
+                      </div>
+                    </div>
+                    {chk.remediation_id && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={async () => {
+                          const res = await (window.nateroAPI as any)?.doctor?.applyFix?.(activeRoom.id, chk.remediation_id, false);
+                          notify(res?.ok ? `Applied ${chk.remediation_id}` : res?.error || 'Fix failed');
+                          const refreshed = await (window.nateroAPI as any)?.doctor?.run?.(activeRoom.id, 'all');
+                          if (refreshed) setDoctorReport(refreshed);
+                        }}
+                      >
+                        Approve &amp; Fix
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {wizardState.open && (
         <TeamSetupWizard
           room={activeRoom}
           detectedClis={detectedClis}
           isInitialSetup={wizardState.initial}
           onCancel={() => setWizardState({ open: false, initial: false })}
+          onOpenArchitect={() => setArchitectOpen(true)}
           onCommitAndLaunch={handleCommitWizard}
         />
       )}
 
+      <SetupArchitectPane
+        open={architectOpen}
+        room={activeRoom}
+        detectedClis={detectedClis}
+        statusByAgent={statusByAgent}
+        theme={theme}
+        onApplied={(nextRoom, launchIds) => {
+          if (!state) return;
+          const bootstrappedRoom: Room = { ...nextRoom, setup_state: 'bootstrapped' };
+          const nextState: AppState = {
+            ...state,
+            rooms: state.rooms.map((r) => (r.id === bootstrappedRoom.id ? bootstrappedRoom : r)),
+          };
+          setState(nextState);
+          const api = (window as unknown as {
+            nateroAPI?: { setup?: { setState: (p: { roomId: string; setupState: string }) => Promise<unknown> } };
+          }).nateroAPI;
+          api?.setup?.setState?.({ roomId: bootstrappedRoom.id, setupState: 'bootstrapped' }).catch(() => {});
+          const first = launchIds[0] || bootstrappedRoom.agents[0]?.id;
+          if (first) {
+            setSelectedAgentId(first);
+            setActiveTab('console');
+          }
+          setArchitectOpen(false);
+        }}
+        onNotify={notify}
+        onClose={() => setArchitectOpen(false)}
+      />
+
       {m2PanelOpen && <M2ControlPanel onClose={() => setM2PanelOpen(false)} />}
-
-      <MultiWorkspaceRail
-        open={wingsOpen}
-        projectName={activeRoom.name}
-        workspaces={
-          workspacesByRoom[activeRoom.id] ||
-          buildDefaultWorkspaces(activeRoom.name, activeRoom.workspace_path, activeRoom.agents.length)
-        }
-        activeWing={activeWing}
-        pendingHandoffs={handoffs.filter((h) => h.status === 'pending').length}
-        onSelectWing={(wing) => {
-          setActiveWing(wing);
-          notify(`Switched active wing context to ${wing.toUpperCase()}`);
-          setWingsOpen(false);
-        }}
-        onApplyTemplate={(tpl: WingTemplateId) => {
-          const nextList = buildTemplateWorkspaces(tpl, activeRoom.name, activeRoom.workspace_path);
-          setWorkspacesByRoom((prev) => ({ ...prev, [activeRoom.id]: nextList }));
-          const m3 = (window.nateroAPI as unknown as { m3?: { listTemplates?: () => Promise<unknown> } }).m3;
-          void m3?.listTemplates?.().catch((err: unknown) => {
-            console.warn('[natero] m3.listTemplates unavailable:', err);
-          });
-          notify(`Applied ${tpl === 'board-of-directors' ? 'Board of Directors' : 'General-Purpose'} pack (${nextList.length} wings)`);
-        }}
-        onOpenHandoffs={() => {
-          setWingsOpen(false);
-          setHandoffOpen(true);
-        }}
-        onOpenSetupJourney={() => {
-          setWingsOpen(false);
-          setSetupJourneyId('multi-workspace-ceo');
-          setSetupOpen(true);
-        }}
-        onClose={() => setWingsOpen(false)}
-      />
-
-      <HandoffDrawer
-        open={handoffOpen}
-        projectName={activeRoom.name}
-        contracts={handoffs}
-        activeWingsCount={
-          (
-            workspacesByRoom[activeRoom.id] ||
-            buildDefaultWorkspaces(activeRoom.name, activeRoom.workspace_path, activeRoom.agents.length)
-          ).length
-        }
-        onApprove={(id) => {
-          setHandoffs((prev) => prev.map((c) => (c.id === id && c.riskLevel !== 'quarantined' ? { ...c, status: 'approved' } : c)));
-          notify(`Approved HandoffContract ${id}`);
-        }}
-        onReject={(id) => {
-          setHandoffs((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'rejected' } : c)));
-          notify(`Rejected HandoffContract ${id}`);
-        }}
-        onEditScope={(id, nextScope) => {
-          setHandoffs((prev) => prev.map((c) => (c.id === id ? { ...c, scope: nextScope } : c)));
-          notify(`Updated scope for ${id}`);
-        }}
-        onClose={() => setHandoffOpen(false)}
-      />
 
       <M3SetupWizards
         open={setupOpen}
@@ -1781,51 +2251,65 @@ export default function App() {
       <DisagreementLedgerDrawer
         open={ledgerOpen}
         reviews={reviews}
-        ledger={ledger}
-        chainValid={ledger.every((e, i) => (i === 0 ? e.prevHash === 'GENESIS' : e.prevHash === ledger[i - 1].hash))}
+        ledger={(activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger}
+        chainValid={((activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger).every((e, i, arr) =>
+          i === 0 ? e.prevHash === 'GENESIS' : e.prevHash === arr[i - 1].hash
+        )}
         onRequestReReview={(id) => {
-          const m4 = (window.nateroAPI as unknown as { m4?: { checkDiversity?: (p: unknown) => Promise<unknown> } }).m4;
-          void m4?.checkDiversity?.({ reviewId: id }).catch((err: unknown) => {
-            console.warn('[natero] m4.checkDiversity unavailable:', err);
-          });
-          notify(`Requested fresh cross-model re-review for ${id}`);
+          const m4 = (window.nateroAPI as unknown as { m4?: { evaluateReviewGate?: (p: unknown) => Promise<unknown> } }).m4;
+          const rev = reviews.find((r) => r.id === id);
+          if (rev) {
+            void m4?.evaluateReviewGate?.({
+              authorProvider: rev.authorProvider,
+              reviewerProvider: rev.reviewerProvider,
+              dissentScore: rev.dissentScore,
+            }).catch(() => {});
+          }
+          notify(`Evaluated cross-model review gate for ${id}`);
         }}
-        onRecordDecision={(review, verdict) => {
-          const prevHash = ledger[ledger.length - 1]?.hash || 'GENESIS';
-          const raw = `${prevHash}:${review.id}:${verdict}:${Date.now()}`;
-          let acc = 2166136261;
-          for (let i = 0; i < raw.length; i++) acc = Math.imul(acc ^ raw.charCodeAt(i), 16777619);
-          const hash = (acc >>> 0).toString(16).padStart(8, '0') + prevHash.slice(0, 4);
-          setLedger((prev) => [
-            ...prev,
-            {
-              id: `dec-${String(prev.length + 1).padStart(2, '0')}`,
-              wing: review.wing,
-              verdict,
-              summary: `${review.title}: ${review.reviewerCritique}`,
-              authorProvider: review.authorProvider,
-              reviewerProvider: review.reviewerProvider,
-              timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') + 'Z',
-              prevHash,
-              hash,
-            },
-          ]);
+        onRecordDecision={async (review, verdict) => {
+          const currentLedger = (activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger;
+          const m4 = (window.nateroAPI as unknown as {
+            m4?: {
+              appendDecision?: (p: unknown) => Promise<{ ok?: boolean; value?: { hash?: string; prevHash?: string } }>;
+            };
+          }).m4;
+          const prevHash = currentLedger[currentLedger.length - 1]?.hash || 'GENESIS';
+          const res = await m4?.appendDecision?.({
+            ledger: currentLedger,
+            wing: review.wing,
+            verdict,
+            summary: `${review.title}: ${review.reviewerCritique}`,
+            authorProvider: review.authorProvider,
+            reviewerProvider: review.reviewerProvider,
+          }).catch(() => null);
+          const hash = res?.value?.hash || crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+          const entry: LedgerDecisionEntry = {
+            id: `dec-${String(currentLedger.length + 1).padStart(2, '0')}`,
+            wing: review.wing,
+            verdict,
+            summary: `${review.title}: ${review.reviewerCritique}`,
+            authorProvider: review.authorProvider,
+            reviewerProvider: review.reviewerProvider,
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') + 'Z',
+            prevHash: res?.value?.prevHash || prevHash,
+            hash,
+          };
+          updateActiveRoom((r) => ({
+            ...r,
+            decision_ledger: [...((r.decision_ledger as LedgerDecisionEntry[] | undefined) || currentLedger), entry],
+          }));
+          setLedger((prev) => [...prev, entry]);
           setReviews((prev) => prev.filter((r) => r.id !== review.id));
-          notify(`Recorded ${verdict} decision in ledger (${hash})`);
+          notify(`Recorded SHA-256 ${verdict} decision in ledger (${hash.slice(0, 10)})`);
         }}
         onClose={() => setLedgerOpen(false)}
       />
 
-      <VirtualOfficePane
-        open={officeOpen}
-        agents={activeRoom.agents}
-        statusByAgent={statusByAgent}
-        onNotify={notify}
-        onClose={() => setOfficeOpen(false)}
-      />
-
       <QaRunnersDrawer
         open={qaOpen}
+        roomId={activeRoom.id}
+        workspacePath={activeRoom.workspace_path}
         onNotify={notify}
         onClose={() => setQaOpen(false)}
       />

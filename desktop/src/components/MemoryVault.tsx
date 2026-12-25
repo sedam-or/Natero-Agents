@@ -56,6 +56,40 @@ export const MemoryVault: React.FC<Props> = ({
     tags: string;
   } | null>(null);
 
+  const [showMemGuide, setShowMemGuide] = useState(true);
+  const [vaultPathInput, setVaultPathInput] = useState((room as any).obsidian_vault_path || '');
+  const [vaultStatus, setVaultStatus] = useState<{
+    state: string;
+    restApiAlive: boolean;
+    qmdInstalled: boolean;
+    tokenUsage?: { sharedTokens: number; sharedCap: number; sharedPct: number; agentTokens: number; agentCap: number; totalRamTokens: number };
+  } | null>(null);
+  const [hybridQuery, setHybridQuery] = useState('');
+  const [hybridHits, setHybridHits] = useState<Array<{ path: string; score: number; excerpt: string; tokens: number }>>([]);
+  const [hybridEngine, setHybridEngine] = useState<string>('');
+
+  React.useEffect(() => {
+    const api = (window.nateroAPI as any)?.knowledge;
+    if (api?.getVaultStatus) {
+      api.getVaultStatus(room.id).then((res: any) => {
+        if (res?.ok) {
+          setVaultStatus(res);
+          if (res.vaultPath) setVaultPathInput(res.vaultPath);
+        }
+      }).catch(() => {});
+    }
+  }, [room.id, room.shared_memory.length, selectedAgent?.memory_notes?.length]);
+
+  const sharedTokensEst = useMemo(
+    () => room.shared_memory.reduce((acc, n) => acc + Math.ceil((`${n.key}\n${n.content}`).length / 4), 0),
+    [room.shared_memory]
+  );
+  const agentTokensEst = useMemo(
+    () => (selectedAgent?.memory_notes || []).reduce((acc, n) => acc + Math.ceil((`${n.key}\n${n.content}`).length / 4), 0),
+    [selectedAgent?.memory_notes]
+  );
+  const sharedPct = Math.min(100, Math.round((sharedTokensEst / 8000) * 100));
+
   const filterNotes = (notes: MemoryNote[]) => {
     const q = query.trim().toLowerCase();
     if (!q) return notes;
@@ -205,6 +239,157 @@ export const MemoryVault: React.FC<Props> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 1240, margin: '0 auto' }}>
+      {showMemGuide && (
+        <div className="natero-orient-strip">
+          <div className="natero-orient-left">
+            <Brain size={14} />
+            <span>
+              <strong>Karpathy Context-as-RAM (3-Tier Knowledge):</strong> <b>Tier 1 (Shared)</b> &amp; <b>Tier 2 (Private)</b> auto-inject into agent boot prompts (keep concise!). Offload long SOPs, research &amp; playbooks to <b>Tier 3 (Obsidian Vault + QMD Disk · 0 tok idle)</b> so agents retrieve on demand without context rot.
+            </span>
+          </div>
+          <button type="button" className="natero-orient-close" onClick={() => setShowMemGuide(false)}>
+            Got it
+          </button>
+        </div>
+      )}
+
+      {/* 3-Tier Live Token Budget & Obsidian/QMD Control Panel */}
+      <div className="memory-tier-grid">
+        <div className="panel-card">
+          <div className="panel-title-row">
+            <div className="panel-title">
+              <Brain size={15} color="var(--accent)" /> Context-as-RAM Token Budget
+            </div>
+            <span className={`opc-badge-${sharedPct >= 75 ? 'warn' : 'ok'}`}>
+              {sharedPct >= 75 ? 'Offload to Obsidian' : 'Healthy RAM'}
+            </span>
+          </div>
+          <div className="token-meter-row">
+            <span>Tier 1 Shared RAM: <strong>{sharedTokensEst.toLocaleString()} / 8,000 tok</strong> ({sharedPct}%)</span>
+            <span>Tier 2 Private ({selectedAgent?.name || 'None'}): <strong>{agentTokensEst.toLocaleString()} / 4,000 tok</strong></span>
+          </div>
+          <div className="token-bar-track">
+            <div className={`token-bar-fill ${sharedPct >= 75 ? 'warn' : ''}`} style={{ width: `${sharedPct}%` }} />
+          </div>
+          <p className="opc-chart-sub" style={{ marginTop: 6 }}>
+            Tier 3 Disk (Obsidian + QMD) consumes <b>0 idle tokens</b> — retrieved on demand (≤ 3,000 tok/query) via MCP <code>obsidian_search</code>.
+          </p>
+        </div>
+
+        <div className="panel-card">
+          <div className="panel-title-row">
+            <div className="panel-title">
+              <FolderSync size={15} color="var(--accent)" /> Obsidian Vault &amp; JSON Canvas 1.0
+            </div>
+            <span className="mini-chip mono">{vaultStatus?.state || 'UNLINKED'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+            <input
+              className="input mono"
+              placeholder="/path/to/your/ObsidianVault (never .obsidian/)"
+              value={vaultPathInput}
+              onChange={(e) => setVaultPathInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={async () => {
+                const api = (window.nateroAPI as any)?.knowledge;
+                const res = await api?.linkVault?.({ roomId: room.id, vaultPath: vaultPathInput.trim() });
+                if (res?.ok) {
+                  setVaultStatus((prev) => ({ ...(prev || { restApiAlive: false, qmdInstalled: false }), state: res.state, restApiAlive: res.restApiAlive }));
+                  onNotify(`Linked Obsidian Vault (${res.state})`);
+                } else {
+                  onNotify(res?.error || 'Could not link vault path');
+                }
+              }}
+            >
+              Link
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={async () => {
+                const res = await (window.nateroAPI as any)?.knowledge?.syncVault?.(room.id);
+                if (res?.ok) onNotify(`Synced ${res.syncedCount} note(s) to Obsidian (${res.conflicts?.length || 0} conflict(s))`);
+                else onNotify(res?.error || 'Link a valid Obsidian Vault folder first');
+              }}
+            >
+              Sync to Vault
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={async () => {
+                const res = await (window.nateroAPI as any)?.knowledge?.exportCanvas?.(room.id);
+                if (res?.ok) onNotify(`Exported JSON Canvas 1.0 (${res.nodeCount} nodes) -> ${res.canvasPath}`);
+                else onNotify(res?.error || 'Canvas export failed');
+              }}
+            >
+              Export .canvas Map
+            </button>
+            <span className="opc-chart-sub">
+              REST MCP: {vaultStatus?.restApiAlive ? 'Online (127.0.0.1:27123)' : 'Offline (Filesystem safe mode)'} · QMD: {vaultStatus?.qmdInstalled ? 'Installed' : 'BM25 fallback'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Hybrid QMD / BM25 Knowledge Search Bar */}
+      <div className="panel-card" style={{ padding: '10px 14px' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Search size={14} color="var(--accent)" />
+          <input
+            className="input"
+            placeholder="Run hybrid QMD / BM25 search across .natero/memory & Obsidian Vault (<= 3,000 tok budget)..."
+            value={hybridQuery}
+            onChange={(e) => setHybridQuery(e.target.value)}
+            onKeyDown={async (e) => {
+              if (e.key === 'Enter' && hybridQuery.trim()) {
+                const res = await (window.nateroAPI as any)?.knowledge?.searchHybrid?.({ roomId: room.id, query: hybridQuery.trim() });
+                if (res?.ok) {
+                  setHybridEngine(res.engine || 'local-bm25');
+                  setHybridHits(res.results || []);
+                }
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={async () => {
+              if (!hybridQuery.trim()) return;
+              const res = await (window.nateroAPI as any)?.knowledge?.searchHybrid?.({ roomId: room.id, query: hybridQuery.trim() });
+              if (res?.ok) {
+                setHybridEngine(res.engine || 'local-bm25');
+                setHybridHits(res.results || []);
+              }
+            }}
+          >
+            Search Vault
+          </button>
+          <button type="button" className="btn btn-sm" onClick={onSyncFiles}>
+            <FolderSync size={13} /> Sync .natero/memory/*.md
+          </button>
+        </div>
+        {hybridHits.length > 0 && (
+          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="opc-chart-sub">Engine: <code>{hybridEngine}</code> · {hybridHits.length} excerpt(s)</div>
+            {hybridHits.map((hit, i) => (
+              <div key={i} className="eng-mail-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
+                  <strong className="mono">{hit.path}</strong>
+                  <span className="opc-chart-sub">score {hit.score} · ~{hit.tokens} tok</span>
+                </div>
+                <div className="opc-chart-sub" style={{ marginTop: 3 }}>{hit.excerpt}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="console-toolbar" style={{ padding: '10px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
           <div className="search-wrap" style={{ maxWidth: 360, width: '100%' }}>

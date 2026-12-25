@@ -1,3 +1,4 @@
+import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -20,6 +21,8 @@ import {
 import {
   AGENT_COLOR_SWATCHES,
   Agent,
+  AgentScopeAccess,
+  AgentScopeWing,
   BUILTIN_CAPABILITIES,
   MemoryMode,
   MemoryNote,
@@ -35,11 +38,25 @@ interface Props {
   agent: Agent;
   sharedMemory: MemoryNote[];
   detectedClis: Record<string, string | null>;
+  excludeAgentsDir?: boolean;
+  onToggleExcludeAgentsDir?: (next: boolean) => void;
+  onSyncManifest?: () => void;
+  onImportManifest?: () => void;
   onUpdate: (updater: (a: Agent) => Agent) => void;
   onOpenConsole: () => void;
   onOpenMemoryVault: () => void;
   onNotify: (msg: string) => void;
 }
+
+const NATERO_TOOL_PRESETS: Record<string, string[]> = {
+  'read-only': ['agents_list', 'memory_list', 'tasks_list', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list', 'blueprint_preview'],
+  'scoped-ic': ['agents_list', 'memory_list', 'memory_save', 'tasks_list', 'tasks_move', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list'],
+  coordinator: [
+    'agents_list', 'agents_create', 'agents_update', 'agents_delegate', 'agents_send', 'agents_output', 'agents_stop',
+    'memory_list', 'memory_save', 'tasks_list', 'tasks_add', 'tasks_move', 'tasks_handoff', 'worktree_status',
+    'mail_send', 'mail_list', 'blueprint_preview', 'blueprint_propose',
+  ],
+};
 
 const MEMORY_MODES: { id: MemoryMode; title: string; desc: string }[] = [
   { id: 'read-write', title: 'Read & Write', desc: 'Inject memory + save learnings' },
@@ -52,6 +69,10 @@ export const AgentStudio: React.FC<Props> = ({
   agent,
   sharedMemory,
   detectedClis,
+  excludeAgentsDir = true,
+  onToggleExcludeAgentsDir,
+  onSyncManifest,
+  onImportManifest,
   onUpdate,
   onOpenConsole,
   onOpenMemoryVault,
@@ -229,23 +250,79 @@ export const AgentStudio: React.FC<Props> = ({
   const providerMeta = PROVIDER_PRESETS.find((p) => p.id === agent.provider);
   const bestAiCli = bestDetectedAiProvider(detectedClis);
   const autoResumeOn = agent.auto_resume !== false;
+  const [showStudioGuide, setShowStudioGuide] = useState(true);
+  const [proxyProbeMsg, setProxyProbeMsg] = useState<string | null>(null);
+
+  const bootTokens = Math.ceil(effectivePreview.length / 4);
+  const liveWarnings = useMemo(() => {
+    const warns: Array<{ tone: 'err' | 'warn'; text: string }> = [];
+    const envJoined = Object.entries(agent.env_vars || {})
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    if (/\b(sk-|ghp_|rk_live_|EAAG|ya29\.|AIza)[A-Za-z0-9._-]{10,}/.test(`${envJoined}\n${agent.custom_system_prompt}`)) {
+      warns.push({
+        tone: 'err',
+        text: 'Raw API key/token detected in prompt or env vars! Remove it and use env:// or keychain:// Secret Broker refs in Hub → Tools.',
+      });
+    }
+    if (agent.provider === 'freebuff' && agent.scope?.access !== 'read-only' && !agent.scope?.noCodeEdit) {
+      warns.push({
+        tone: 'warn',
+        text: 'Tier-C non-ZDR provider (Freebuff) has write access. Restrict allowedPaths to public/landing assets or switch to CommandCode/OpenCode.',
+      });
+    }
+    if (bootTokens > 6000) {
+      warns.push({
+        tone: 'warn',
+        text: `Boot prompt is ${bootTokens.toLocaleString()} tokens. Offload long SOPs to Knowledge → Obsidian Vault (Tier 3 Disk) to avoid context rot.`,
+      });
+    }
+    return warns;
+  }, [agent, bootTokens]);
 
   return (
     <div className="studio-shell">
+      {showStudioGuide && (
+        <div className="natero-orient-strip">
+          <div className="natero-orient-left">
+            <Sparkles size={14} />
+            <span>
+              <strong>Agent Studio Guide (Full Agnostic Control):</strong> Configure Persona, System Prompt ({bootTokens.toLocaleString()} tok), Division Bulkhead, CLI Engine (incl. <strong>CommandCode CLI</strong>), and <strong>OmniRoute/9Router Auto-Switch Failover</strong>. Changes save live; restart any active CLI session to load updated boot prompts.
+            </span>
+          </div>
+          <button type="button" className="natero-orient-close" onClick={() => setShowStudioGuide(false)}>
+            Hide Guide
+          </button>
+        </div>
+      )}
+
+      {liveWarnings.length > 0 && (
+        <div className="studio-guardrail-stack">
+          {liveWarnings.map((w, idx) => (
+            <div key={idx} className={`studio-guardrail-alert ${w.tone}`}>
+              <strong>{w.tone === 'err' ? 'Misconfiguration Blocked:' : 'Honest Risk Warning:'}</strong> {w.text}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Studio Agent Header */}
       <div className="studio-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           <div
-            className="agent-avatar"
+            className="agent-avatar agent-avatar-photo"
             style={{
               width: 38,
               height: 38,
               borderRadius: 10,
-              fontSize: 13,
               background: agent.custom_color || '#fb923c',
             }}
           >
-            {agent.name.slice(0, 2).toUpperCase()}
+            <img
+              src={getRoleAvatarUrl(agent)}
+              alt={`${agent.name} (${agent.role})`}
+              className="agent-avatar-img"
+            />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
@@ -316,6 +393,114 @@ export const AgentStudio: React.FC<Props> = ({
       {/* TAB 1: GENERAL & CLI */}
       {subTab === 'general' && (
         <div className="studio-grid">
+          <div className="panel-card full-span">
+            <div className="panel-title-row">
+              <div className="panel-title">
+                <Cpu size={15} color="var(--accent)" />
+                Division Bulkhead, Persona &amp; OmniRoute / 9Router Auto-Switch Failover
+              </div>
+              <span className="mini-chip tabular">Boot RAM: ~{bootTokens.toLocaleString()} tok</span>
+            </div>
+            <div className="studio-failover-grid">
+              <div className="field">
+                <label>Division Bulkhead (Anti-Context-Rot)</label>
+                <select
+                  className="select"
+                  value={agent.division || (agent.coordinator ? 'executive' : 'engineering')}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      division: e.target.value as any,
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                >
+                  <option value="engineering">Engineering SDLC (Isolated from Business/Ads)</option>
+                  <option value="business">Business / Ads / GTM (Isolated from Code)</option>
+                  <option value="executive">Executive / Coordinator (Cross-Division Summary)</option>
+                  <option value="custom">Custom Division</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Persona &amp; Operating Style</label>
+                <input
+                  className="input"
+                  placeholder="e.g. Concise, skeptical staff engineer; cite exact file lines"
+                  value={agent.persona_notes || ''}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      persona_notes: e.target.value,
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>OmniRoute / 9Router Local Endpoint</label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    className="input mono"
+                    placeholder="http://127.0.0.1:20128/v1"
+                    value={agent.router_base_url ?? 'http://127.0.0.1:20128/v1'}
+                    onChange={(e) =>
+                      onUpdate((a) => ({
+                        ...a,
+                        router_base_url: e.target.value,
+                        updated_at: new Date().toISOString(),
+                      }))
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={async () => {
+                      const url = agent.router_base_url || 'http://127.0.0.1:20128/v1';
+                      const res = await (window.nateroAPI as any)?.failover?.probeProxy?.(url);
+                      if (res?.ok) {
+                        setProxyProbeMsg(`Connected (${res.models?.length || 0} models · ${res.latencyMs || 0}ms)`);
+                        onNotify(`OmniRoute/9Router healthy at ${url}`);
+                      } else {
+                        setProxyProbeMsg(`Offline: ${res?.error || 'Start OmniRoute or 9Router on port 20128'}`);
+                      }
+                    }}
+                  >
+                    Probe
+                  </button>
+                </div>
+                {proxyProbeMsg && <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>{proxyProbeMsg}</span>}
+              </div>
+              <div className="field">
+                <label>Auto-Switch Failover Chain (comma-separated CLIs · Tier-Safe)</label>
+                <input
+                  className="input mono"
+                  placeholder="commandcode, opencode, kilocode, claude, codex"
+                  value={
+                    Array.isArray(agent.failover_combo)
+                      ? agent.failover_combo.join(', ')
+                      : typeof (agent.failover_combo as unknown) === 'string' && String(agent.failover_combo).trim()
+                        ? String(agent.failover_combo)
+                        : 'commandcode, opencode, kilocode, claude'
+                  }
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      failover_combo: e.target.value
+                        .split(',')
+                        .map((s) => s.trim().toLowerCase())
+                        .filter(Boolean),
+                      auto_failover: true,
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                  Rotates automatically on HTTP 429 / Quota Exhausted (decorrelated jitter). Never downgrades Tier-A private agents to Tier-C Freebuff.
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div className="panel-card full-span">
             <div className="panel-title-row">
               <div className="panel-title">
@@ -820,6 +1005,253 @@ export const AgentStudio: React.FC<Props> = ({
               }
             />
           )}
+
+          <div className="scope-editor">
+            <div className="panel-title" style={{ marginBottom: 8 }}>
+              <Sparkles size={14} color="var(--accent)" />
+              Scope &amp; Guardrails (Auto-Injected into Boot Prompt &amp; AGENTS.md)
+            </div>
+            <div className="form-grid">
+              <div className="field">
+                <label>Wing</label>
+                <select
+                  className="input"
+                  value={agent.scope?.wing || 'development'}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: e.target.value as AgentScopeWing,
+                        access: a.scope?.access || 'read-write',
+                        allowedPaths: a.scope?.allowedPaths || [],
+                        deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: a.scope?.noCodeEdit,
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                >
+                  <option value="executive">executive</option>
+                  <option value="development">development</option>
+                  <option value="qa">qa</option>
+                  <option value="security">security</option>
+                  <option value="growth">growth</option>
+                  <option value="ops">ops</option>
+                  <option value="custom">custom</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Access Mode</label>
+                <select
+                  className="input"
+                  value={agent.scope?.access || 'read-write'}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: a.scope?.wing || 'development',
+                        access: e.target.value as AgentScopeAccess,
+                        allowedPaths: a.scope?.allowedPaths || [],
+                        deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: e.target.value === 'read-only',
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                >
+                  <option value="read-only">read-only (no code edits)</option>
+                  <option value="read-write">read-write</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Allowed Paths (comma-separated globs)</label>
+                <input
+                  className="input mono"
+                  placeholder="desktop/src/**, docs/**"
+                  value={(agent.scope?.allowedPaths || []).join(', ')}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: a.scope?.wing || 'development',
+                        access: a.scope?.access || 'read-write',
+                        allowedPaths: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                        deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: a.scope?.noCodeEdit,
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>Denied Paths (comma-separated globs)</label>
+                <input
+                  className="input mono"
+                  placeholder=".env*, **/*.key, infra/secrets/**"
+                  value={(agent.scope?.deniedPaths || []).join(', ')}
+                  onChange={(e) =>
+                    onUpdate((a) => ({
+                      ...a,
+                      scope: {
+                        wing: a.scope?.wing || 'development',
+                        access: a.scope?.access || 'read-write',
+                        allowedPaths: a.scope?.allowedPaths || [],
+                        deniedPaths: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                        rules: a.scope?.rules || [],
+                        noCodeEdit: a.scope?.noCodeEdit,
+                      },
+                      updated_at: new Date().toISOString(),
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <div className="field" style={{ marginTop: 8 }}>
+              <label>Guardrail Rules (one per line)</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                placeholder="Never force-push main&#10;Ask before deleting files"
+                value={(agent.scope?.rules || []).join('\n')}
+                onChange={(e) =>
+                  onUpdate((a) => ({
+                    ...a,
+                    scope: {
+                      wing: a.scope?.wing || 'development',
+                      access: a.scope?.access || 'read-write',
+                      allowedPaths: a.scope?.allowedPaths || [],
+                      deniedPaths: a.scope?.deniedPaths || ['.env*'],
+                      rules: e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+                      noCodeEdit: a.scope?.noCodeEdit,
+                    },
+                    updated_at: new Date().toISOString(),
+                  }))
+                }
+              />
+            </div>
+
+            {/* Scoped MCP & Single-Source .natero/agents.json Manifest */}
+            <div className="mcp-scope-box">
+              <div className="panel-title-row" style={{ marginBottom: 8 }}>
+                <div className="panel-title">
+                  <Sparkles size={14} color="var(--accent)" />
+                  Per-Agent Scoped MCP &amp; Canonical Manifest (<code>.natero/agents.json</code>)
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {onImportManifest && (
+                    <button type="button" className="btn btn-sm" onClick={onImportManifest}>
+                      <Upload size={12} /> Import Manifest
+                    </button>
+                  )}
+                  {onSyncManifest && (
+                    <button type="button" className="btn btn-sm btn-primary" onClick={onSyncManifest}>
+                      <Download size={12} /> Sync 1:1 to .agents/
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label>Allowed MCP Servers (comma-separated)</label>
+                  <input
+                    className="input mono"
+                    placeholder="natero, github"
+                    value={(agent.allowed_mcp_servers || ['natero']).join(', ')}
+                    onChange={(e) =>
+                      onUpdate((a) => ({
+                        ...a,
+                        allowed_mcp_servers: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                        updated_at: new Date().toISOString(),
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Workflow SOP Path</label>
+                  <input
+                    className="input mono"
+                    placeholder={`.agents/skills/${(agent.manifest_id || agent.name || 'agent').toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}/workflow.md`}
+                    value={agent.workflow_path || ''}
+                    onChange={(e) =>
+                      onUpdate((a) => ({
+                        ...a,
+                        workflow_path: e.target.value.trim() || null,
+                        updated_at: new Date().toISOString(),
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="field" style={{ marginTop: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <label style={{ margin: 0 }}>Allowed Natero MCP Tools (Least-Privilege Allowlist)</label>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {Object.entries(NATERO_TOOL_PRESETS).map(([presetKey, tools]) => (
+                      <button
+                        key={presetKey}
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          onUpdate((a) => ({
+                            ...a,
+                            allowed_natero_tools: [...tools],
+                            updated_at: new Date().toISOString(),
+                          }));
+                          onNotify(`Applied ${presetKey} MCP tool preset (${tools.length} tools)`);
+                        }}
+                      >
+                        {presetKey}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mcp-tool-chips">
+                  {NATERO_TOOL_PRESETS.coordinator.map((toolName) => {
+                    const current = agent.allowed_natero_tools && agent.allowed_natero_tools.length > 0
+                      ? agent.allowed_natero_tools
+                      : agent.coordinator
+                        ? NATERO_TOOL_PRESETS.coordinator
+                        : agent.scope?.access === 'read-only'
+                          ? NATERO_TOOL_PRESETS['read-only']
+                          : NATERO_TOOL_PRESETS['scoped-ic'];
+                    const active = current.includes(toolName);
+                    return (
+                      <button
+                        key={toolName}
+                        type="button"
+                        className={`mcp-tool-chip ${active ? 'on' : ''}`}
+                        onClick={() =>
+                          onUpdate((a) => {
+                            const next = active ? current.filter((x) => x !== toolName) : [...current, toolName];
+                            return { ...a, allowed_natero_tools: next, updated_at: new Date().toISOString() };
+                          })
+                        }
+                      >
+                        {toolName}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {onToggleExcludeAgentsDir && (
+                <label className="architect-mode-toggle" style={{ marginTop: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={excludeAgentsDir}
+                    onChange={(e) => onToggleExcludeAgentsDir(e.target.checked)}
+                  />
+                  <span>Exclude canonical <code>.agents/agents/</code> &amp; <code>.agents/skills/</code> via <code>.git/info/exclude</code> (uncheck to track in Git)</span>
+                </label>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

@@ -1,31 +1,62 @@
-# 🛠️ Troubleshooting
+# Troubleshooting & Self-Healing Doctor Runbook
 
-Fast fixes for common installation, CLI detection, terminal, and session issues on Linux and Windows.
+Natero `v2.2.0` includes an interactive **Doctor** diagnostics engine (`desktop/electron/diagnostics/doctor-engine.cjs`) accessible from the top bar **Doctor** button, `natero-ctl doctor`, and MCP tool `natero_doctor`.
 
-**Navigation:** [Docs Home](./index.md) · [← CLI, Env & MCP Reference](./reference/env-and-mcp.md) · **Next:** [FAQ →](./faq.md)
+## 1. One-Command Self-Diagnosis
 
-## Quick Symptom Matrix
+From any AI harness or terminal inside Natero:
 
-| Symptom | Likely Cause | Fix |
+```bash
+natero-ctl doctor
+```
+
+Or ask any connected AI agent (Antigravity, CommandCode, OpenCode, Claude Code):
+
+> "Call `natero_doctor` and inspect any warnings. If a fix is needed, call `natero_fix_tool` in dry-run mode and show me the exact commands before applying."
+
+## 2. Built-In Remediation IDs (`REM-*`)
+
+All remediations default to **dry-run** (`apply: false`) and require explicit human approval before executing any shell or filesystem write.
+
+| Remediation ID | Root Cause Detected | Safe Fix Performed |
 | --- | --- | --- |
-| **Windows Defender SmartScreen shows *Unknown publisher*** | Release binary is not yet Authenticode-signed | Verify the download digest against `SHA256SUMS` first (`Get-FileHash`), then click **More info → Run anyway**. |
-| **Portable `Natero.exe` takes >15s to open** | NSIS self-extractor unpacks into `%TEMP%` on cold start | Use **`Natero.Setup.<version>.exe`** (per-user installer, `<2s` startup, no admin needed) instead of the portable wrapper. |
-| **Project shows `0 ready` CLIs** | External CLIs are not installed or missing from `PATH` | Open **Install Commands** in the onboarding banner, install a CLI (e.g., Claude Code or Codex), restart Natero, or use native OS shell (`pwsh`/`powershell` on Windows, `bash`/`zsh` on Linux). |
-| **Agent terminal fails to resume prior session** | Session ID was deleted externally or provider history reset | Toggle **Fresh Session** once (`--fresh` in `natero-ctl`) or relaunch the agent from **Live CLI**. |
-| **`natero-ctl` prints token/socket error** | Invoked outside a Natero-managed terminal | Run `natero-ctl` inside an agent terminal launched by Natero so `NATERO_CTL_SOCKET` and `NATERO_AGENT_TOKEN` are injected automatically. |
-| **State file corruption lockout warning** | Interrupted write or manual edit broke JSON syntax in `state.json` | Check the saved `.corrupt.<timestamp>` copy and `.bak` backups inside your data directory (`~/.local/share/natero` or `%APPDATA%\natero`), restore the latest valid JSON, and relaunch. |
-| **Linux `.AppImage` does not launch** | Missing executable bit or missing FUSE library | Run `chmod +x Natero-*-x86_64.AppImage`. If FUSE2 is missing on your distro, launch with `--appimage-extract-and-run`. |
-| **Light Mode terminal text looks washed out** | Custom CLI colors using bright pastel ANSI codes | Confirm Natero's built-in Light ANSI contrast adapter is active (default in Natero) and toggle Dark → Light once to resync. |
-| **External pop-out cannot find Alacritty / Windows Terminal** | Binary not installed in `PATH` | Install **Alacritty** on Linux or **Windows Terminal** (`winget install Microsoft.WindowsTerminal`) on Windows. |
+| `REM-NODE-OMNIROUTE` | Default `/usr/bin/node` is `< 22.22.2`, causing OmniRoute v3+ startup crash | Detects compatible Node (`>= 22.22.2`) in `/usr/sbin/node`, NVM, `fnm`, or Volta and prints the exact wrapper/PATH export |
+| `REM-CMD-MCP-SYNC` | Workspace lacks `.commandcode/mcp.json` or has stale tool schemas | Regenerates scoped `.commandcode/mcp.json` matching `.natero/agents.json` with zero secrets |
+| `REM-ROUTER-COMBO-INIT` | `http://127.0.0.1:20128/v1` unreachable or missing combo preset | Generates secret-free OpenCode/CommandCode router config (`combo-zdr-workhorse`) referencing `${OMNIROUTE_API_KEY}` |
+| `REM-OBSIDIAN-EXCLUDE` | `.worktrees/` or `.natero/vault/*.conflict.md` missing from `.git/info/exclude` | Appends clean local exclude rules without polluting tracked `.gitignore` |
 
-## Reporting a Bug
+## 3. Common Platform Issues & Deterministic Fixes
 
-When opening an issue on [GitHub Issues](https://github.com/sedam-or/Natero-Agents/issues), include:
+### OmniRoute Fails with `SyntaxError` or `Unsupported Node version`
 
-1. **OS & version** (e.g., Windows 11 24H2, Ubuntu 24.04 x64)
-2. **Natero version** and package (`AppImage`, `Natero.Setup.exe`, or portable `.exe`)
-3. **Exact reproduction steps** and error text (**redact** any personal paths, tokens, or project secrets!)
+1. Run `natero-ctl doctor` and check the `node-compat` row.
+2. Start OmniRoute explicitly with the compatible binary resolved by Natero (for example `/usr/sbin/node` or `~/.nvm/versions/node/v22.23.2/bin/node`).
+3. Verify loopback health:
 
----
+```bash
+curl -s http://127.0.0.1:20128/v1/models | head -c 200
+```
 
-**Navigation:** [Docs Home](./index.md) · [← CLI, Env & MCP Reference](./reference/env-and-mcp.md) · **Next:** [FAQ →](./faq.md)
+### Agent Refuses to Fail Over to Freebuff (`EXHAUSTED_ALL`)
+
+This is **intentional security behavior**. Private `Tier-A` and `Tier-S` agents are forbidden from downgrading onto non-ZDR `Tier-C` routes.
+
+- Add a second `Tier-A` ZDR route (for example `opencode` or `claude`) to the agent's failover chain in **Studio**, OR
+- Reclassify the agent to `Tier-C` **only** if it works exclusively on public non-sensitive content.
+
+### Obsidian Vault Shows `PATH_BLOCKED` or `SYMLINK_ESCAPE`
+
+- Point the vault path to a folder inside your workspace (default `.natero/vault`), never inside `.obsidian/`.
+- Replace symlinks targeting outside the vault root with direct local copies.
+
+### Windows `.exe` Named Pipe Busy (`ERROR_PIPE_BUSY`)
+
+`natero-ctl.cjs` automatically retries `EBUSY` / `ERROR_PIPE_BUSY` up to 6 times with exponential backoff (`40ms → 1280ms`). If a third-party antivirus blocks named pipe creation, whitelist `Natero.exe` or restart Natero so a fresh session pipe is allocated.
+
+### Linux `.AppImage` FUSE / Sandbox Notice
+
+If your Linux host lacks `libfuse2`, extract and launch without FUSE:
+
+```bash
+./Natero-2.2.0-x86_64.AppImage --appimage-extract-and-run
+```

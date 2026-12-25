@@ -46,6 +46,7 @@ interface Props {
   detectedClis: Record<string, string | null>;
   isInitialSetup: boolean;
   onCancel: () => void;
+  onOpenArchitect?: () => void;
   onCommitAndLaunch: (
     agents: Agent[],
     primaryToFocusId: string,
@@ -91,6 +92,7 @@ export const TeamSetupWizard: React.FC<Props> = ({
   detectedClis,
   isInitialSetup,
   onCancel,
+  onOpenArchitect,
   onCommitAndLaunch,
 }) => {
   const bestCli = useMemo(() => defaultBestProvider(detectedClis), [detectedClis]);
@@ -297,6 +299,18 @@ export const TeamSetupWizard: React.FC<Props> = ({
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {onOpenArchitect && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => {
+                  onCancel();
+                  onOpenArchitect();
+                }}
+              >
+                <Wand2 size={12} /> Chat with AI Architect
+              </button>
+            )}
             <span className="micro-label" style={{ marginRight: 2 }}>Presets:</span>
             <button type="button" className="btn btn-sm" onClick={() => applyStarterPreset('solo-lead')}>
               Solo Lead

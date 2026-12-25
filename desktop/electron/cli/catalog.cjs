@@ -11,6 +11,7 @@ const { resolveBinaryCrossPlatform } = require('../platform/paths.cjs');
  */
 const CLI_CATALOG = Object.freeze([
   { id: 'antigravity', label: 'Antigravity CLI', bin: 'agy', turboFlags: ['--dangerously-skip-permissions'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: '--effort' },
+  { id: 'commandcode', label: 'CommandCode CLI', bin: 'cmd', aliases: ['cmd'], turboFlags: ['--yolo', '--tools-all', '--skip-onboarding'], readOnlyFlags: ['--permission-mode', 'plan', '--skip-onboarding'], scopedFlags: ['--permission-mode', 'accept-edits', '-t', '--skip-onboarding'], supportsResume: true, supportsMcp: true, supportsWorktree: true, supportsLocalOnly: true, profileEnv: 'XDG_CONFIG_HOME', modelFlag: '-m', effortFlag: '--effort', defaultModel: 'deepseek/deepseek-v4.1-flash' },
   { id: 'claude', label: 'Claude Code', bin: 'claude', turboFlags: ['--dangerously-skip-permissions'], supportsResume: true, supportsMcp: true, profileEnv: 'CLAUDE_CONFIG_DIR', effortFlag: '--effort' },
   { id: 'codex', label: 'OpenAI Codex CLI', bin: 'codex', turboFlags: ['--dangerously-bypass-approvals-and-sandbox'], supportsResume: true, supportsMcp: true, profileEnv: 'CODEX_HOME', effortFlag: '-c' },
   { id: 'copilot', label: 'GitHub Copilot CLI', bin: 'copilot', turboFlags: ['--allow-all-tools'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
@@ -22,7 +23,8 @@ const CLI_CATALOG = Object.freeze([
   { id: 'goose', label: 'Goose', bin: 'goose', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'qwen', label: 'Qwen Code', bin: 'qwen', turboFlags: ['--yolo'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'deepseek', label: 'DeepSeek Harness', bin: 'deepseek', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'DEEPSEEK_HOME', effortFlag: null },
-  { id: 'kilocode', label: 'Kilo Code', bin: 'kilocode', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'KILOCODE_HOME', effortFlag: null },
+  { id: 'kilocode', label: 'Kilo Code', bin: 'kilo', turboFlags: ['--auto'], supportsResume: true, supportsMcp: true, profileEnv: 'KILO_CONFIG_DIR', effortFlag: '--variant' },
+  { id: 'freebuff', label: 'Freebuff', bin: 'freebuff', turboFlags: ['--trust-agents'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'grok', label: 'Grok CLI', bin: 'grok', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'GROK_CONFIG_DIR', effortFlag: null },
   { id: 'amp', label: 'Amp CLI', bin: 'amp', turboFlags: ['--dangerously-allow-all'], supportsResume: true, supportsMcp: true, profileEnv: 'XDG_CONFIG_HOME', effortFlag: null },
   { id: 'augment', label: 'Augment CLI', bin: 'auggie', turboFlags: [], supportsResume: true, supportsMcp: true, profileEnv: 'AUGMENT_HOME', effortFlag: null },
@@ -44,6 +46,7 @@ function getCliSpec(providerId) {
   if (!providerId || typeof providerId !== 'string') return null;
   const key = providerId.trim().toLowerCase();
   if (key === 'agy') return CATALOG_BY_ID.get('antigravity') || null;
+  if (key === 'cmd') return CATALOG_BY_ID.get('commandcode') || null;
   return CATALOG_BY_ID.get(key) || null;
 }
 
@@ -83,7 +86,7 @@ function buildWslCommand(distro, bin, args = []) {
 /**
  * Select failover CLI when primary provider hits a usage/quota limit.
  */
-function pickQuotaFailoverCli(primaryId, installedIds = [], preferredOrder = ['antigravity', 'claude', 'codex', 'gemini', 'opencode']) {
+function pickQuotaFailoverCli(primaryId, installedIds = [], preferredOrder = ['commandcode', 'opencode', 'antigravity', 'claude', 'codex', 'kilocode', 'freebuff', 'gemini']) {
   const installedSet = new Set(installedIds.map((x) => String(x).toLowerCase()));
   const primary = String(primaryId || '').toLowerCase();
   for (const candidate of preferredOrder) {

@@ -7,8 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MAX_JS_BYTES = 800 * 1024; // 800 KiB uncompressed (React 19 + xterm + lucide)
-const MAX_CSS_BYTES = 80 * 1024; // 80 KiB uncompressed
+const MAX_MAIN_JS_BYTES = 940 * 1024; // 940 KiB uncompressed initial main chunk (fast startup)
+const MAX_LAZY_3D_BYTES = 640 * 1024; // 640 KiB uncompressed lazy-loaded Three.js 3D Office chunk
+const MAX_CSS_BYTES = 125 * 1024; // 125 KiB uncompressed (Precision Instrumentalist + Tools Hub + Preview Studio + 3D Office)
 
 function collect(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -26,20 +27,25 @@ if (!fs.existsSync(distDir)) {
   process.exit(1);
 }
 
-let jsBytes = 0;
+let mainJsBytes = 0;
+let lazy3dBytes = 0;
 let cssBytes = 0;
 for (const file of collect(distDir)) {
   const size = fs.statSync(file).size;
-  if (file.endsWith('.js')) jsBytes += size;
-  else if (file.endsWith('.css')) cssBytes += size;
+  const base = path.basename(file);
+  if (file.endsWith('.js')) {
+    if (/ThreeOfficeScene/i.test(base)) lazy3dBytes += size;
+    else mainJsBytes += size;
+  } else if (file.endsWith('.css')) cssBytes += size;
 }
 
 console.log(
-  `[bundle-budget] JS: ${(jsBytes / 1024).toFixed(1)} KiB / ${(MAX_JS_BYTES / 1024).toFixed(1)} KiB | ` +
+  `[bundle-budget] Main JS: ${(mainJsBytes / 1024).toFixed(1)} KiB / ${(MAX_MAIN_JS_BYTES / 1024).toFixed(1)} KiB | ` +
+    `Lazy 3D: ${(lazy3dBytes / 1024).toFixed(1)} KiB / ${(MAX_LAZY_3D_BYTES / 1024).toFixed(1)} KiB | ` +
     `CSS: ${(cssBytes / 1024).toFixed(1)} KiB / ${(MAX_CSS_BYTES / 1024).toFixed(1)} KiB`
 );
 
-if (jsBytes > MAX_JS_BYTES || cssBytes > MAX_CSS_BYTES) {
+if (mainJsBytes > MAX_MAIN_JS_BYTES || lazy3dBytes > MAX_LAZY_3D_BYTES || cssBytes > MAX_CSS_BYTES) {
   console.error('[bundle-budget] FAIL: Renderer asset budget exceeded.');
   process.exit(1);
 }

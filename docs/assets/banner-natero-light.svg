@@ -1,41 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Natero — Less Building, More Shipping">
-  <defs>
-    <linearGradient id="bg-light" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f8fafc"/>
-      <stop offset="55%" stop-color="#eff6ff"/>
-      <stop offset="100%" stop-color="#fff1ee"/>
-    </linearGradient>
-    <linearGradient id="n-left-light" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0369a1"/>
-      <stop offset="100%" stop-color="#1d4ed8"/>
-    </linearGradient>
-    <linearGradient id="n-diag-light" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2563eb"/>
-      <stop offset="100%" stop-color="#0ea5e9"/>
-    </linearGradient>
-    <pattern id="grid-light" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1d4ed8" stroke-opacity="0.06" stroke-width="1"/>
-    </pattern>
-  </defs>
-  <rect width="1280" height="320" rx="24" fill="url(#bg-light)"/>
-  <rect width="1280" height="320" rx="24" fill="url(#grid-light)"/>
-  <rect x="0.5" y="0.5" width="1279" height="319" rx="23.5" fill="none" stroke="#cbd5e1" stroke-width="1"/>
-  <circle cx="1140" cy="70" r="140" fill="#ff4d2a" fill-opacity="0.08"/>
-  <circle cx="190" cy="280" r="160" fill="#1d4ed8" fill-opacity="0.08"/>
-  <g transform="translate(88,88)">
-    <rect width="144" height="144" rx="34" fill="#0a0f1e"/>
-    <path d="M36 108V36h22l44 58V36h22v72h-22L58 50v58H36z" fill="url(#n-left-light)"/>
-    <path d="M58 50l44 58H80L36 50h22z" fill="url(#n-diag-light)" fill-opacity="0.92"/>
-    <polygon points="102,24 114,36 102,48 90,36" fill="#ff4d2a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="Natero v2.0.0 — Free Open-Source Multi-Agent AI CLI Desktop Studio">
+  <rect width="1200" height="280" rx="16" fill="#F5F5F2"/>
+  <rect x="1" y="1" width="1198" height="278" rx="15" fill="none" stroke="#D8D8D0" stroke-width="2"/>
+  <g transform="translate(72, 68) scale(3.0)">
+    <path d="M12.5 8.5 H26.5 L21.2 17.6 H15.8 L11.4 25.2 L6.1 16.0 Z" fill="#111318"/>
+    <path d="M35.5 8.5 L41.9 19.6 L36.6 28.8 L31.2 19.6 H23.9 L29.2 10.5 Z" fill="#111318"/>
+    <path d="M12.5 39.5 L6.1 28.4 L11.4 19.2 L16.8 28.4 H24.1 L18.8 37.5 Z" fill="#111318"/>
+    <circle cx="24" cy="24" r="4.6" fill="#D9411E"/>
   </g>
-  <text x="276" y="158" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="88" font-weight="800" letter-spacing="-3" fill="#0a0f1e">Natero</text>
-  <polygon points="564,132 574,142 564,152 554,142" fill="#ff4d2a"/>
-  <text x="278" y="206" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="600" letter-spacing="-0.3" fill="#1e293b">Less Building, More Shipping.</text>
-  <text x="278" y="242" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="500" fill="#475569">Local-First Multi-Agent Desktop Studio · Linux .AppImage &amp; Windows .exe · Apache-2.0</text>
-  <g transform="translate(960,126)">
-    <rect width="236" height="68" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
-    <circle cx="28" cy="34" r="6" fill="#10b981"/>
-    <text x="46" y="30" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0a0f1e">26+ AGENT CLIs</text>
-    <text x="46" y="48" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">MCP · Auto-Resume · PTY</text>
-  </g>
+  <text x="252" y="132" fill="#111318" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="64" font-weight="700" letter-spacing="-2">Natero</text>
+  <text x="488" y="128" fill="#D9411E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="700">v2.0</text>
+  <text x="252" y="176" fill="#3F4552" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="500">Orchestrate every AI CLI. Connect your real tools. Own your workflow.</text>
+  <text x="252" y="216" fill="#666D7C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14">Apache-2.0 · 100% Free &amp; Local-First · Linux .AppImage &amp; Windows .exe · Zero Cloud Lock-In</text>
 </svg>

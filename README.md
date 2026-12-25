@@ -2,127 +2,86 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-natero-dark.svg">
-  <img src="docs/assets/banner-natero-light.svg" alt="Natero — Local-First Multi-Agent Desktop Studio for Linux and Windows" width="100%">
+  <img src="docs/assets/banner-natero-light.svg" alt="Natero v2.2.0 — The Open-Source One-Person Company Multi-Agent Command Center" width="100%">
 </picture>
 
-<p><strong>🚀 Less Building, More Shipping.</strong><br>
-A local-first multi-agent desktop studio with native MCP delegation, automatic session resume, real interactive terminals, and cross-model review — built for <strong>Linux (<code>.AppImage</code>)</strong> and <strong>Windows 11/10 (<code>.exe</code>)</strong>.</p>
+<p><strong>One Founder. Two Isolated Worlds. Zero Context Rot. Zero Quota Downtime.</strong><br>
+A <strong>100% free, open-source (Apache-2.0)</strong> local-first desktop command center built for <strong>One-Person Company (OPC) founders</strong> and autonomous multi-agent teams. Run <strong>Business &amp; Growth Cockpit</strong> (Meta Ads, Google Ads, GA4, PostHog, Stripe MER/CFI charts) in total isolation from <strong>Engineering SDLC</strong> (Git worktrees, branches, commits, CommandCode &amp; OpenCode auto-failover via OmniRoute), unified with <strong>Milestones &amp; Kanban</strong>, <strong>Obsidian Knowledge Vault</strong>, <strong>Preview Studio</strong>, and a <strong>True 3D Architectural Telemetry Office</strong>.</p>
 
-[![Apache-2.0 License](https://img.shields.io/badge/license-Apache--2.0-0f766e.svg)](LICENSE)
-[![Linux AppImage](https://img.shields.io/badge/Linux-.AppImage-1d4ed8.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
-[![Windows exe](https://img.shields.io/badge/Windows-.exe-2563eb.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
-[![Zero Cloud Lock-In](https://img.shields.io/badge/privacy-local--first-047857.svg)](docs/faq.md)
+[![Apache-2.0 License](https://img.shields.io/badge/license-Apache--2.0-157a4c.svg)](LICENSE)
+[![Release v2.2.0](https://img.shields.io/badge/release-v2.2.0-d9411e.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
+[![Linux AppImage](https://img.shields.io/badge/Linux-.AppImage-111318.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
+[![Windows exe](https://img.shields.io/badge/Windows-.exe-111318.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
+[![Website](https://img.shields.io/badge/website-natero.web.id-111318.svg)](https://natero.web.id/)
+[![Documentation Book](https://img.shields.io/badge/docs-docs.natero.web.id-d9411e.svg)](https://natero.web.id/docs/)
 
 </div>
 
 ---
 
-## 🎬 Live Demo (Real Desktop App)
+## Real v2.2.0 Desktop Walkthrough (Crisp 1080p · Zero Blurry GIFs)
 
 <div align="center">
-  <img src="docs/assets/natero-demo.gif" alt="Natero real desktop walkthrough — Project Launcher, live terminal with natero-ctl, Virtual Office, and QA Runners" width="100%">
-  <p><sub>📹 Real screen recording captured directly from Natero desktop app — <a href="docs/assets/natero-demo.mp4">Download full H.264 MP4 (348 KB)</a></sub></p>
+  <a href="docs/assets/natero-v22-workflow.mp4">
+    <img src="docs/assets/natero-v22-cockpit-dark.png" alt="Natero v2.2.0 OPC Business Cockpit — Zero-Dependency Tufte SVG Charts" width="100%">
+  </a>
+  <p><sub>Real 1080p CRF-18 workflow capture — <a href="docs/assets/natero-v22-workflow.mp4">Watch / Download full H.264 MP4</a> · <a href="https://natero.web.id/">Interactive Editorial Showcase on natero.web.id</a></sub></p>
 </div>
 
-## 📸 Real Screenshots
-
-| ☀️ Light Glass Launcher | 🌙 Obsidian Dark Launcher |
+| Unified Milestones &amp; Linear-Clean Kanban | Isolated Engineering SDLC (Branches &amp; Worktrees) |
 | :---: | :---: |
-| ![Natero Light Mode Project Launcher](docs/assets/natero-projects-light.png) | ![Natero Dark Mode Project Launcher](docs/assets/natero-projects-dark.png) |
+| ![Unified Milestones and Kanban](docs/assets/natero-v22-kanban-unified.png) | ![Engineering SDLC Isolation](docs/assets/natero-v22-engineering-sdlc.png) |
 
-| 💻 Live Multi-Agent Terminal (Light) | 🖥️ Live Multi-Agent Terminal (Dark) |
+| Studio: CommandCode CLI &amp; OmniRoute Failover | Knowledge Vault: Karpathy RAM Meter &amp; Obsidian |
 | :---: | :---: |
-| ![Natero Live Terminal Light](docs/assets/natero-workspace-light.png) | ![Natero Live Terminal Dark](docs/assets/natero-workspace-dark.png) |
+| ![Studio and Failover](docs/assets/natero-v22-studio-failover.png) | ![Knowledge Vault and Obsidian](docs/assets/natero-v22-knowledge-obsidian.png) |
 
-| 🏢 Virtual Office (2D Isometric Fallback) | 🧪 QA Runners & Safety Gates |
-| :---: | :---: |
-| ![Natero Virtual Office](docs/assets/natero-virtual-office.png) | ![Natero QA Runners](docs/assets/natero-qa-runners.png) |
+| True 3D Architectural Telemetry Office (Sky Dome &amp; 16-Step Staircase) |
+| :---: |
+| ![True 3D Interactive Office](docs/assets/natero-v22-office-3d.png) |
 
 ---
 
-## 📦 Install (Linux & Windows)
+## Install Free (Linux &amp; Windows)
 
-Natero focuses on two native desktop formats, tuned for each operating system: **Linux (`.AppImage`)** and **Windows (`.exe`)**.
-
-| Platform | Download | How to Run |
+| Platform | Package | Run |
 | --- | --- | --- |
-| 🐧 **Linux (x64)** | [`Natero-x86_64.AppImage`](https://github.com/sedam-or/Natero-Agents/releases/latest) | `chmod +x Natero-*-x86_64.AppImage && ./Natero-*-x86_64.AppImage` |
-| 🪟 **Windows 11 / 10 (x64, Recommended)** | [`Natero.Setup.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Fast startup installer (per-user, no admin rights required) |
-| 💼 **Windows Portable (x64)** | [`Natero.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Self-extracting portable build (slower cold start on first run) |
+| **Linux (x64)** | [`Natero-2.2.0-x86_64.AppImage`](https://github.com/sedam-or/Natero-Agents/releases/latest) | `chmod +x Natero-*-x86_64.AppImage && ./Natero-*-x86_64.AppImage` |
+| **Windows 11 / 10 (x64, Recommended)** | [`Natero.Setup.2.2.0.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Per-user installer (VMware Win11 QA verified, no admin required) |
+| **Windows Portable (x64)** | [`Natero.2.2.0.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Zero-install portable executable |
 
-### 🔐 Verify Checksums
+Verify checksums before running:
 
 ```bash
-# Linux
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-```powershell
-# Windows PowerShell
-Get-FileHash .\Natero.Setup.*.exe -Algorithm SHA256
-```
+---
+
+## Five Calm Pillars Built for One-Person Company Founders
+
+1. **Cockpit (OPC Business Insights + Unified Milestones &amp; Kanban + 3D Office):** Zero-dependency Edward Tufte SVG charts combining local agent delivery with live read-only **Meta Ads**, **Google Ads**, **GA4**, **PostHog**, and **Stripe** MCP telemetry (Avinash Kaushik Blended MER + 1.35× Attribution Drift alert, Byron Sharp Creative Fatigue Index, Peep Laja Funnel Leak Share, and HMAC-SHA256 `Propose → Confirm` mutation gates). Unified **Milestones ↔ Kanban** lineage ribbon with native drag-and-drop and a calm 5-tab top bar.
+2. **Engineering (Isolated SDLC Bulkhead):** Dedicated technical surface keeping Git branches, parallel `.worktrees/<ticket-id>` leases (24h TTL), Conventional Commits, draft changelogs, and technical handoff mail completely separated from marketing/ads threads to eliminate context rot.
+3. **Studio (CommandCode CLI + OmniRoute / 9Router Zero-Downtime Failover):** First-class **CommandCode CLI (`cmd`)**, **OpenCode**, **Antigravity (`agy`)**, **Claude Code**, **Codex**, and 22+ CLIs backed by a **5-state circuit breaker** (`CLOSED → DEGRADED → OPEN_COOLDOWN → HALF_OPEN_PROBE → EXHAUSTED_ALL`), Michael Nygard decorrelated jitter, single-flight canary mutex, Node `>= 22.22.2` resolver, strict **Data-Tier Firewall** (`Tier-A` private code NEVER downgrades to `Tier-C` ad-supported routes), and `natero.handoff/v2` warm handoffs.
+4. **Knowledge (Karpathy 3-Tier Context-as-RAM &amp; Obsidian Sync):** Enforces a 20,000-token RAM ceiling (`Hot 6k` / `Warm 8k` / `Cold 6k`), bidirectional Markdown + YAML frontmatter + `[[Wikilinks]]` sync with `.obsidian/` and symlink hard confinement, **JSON Canvas 1.0 (`.canvas`)** topology export, and `qmd` hybrid search with built-in pure-JS BM25 fallback (`<= 3,000 tok`).
+5. **Hub (Inbox + Preview Studio + Tools &amp; Ads MCP + Inline Web) &amp; Self-Healing Doctor:** Unified review hub plus `natero_doctor`, `natero_setup_guide`, and dry-run `natero_fix_tool` (`REM-*`) so both humans and AI harnesses can diagnose and repair host configs deterministically.
 
 ---
 
-## ✨ Why Natero?
+## Exhaustive Documentation (Built for Humans &amp; Autonomous AI Agents)
 
-- 🤖 **Real Interactive Terminals, Multi-Agent Native:** Run 26+ local AI coding CLIs (`agy`, `claude`, `codex`, `opencode`, `gemini`, `kiro-cli`, `aider`, `copilot`, `goose`, `qwen`) or native shells side by side.
-- 🔄 **True Session Auto-Resume:** Reopen any project and every agent restores its exact previous session ID automatically — zero repeated context setup.
-- 🧠 **Zero-Friction MCP & `natero-ctl`:** Every spawned terminal receives native `natero` MCP tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `memory_*`, `tasks_*`, `mail_*`) plus `natero-ctl` in `PATH`.
-- ⚖️ **Anti-Yes-Man Reviews & Decision Ledger:** Pair independent models (`author !== reviewer`) and record verdicts inside a tamper-evident SHA-256 hash-chained ledger.
-- 🏢 **Virtual Office & QA Runners:** Switchable office themes with automatic 2D Isometric SVG fallback, plus unified Playwright, opt-in Chrome CDP, Mobile, Desktop E2E, and preview-before-publish gates.
-- ☀️ **Light & Dark Glass Themes:** Crisp WCAG-minded themes with automatic Light-adapted ANSI terminal contrast so output stays sharp and readable.
-- 🔒 **Local-First Privacy:** Zero mandatory cloud account, zero telemetry, atomic `state.json` writes with `.bak` recovery, `sandbox: true`, and `shell: false`.
+- [Documentation Home &amp; Architecture Map](docs/index.md)
+- [3-Minute Quickstart](docs/getting-started.md)
+- [CommandCode CLI &amp; OmniRoute 5-State Failover](docs/guides/commandcode-and-failover.md)
+- [OPC Business Cockpit, Tufte SVG Charts &amp; Ads/Revenue MCP](docs/guides/ads-and-business-mcp.md)
+- [Knowledge Vault, Karpathy RAM Budget &amp; Obsidian/QMD Sync](docs/guides/obsidian-and-qmd.md)
+- [Tools &amp; Ecosystem Hub (Figma, Penpot, Jira, Linear, Argo CD, Grafana, Custom MCP)](docs/guides/tools-hub.md)
+- [Cross-Role Preview Studio (Photo, Video &amp; Live Web)](docs/guides/preview-studio.md)
+- [State Machines &amp; Architectural Invariants Reference](docs/guides/state-machines.md)
+- [CLI (`natero-ctl`), 22 MCP Tools &amp; Environment Reference](docs/reference/env-and-mcp.md)
+- [Troubleshooting &amp; Self-Healing Doctor Runbook](docs/troubleshooting.md)
+- [Live Multi-Page Docs Book (`natero.web.id/docs`)](https://natero.web.id/docs/) · [LLM Discovery Index (`llms.txt`)](llms.txt)
 
----
+## License
 
-## 🖥️ Platform Adaptation (Linux vs Windows)
-
-| Capability | 🐧 Linux (`.AppImage`) | 🪟 Windows (`.exe`) |
-| --- | --- | --- |
-| **PTY Backend** | POSIX `forkpty` (`pty-host.py`) | Native **ConPTY** (`node-pty`) / piped PowerShell fallback |
-| **Default Shell** | `$SHELL` (`bash` / `zsh` / `fish`) | `pwsh.exe` → `powershell.exe` → `wsl.exe` → `cmd.exe` |
-| **Control IPC** | Unix Domain Socket (`0600` in `0700` dir) | Named Pipe (`\\.\pipe\natero-*`) |
-| **CLI Orchestrator** | `natero-ctl` | `natero-ctl.cmd` (zero-Python Node client) |
-| **External Pop-Out** | **Alacritty** with live theme sync | **Windows Terminal** (`wt.exe`) → `pwsh.exe` |
-| **Window Chrome** | Clean desktop frame | Hidden titlebar + **Mica** + synced `titleBarOverlay` |
-| **Fonts** | `Inter` / system sans + `JetBrains Mono` | `Segoe UI Variable Text` + `Cascadia Mono` |
-
----
-
-## 🛠️ Build from Source
-
-```bash
-git clone https://github.com/sedam-or/Natero-Agents.git
-cd Natero-Agents/desktop
-npm ci
-npm run build:renderer
-npm start
-```
-
-Package installers locally:
-
-```bash
-cd desktop
-npm run build:appimage   # Linux .AppImage
-npm run build:win        # Windows NSIS & Portable .exe
-```
-
----
-
-## 📚 Documentation
-
-- 🏠 [Documentation Home](docs/index.md)
-- ⚡ [Getting Started (Linux & Windows)](docs/getting-started.md)
-- 🎓 [Your First Multi-Agent Project](docs/tutorials/01-first-multi-agent-project.md)
-- 🧩 [Multi-Agent Workflows](docs/guides/multi-agent-workflows.md)
-- 🖥️ [Linux & Windows Platform Guide](docs/guides/platform-linux-windows.md)
-- 📖 [CLI, Env & MCP Reference](docs/reference/env-and-mcp.md)
-- 🛠️ [Troubleshooting](docs/troubleshooting.md)
-- ❓ [FAQ](docs/faq.md)
-
-## 🤝 Contributing & Security
-
-- Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- To report a security vulnerability privately, see [SECURITY.md](SECURITY.md).
-- Licensed under [Apache-2.0](LICENSE) · Daily changes land in `dev` and `staging`; `main` is reserved strictly for major releases.
+**Apache-2.0** — 100% free and open source forever. Zero cloud subscriptions, zero forced accounts, zero telemetry.

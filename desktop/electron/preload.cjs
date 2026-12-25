@@ -10,6 +10,7 @@ const api = {
   getGitBranch: (dir) => ipcRenderer.invoke('git:branch', dir),
   materializeMemory: (room) => ipcRenderer.invoke('memory:materialize', room),
   pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pickFolder', defaultPath),
+  pickWorkspaceLogo: () => ipcRenderer.invoke('dialog:pickWorkspaceLogo'),
   importTextFile: () => ipcRenderer.invoke('dialog:importTextFile'),
   exportTextFile: (name, content) => ipcRenderer.invoke('dialog:exportTextFile', name, content),
   ptyStart: (payload) => ipcRenderer.invoke('pty:start', payload),
@@ -93,6 +94,103 @@ const api = {
     checkEvidenceGaps: (payload) => ipcRenderer.invoke('m4:checkEvidenceGaps', payload),
     searchProject: (payload) => ipcRenderer.invoke('m4:searchProject', payload),
     diagnoseWindowsOnboarding: (payload) => ipcRenderer.invoke('m4:diagnoseWindowsOnboarding', payload),
+  },
+  architect: {
+    buildContext: (payload) => ipcRenderer.invoke('architect:buildContext', payload),
+    parseBlueprint: (payload) => ipcRenderer.invoke('architect:parseBlueprint', payload),
+    scanProposal: (payload) => ipcRenderer.invoke('architect:scanProposal', payload),
+    clearProposal: (roomId) => ipcRenderer.invoke('architect:clearProposal', roomId),
+    applyBlueprint: (payload) => ipcRenderer.invoke('architect:applyBlueprint', payload),
+    startSession: (payload) => ipcRenderer.invoke('architect:startSession', payload),
+    onProposal: (cb) => {
+      const handler = (_e, data) => cb(data);
+      ipcRenderer.on('architect:proposal', handler);
+      return () => ipcRenderer.removeListener('architect:proposal', handler);
+    },
+  },
+  orchestration: {
+    handoff: (payload) => ipcRenderer.invoke('orchestration:handoff', payload),
+    manifestSync: (payload) => ipcRenderer.invoke('orchestration:manifestSync', payload),
+    manifestImport: (payload) => ipcRenderer.invoke('orchestration:manifestImport', payload),
+    worktreeEnsure: (payload) => ipcRenderer.invoke('orchestration:worktreeEnsure', payload),
+    worktreeList: (payload) => ipcRenderer.invoke('orchestration:worktreeList', payload),
+    worktreeReap: (payload) => ipcRenderer.invoke('orchestration:worktreeReap', payload),
+    worktreeRemove: (payload) => ipcRenderer.invoke('orchestration:worktreeRemove', payload),
+  },
+  milestones: {
+    create: (payload) => ipcRenderer.invoke('milestones:create', payload),
+    propose: (payload) => ipcRenderer.invoke('milestones:propose', payload),
+    approve: (payload) => ipcRenderer.invoke('milestones:approve', payload),
+    transition: (payload) => ipcRenderer.invoke('milestones:transition', payload),
+  },
+  reports: {
+    publish: (payload) => ipcRenderer.invoke('reports:publish', payload),
+  },
+  mailDecide: (payload) => ipcRenderer.invoke('mail:decide', payload),
+  qa: {
+    discover: (workspacePath) => ipcRenderer.invoke('qa:discover', workspacePath),
+    run: (payload) => ipcRenderer.invoke('qa:run', payload),
+  },
+  integrations: {
+    list: (roomId) => ipcRenderer.invoke('integrations:list', roomId),
+    configure: (payload) => ipcRenderer.invoke('integrations:configure', payload),
+    probe: (payload) => ipcRenderer.invoke('integrations:probe', payload),
+    authorize: (payload) => ipcRenderer.invoke('integrations:authorize', payload),
+  },
+  tools: {
+    list: (roomId) => ipcRenderer.invoke('tools:list', roomId),
+    checkPrereqs: (toolId) => ipcRenderer.invoke('tools:checkPrereqs', toolId),
+    configure: (payload) => ipcRenderer.invoke('tools:configure', payload),
+    probe: (payload) => ipcRenderer.invoke('tools:probe', payload),
+    authorize: (payload) => ipcRenderer.invoke('tools:authorize', payload),
+    generateMcp: (payload) => ipcRenderer.invoke('tools:generateMcp', payload),
+  },
+  preview: {
+    discover: (payload) => ipcRenderer.invoke('preview:discover', payload),
+    readFile: (payload) => ipcRenderer.invoke('preview:readFile', payload),
+    getGitHead: (payload) => ipcRenderer.invoke('preview:getGitHead', payload),
+    sendRevision: (payload) => ipcRenderer.invoke('preview:sendRevision', payload),
+  },
+  firewall: {
+    evaluate: (payload) => ipcRenderer.invoke('firewall:evaluate', payload),
+  },
+  risks: {
+    analyze: (payload) => ipcRenderer.invoke('risks:analyze', payload),
+  },
+  setup: {
+    setState: (payload) => ipcRenderer.invoke('setup:setState', payload),
+  },
+  failover: {
+    getStatus: (roomId) => ipcRenderer.invoke('failover:status', roomId),
+    probeProxy: (baseUrl) => ipcRenderer.invoke('failover:probeProxy', baseUrl),
+    resetCooldown: (routeKey) => ipcRenderer.invoke('failover:resetCooldown', routeKey),
+    triggerWarmHandoff: (roomId, agentId) => ipcRenderer.invoke('failover:triggerWarmHandoff', { roomId, agentId }),
+  },
+  insights: {
+    getDashboard: (roomId, rangeDays) => ipcRenderer.invoke('insights:getDashboard', { roomId, rangeDays }),
+    syncSources: (roomId) => ipcRenderer.invoke('insights:syncSources', roomId),
+    proposeMutation: (payload) => ipcRenderer.invoke('insights:proposeMutation', payload),
+    confirmMutation: (payload) => ipcRenderer.invoke('insights:confirmMutation', payload),
+  },
+  engineering: {
+    getSdlcSnapshot: (roomId) => ipcRenderer.invoke('engineering:getSdlcSnapshot', roomId),
+  },
+  knowledge: {
+    getVaultStatus: (roomId) => ipcRenderer.invoke('knowledge:getVaultStatus', roomId),
+    linkVault: (payload) => ipcRenderer.invoke('knowledge:linkVault', payload),
+    syncVault: (roomId) => ipcRenderer.invoke('knowledge:syncVault', roomId),
+    exportCanvas: (roomId) => ipcRenderer.invoke('knowledge:exportCanvas', roomId),
+    searchHybrid: (payload) => ipcRenderer.invoke('knowledge:searchHybrid', payload),
+  },
+  doctor: {
+    run: (roomId, scope) => ipcRenderer.invoke('doctor:run', { roomId, scope }),
+    getGuide: (harness, topic) => ipcRenderer.invoke('doctor:getGuide', { harness, topic }),
+    applyFix: (roomId, remediationId, dryRun) => ipcRenderer.invoke('doctor:applyFix', { roomId, remediationId, dryRun }),
+  },
+  onOfficeTelemetry: (cb) => {
+    const handler = (_e, event) => cb(event);
+    ipcRenderer.on('office:telemetry', handler);
+    return () => ipcRenderer.removeListener('office:telemetry', handler);
   },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);

@@ -30,55 +30,9 @@ export interface LedgerDecisionEntry {
   hash: string;
 }
 
-export const INITIAL_REVIEWS: DiversityReviewItem[] = [
-  {
-    id: 'rev-1',
-    wing: 'dev',
-    title: 'Windows SHA256SUMS filename normalization',
-    authorProvider: 'claude',
-    reviewerProvider: 'codex',
-    authorClaim: 'Normalize spaces to dots after upload inside release notes only.',
-    reviewerCritique: 'Insufficient: sha256sum -c reads asset filenames directly; rename staged artifacts BEFORE hashing.',
-    severity: 'high',
-    dissentScore: 82,
-  },
-  {
-    id: 'rev-2',
-    wing: 'ops',
-    title: 'Tailscale Ingress Funnel assertion',
-    authorProvider: 'gemini',
-    reviewerProvider: 'claude',
-    authorClaim: 'Setting funnel: false in Ingress annotation guarantees private exposure.',
-    reviewerCritique: 'Verify via live tailscale serve status check too so operator drift fails closed.',
-    severity: 'moderate',
-    dissentScore: 54,
-  },
-];
+export const INITIAL_REVIEWS: DiversityReviewItem[] = [];
 
-export const INITIAL_LEDGER: LedgerDecisionEntry[] = [
-  {
-    id: 'dec-01',
-    wing: 'ops',
-    verdict: 'approved',
-    summary: 'Rename release artifacts spaces-to-dots prior to SHA256SUMS generation.',
-    authorProvider: 'claude',
-    reviewerProvider: 'codex',
-    timestamp: '2026-12-20 16:40Z',
-    prevHash: 'GENESIS',
-    hash: 'e4a1c9f0b238',
-  },
-  {
-    id: 'dec-02',
-    wing: 'dev',
-    verdict: 'revised',
-    summary: 'Lower desktop header wrapping breakpoint so 1024x768 fits Open Project Folder CTA.',
-    authorProvider: 'gemini',
-    reviewerProvider: 'claude',
-    timestamp: '2026-12-20 16:45Z',
-    prevHash: 'e4a1c9f0b238',
-    hash: '7b30d84e19a2',
-  },
-];
+export const INITIAL_LEDGER: LedgerDecisionEntry[] = [];
 
 interface DrawerProps {
   open: boolean;

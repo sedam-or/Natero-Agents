@@ -181,69 +181,160 @@ function parseFlag(args, flag, fallback = '') {
 
 async function runCli(argv = process.argv.slice(2), env = process.env) {
   const [group, action, ...rest] = argv;
-  if (!group || !action) {
-    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail> <action> [args]');
+  if (!group) {
+    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]');
   }
+  const roomId = String(env.NATERO_ROOM_ID || '').trim();
+  const prefix = roomId ? `/api/rooms/${encodeURIComponent(roomId)}` : '';
+
+  if (group === 'doctor') {
+    return apiCall('GET', `${prefix}/doctor`, null, env);
+  }
+  if (group === 'guide') {
+    const topic = action || 'overview';
+    return apiCall('GET', `${prefix}/guide?topic=${encodeURIComponent(topic)}`, null, env);
+  }
+  if (group === 'fix') {
+    const fixId = action || parseFlag(rest, '--id', '');
+    if (!fixId) throw new Error('Usage: natero-ctl fix <REM-ID> [--dry-run]');
+    return apiCall('POST', `${prefix}/fix`, { fixId, apply: false }, env);
+  }
+  if (group === 'failover' && (action === 'status' || !action)) {
+    return apiCall('GET', `${prefix}/failover/status`, null, env);
+  }
+  if (group === 'insights' && (action === 'summary' || action === 'query' || !action)) {
+    const rangeDays = Number(parseFlag(rest, '--days', '30')) || 30;
+    return apiCall('GET', `${prefix}/insights?rangeDays=${rangeDays}`, null, env);
+  }
+  if (group === 'sdlc' && (action === 'status' || !action)) {
+    return apiCall('GET', `${prefix}/sdlc`, null, env);
+  }
+  if (group === 'knowledge' && action === 'search') {
+    const q = rest[0] || parseFlag(rest, '--q', '');
+    return apiCall('POST', `${prefix}/knowledge/search`, { query: q, limit: Number(parseFlag(rest, '--limit', '8')) || 8 }, env);
+  }
+  if (!action) {
+    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]');
+  }
+
   if (group === 'agents') {
-    if (action === 'list') return apiCall('GET', '/agents', null, env);
+    if (action === 'list') return apiCall('GET', `${prefix}/agents`, null, env);
     if (action === 'launch') {
       const target = rest[0];
       if (!target) throw new Error('Usage: natero-ctl agents launch <agent> [--prompt ...] [--restart] [--fresh]');
-      return apiCall('POST', `/agents/${encodeURIComponent(target)}/launch`, {
+      return apiCall('POST', roomId ? `${prefix}/agents/launch` : `/agents/${encodeURIComponent(target)}/launch`, {
+        agent: target,
+        initialPrompt: parseFlag(rest, '--prompt', ''),
         prompt: parseFlag(rest, '--prompt', ''),
+        forceRestart: rest.includes('--restart'),
         restart: rest.includes('--restart'),
+        forceFreshSession: rest.includes('--fresh'),
         fresh: rest.includes('--fresh'),
       }, env);
     }
     if (action === 'delegate') {
       const [target, prompt] = rest;
       if (!target || !prompt) throw new Error('Usage: natero-ctl agents delegate <agent> <prompt>');
-      return apiCall('POST', `/agents/${encodeURIComponent(target)}/delegate`, { prompt }, env);
+      return apiCall('POST', roomId ? `${prefix}/agents/delegate` : `/agents/${encodeURIComponent(target)}/delegate`, {
+        agent: target,
+        prompt,
+        subject: parseFlag(rest, '--subject', ''),
+      }, env);
     }
     if (action === 'send') {
       const [target, message] = rest;
       if (!target || !message) throw new Error('Usage: natero-ctl agents send <agent> <message>');
-      return apiCall('POST', `/agents/${encodeURIComponent(target)}/send`, { message }, env);
+      return apiCall('POST', roomId ? `${prefix}/agents/send` : `/agents/${encodeURIComponent(target)}/send`, {
+        agent: target,
+        message,
+      }, env);
     }
     if (action === 'output') {
       const target = rest[0];
       const lines = Number(parseFlag(rest, '--lines', '80')) || 80;
       if (!target) throw new Error('Usage: natero-ctl agents output <agent> [--lines N]');
-      return apiCall('GET', `/agents/${encodeURIComponent(target)}/output?lines=${lines}`, null, env);
+      return roomId
+        ? apiCall('POST', `${prefix}/agents/output`, { agent: target, lines }, env)
+        : apiCall('GET', `/agents/${encodeURIComponent(target)}/output?lines=${lines}`, null, env);
     }
     if (action === 'stop') {
       const target = rest[0];
       if (!target) throw new Error('Usage: natero-ctl agents stop <agent>');
-      return apiCall('POST', `/agents/${encodeURIComponent(target)}/stop`, {}, env);
+      return apiCall('POST', roomId ? `${prefix}/agents/stop` : `/agents/${encodeURIComponent(target)}/stop`, { agent: target }, env);
     }
   }
   if (group === 'memory') {
-    if (action === 'list') return apiCall('GET', '/memory', null, env);
-    if (action === 'save') {
-      return apiCall('POST', '/memory', {
+    if (action === 'list') return apiCall('GET', `${prefix}/memory`, null, env);
+    if (action === 'save' || action === 'add') {
+      return apiCall('POST', `${prefix}/memory`, {
         key: parseFlag(rest, '--key', rest[0] || ''),
         content: parseFlag(rest, '--content', rest[1] || ''),
       }, env);
     }
   }
   if (group === 'tasks') {
-    if (action === 'list') return apiCall('GET', '/tasks', null, env);
+    if (action === 'list') return apiCall('GET', `${prefix}/tasks`, null, env);
     if (action === 'add') {
-      return apiCall('POST', '/tasks', {
+      return apiCall('POST', `${prefix}/tasks`, {
         title: parseFlag(rest, '--title', rest[0] || ''),
         description: parseFlag(rest, '--description', ''),
+        assign: parseFlag(rest, '--assign', '') || null,
+      }, env);
+    }
+    if (action === 'move') {
+      return apiCall('POST', `${prefix}/tasks/move`, {
+        id: rest[0] || parseFlag(rest, '--id', ''),
+        status: rest[1] || parseFlag(rest, '--status', ''),
       }, env);
     }
   }
   if (group === 'mail') {
-    if (action === 'list') return apiCall('GET', '/mail', null, env);
+    if (action === 'list') return apiCall('GET', `${prefix}/mail`, null, env);
     if (action === 'send') {
-      return apiCall('POST', '/mail', {
+      return apiCall('POST', `${prefix}/mail`, {
         to: parseFlag(rest, '--to', rest[0] || ''),
         subject: parseFlag(rest, '--subject', ''),
         body: parseFlag(rest, '--body', rest[1] || ''),
       }, env);
     }
+  }
+  if (group === 'milestones') {
+    if (action === 'list') return apiCall('GET', `${prefix}/milestones`, null, env);
+    if (action === 'create') {
+      return apiCall('POST', `${prefix}/milestones`, {
+        code: parseFlag(rest, '--code', '') || undefined,
+        title: parseFlag(rest, '--title', rest[0] || ''),
+        goal: parseFlag(rest, '--goal', ''),
+        owner_agent: parseFlag(rest, '--owner', env.NATERO_AGENT_NAME || 'Lead'),
+      }, env);
+    }
+    if (action === 'approve') {
+      return apiCall('POST', `${prefix}/milestones/approve`, { milestoneId: rest[0] || parseFlag(rest, '--id', '') }, env);
+    }
+    if (action === 'transition') {
+      return apiCall('POST', `${prefix}/milestones/transition`, {
+        milestoneId: rest[0] || parseFlag(rest, '--id', ''),
+        status: rest[1] || parseFlag(rest, '--status', ''),
+      }, env);
+    }
+  }
+  if (group === 'reports') {
+    if (action === 'list') return apiCall('GET', `${prefix}/reports`, null, env);
+    if (action === 'publish') {
+      return apiCall('POST', `${prefix}/reports`, {
+        title: parseFlag(rest, '--title', rest[0] || ''),
+        summary: parseFlag(rest, '--summary', rest[1] || ''),
+        trigger: parseFlag(rest, '--trigger', 'milestone_completed'),
+        author_agent: env.NATERO_AGENT_NAME || 'Lead',
+      }, env);
+    }
+  }
+  if (group === 'tools') {
+    if (action === 'list') return apiCall('GET', `${prefix}/tools`, null, env);
+    if (action === 'probe') return apiCall('POST', `${prefix}/tools/probe`, { toolId: rest[0] || '' }, env);
+  }
+  if (group === 'preview') {
+    if (action === 'list') return apiCall('GET', `${prefix}/preview`, null, env);
   }
   throw new Error(`Unsupported command: ${group} ${action}`);
 }
