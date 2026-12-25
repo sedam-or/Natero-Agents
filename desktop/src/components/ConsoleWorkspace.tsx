@@ -46,8 +46,8 @@ interface Props {
   statusByAgent: Record<string, AgentRunStatus>;
   sessionMetaByAgent: Record<string, AgentSessionMeta>;
   delegationByAgent: Record<string, AgentDelegationEvent>;
-  pendingInitialPrompt: Record<string, string>;
-  onConsumeInitialPrompt: (agentId: string) => void;
+  undelivered: Record<string, { text: string; error: string }>;
+  onSendMessage: (agent: Agent, text: string) => Promise<boolean>;
   onSelectAgent: (id: string) => void;
   onOpenWizard: () => void;
   onOpenStudio: () => void;
@@ -68,8 +68,8 @@ export const ConsoleWorkspace: React.FC<Props> = ({
   statusByAgent,
   sessionMetaByAgent,
   delegationByAgent,
-  pendingInitialPrompt,
-  onConsumeInitialPrompt,
+  undelivered,
+  onSendMessage,
   onSelectAgent,
   onOpenWizard,
   onOpenStudio,
@@ -158,18 +158,7 @@ export const ConsoleWorkspace: React.FC<Props> = ({
     const text = quickInput.trim();
     if (!text) return;
     setQuickInput('');
-    if (activeStatus !== 'running') {
-      await window.nateroAPI.ptyStart({
-        room,
-        agent: selectedAgent,
-        initialPrompt: text,
-      });
-    } else {
-      await window.nateroAPI.ptyWrite({
-        agentId: selectedAgent.id,
-        data: `${text}\r`,
-      });
-    }
+    await onSendMessage(selectedAgent, text);
   };
 
   const handleCopyBuffer = async () => {
@@ -445,6 +434,25 @@ export const ConsoleWorkspace: React.FC<Props> = ({
         </div>
       )}
 
+      {undelivered[selectedAgent.id] && (
+        <div className="terminal-error-banner" role="alert">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+            <span style={{ wordBreak: 'break-word' }}>
+              <strong>Not delivered:</strong> “{undelivered[selectedAgent.id].text.slice(0, 160)}” ({undelivered[selectedAgent.id].error})
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            style={{ flexShrink: 0 }}
+            onClick={() => void onSendMessage(selectedAgent, undelivered[selectedAgent.id].text)}
+          >
+            Send again
+          </button>
+        </div>
+      )}
+
       {/* Active Delegation Indicator Strip when watching a delegated agent */}
       {activeDelegation && (activeStatus === 'running' || activeDelegation.status === 'queued') && (
         <div className="delegation-banner">
@@ -553,8 +561,6 @@ export const ConsoleWorkspace: React.FC<Props> = ({
                 status={st}
                 theme={theme}
                 autoStart={isFocused || st === 'running'}
-                initialPrompt={pendingInitialPrompt[ag.id]}
-                onConsumedInitialPrompt={() => onConsumeInitialPrompt(ag.id)}
               />
             </div>
           );

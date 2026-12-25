@@ -60,7 +60,7 @@ export const MailInbox: React.FC<Props> = ({
   onCaptureCeoReport,
   onOpenConsoleForAgent,
 }) => {
-  const [from, setFrom] = useState(selectedAgent?.name || 'Boss');
+  const [from, setFrom] = useState('Boss');
   const [to, setTo] = useState('inbox');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -183,7 +183,7 @@ export const MailInbox: React.FC<Props> = ({
               className="btn btn-primary"
               disabled={!subject.trim() || !body.trim()}
               onClick={handleSend}
-              data-tip="Send Mail|Deliver structured message to the selected agent or room inbox"
+              data-tip="Send Mail|An agent gets it now and is started if it is not running, which uses your CLI quota. Mail to inbox is only saved here."
             >
               <Send size={13} /> Send Mail
             </button>

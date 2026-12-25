@@ -42,6 +42,7 @@ interface Props {
   onToggleExcludeAgentsDir?: (next: boolean) => void;
   onSyncManifest?: () => void;
   onImportManifest?: () => void;
+  onImportRoles?: () => void;
   onUpdate: (updater: (a: Agent) => Agent) => void;
   onOpenConsole: () => void;
   onOpenMemoryVault: () => void;
@@ -49,11 +50,11 @@ interface Props {
 }
 
 const NATERO_TOOL_PRESETS: Record<string, string[]> = {
-  'read-only': ['agents_list', 'memory_list', 'tasks_list', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list', 'blueprint_preview'],
-  'scoped-ic': ['agents_list', 'memory_list', 'memory_save', 'tasks_list', 'tasks_move', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list'],
+  'read-only': ['agents_list', 'context_get', 'memory_list', 'tasks_list', 'tasks_update', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list', 'blueprint_preview'],
+  'scoped-ic': ['agents_list', 'context_get', 'memory_list', 'memory_save', 'tasks_list', 'tasks_move', 'tasks_update', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list'],
   coordinator: [
     'agents_list', 'agents_create', 'agents_update', 'agents_delegate', 'agents_send', 'agents_output', 'agents_stop',
-    'memory_list', 'memory_save', 'tasks_list', 'tasks_add', 'tasks_move', 'tasks_handoff', 'worktree_status',
+    'context_get', 'memory_list', 'memory_save', 'tasks_list', 'tasks_add', 'tasks_move', 'tasks_update', 'tasks_handoff', 'worktree_status',
     'mail_send', 'mail_list', 'blueprint_preview', 'blueprint_propose',
   ],
 };
@@ -73,6 +74,7 @@ export const AgentStudio: React.FC<Props> = ({
   onToggleExcludeAgentsDir,
   onSyncManifest,
   onImportManifest,
+  onImportRoles,
   onUpdate,
   onOpenConsole,
   onOpenMemoryVault,
@@ -346,9 +348,16 @@ export const AgentStudio: React.FC<Props> = ({
           </div>
         </div>
 
-        <button type="button" className="btn btn-primary btn-sm" onClick={onOpenConsole}>
-          <Terminal size={13} /> Open Live CLI
-        </button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {onImportRoles && (
+            <button type="button" className="btn btn-sm" onClick={onImportRoles}>
+              <Upload size={13} /> Import roles from this folder
+            </button>
+          )}
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenConsole}>
+            <Terminal size={13} /> Open Live CLI
+          </button>
+        </div>
       </div>
 
       {/* Organized Sub-tabs */}

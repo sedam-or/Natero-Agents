@@ -146,6 +146,7 @@ const TOOLS = [
       properties: {
         agent: { type: 'string', description: 'Target agent name or UUID.' },
         prompt: { type: 'string', description: 'Composed task prompt for the target agent to execute immediately.' },
+        ticket: { type: 'string', description: 'Ticket ID this work belongs to. Its goal, dependencies and notes are sent along.' },
         subject: { type: 'string', description: 'Optional short summary/subject for Agent Mail & UI notification.' },
         from: { type: 'string', description: 'Optional sender agent name (defaults to caller).' },
         provider: {
@@ -212,8 +213,20 @@ const TOOLS = [
     },
   },
   {
+    name: 'context_get',
+    description:
+      'Your current brief from Natero: the milestone, your ticket with its criteria, results it builds on, notes, open work in your division, and news from other agents since you last looked. Call it before starting and when returning to work.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'Optional ticket ID (e.g. TRL-S1-01) for its full details.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'memory_list',
-    description: 'List shared project memory notes, or private memory notes for a specific agent.',
+    description: 'List project memory and the memory of your division, or your own private memory.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -224,13 +237,15 @@ const TOOLS = [
   },
   {
     name: 'memory_save',
-    description: 'Save a persistent memory note to shared project memory or an agent private memory and sync .natero/memory/*.md.',
+    description: 'Propose a long-term memory. The user approves it before it is saved and shared. A memory with the same key replaces the earlier one. For news about current work, use tasks_update instead.',
     inputSchema: {
       type: 'object',
       properties: {
         key: { type: 'string', description: 'Short descriptive key/title for the memory note.' },
         content: { type: 'string', description: 'Full memory content.' },
-        agent: { type: 'string', description: 'Optional agent name or UUID; omit for shared project memory.' },
+        scope: { type: 'string', enum: ['project', 'division', 'agent'], description: 'Who may read it: the whole project (default), your division, or only you.' },
+        division: { type: 'string', description: 'Coordinator only: another division for scope "division".' },
+        agent: { type: 'string', description: 'Coordinator only: save it as the private memory of this agent.' },
         tags: {
           type: 'array',
           items: { type: 'string' },
@@ -243,10 +258,15 @@ const TOOLS = [
   },
   {
     name: 'tasks_list',
-    description: 'List all backlog tickets in the active Natero project.',
+    description: 'List tickets with owner, division, milestone, dependencies and recent notes.',
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        mine: { type: 'boolean', description: 'Only tickets assigned to you.' },
+        status: { type: 'string', enum: TASK_STATUS_ENUM },
+        division: { type: 'string', description: 'Only this division.' },
+        milestone: { type: 'string', description: 'Only this milestone (ID or code).' },
+      },
       additionalProperties: false,
     },
   },
@@ -259,6 +279,10 @@ const TOOLS = [
         title: { type: 'string', description: 'Ticket title.' },
         description: { type: 'string', description: 'Detailed ticket instructions or acceptance criteria.' },
         assign: { type: 'string', description: 'Optional agent name or UUID to assign.' },
+        milestone: { type: 'string', description: 'Milestone ID or code this ticket belongs to.' },
+        division: { type: 'string', description: 'Responsible division, if nobody is assigned yet.' },
+        depends_on: { type: 'array', items: { type: 'string' }, description: 'Ticket IDs that must be done first.' },
+        acceptance_criteria: { type: 'array', items: { type: 'string' }, description: 'Checks that must hold before it is done.' },
       },
       required: ['title'],
       additionalProperties: false,
@@ -274,6 +298,27 @@ const TOOLS = [
         status: { type: 'string', enum: TASK_STATUS_ENUM, description: 'New status column.' },
       },
       required: ['id', 'status'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_update',
+    description:
+      'Share information on a ticket: a note that dependent agents and divisions will see, a blocker, a question for the user, finished criteria, or dependencies. Anyone may leave a note; other fields need the owner, the division head or the coordinator.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'Ticket ID (e.g. TRL-S1-01).' },
+        note: { type: 'string', description: 'What others need to know.' },
+        kind: { type: 'string', enum: ['progress', 'question', 'decision', 'result'], description: 'Kind of note (default: progress).' },
+        blocked_reason: { type: 'string', description: 'Why work cannot continue. Empty text removes the blocker.' },
+        decision_prompt: { type: 'string', description: 'Question that only the user can answer.' },
+        criteria_done: { type: 'array', items: { type: 'integer' }, description: 'Numbers of the acceptance criteria you verified, starting at 1.' },
+        depends_on: { type: 'array', items: { type: 'string' }, description: 'Replaces the list of ticket IDs that must be done first.' },
+        milestone: { type: 'string', description: 'Milestone ID or code.' },
+        assign: { type: 'string', description: 'New owner. Coordinator, or the division head within the division.' },
+      },
+      required: ['ticket'],
       additionalProperties: false,
     },
   },
@@ -334,7 +379,7 @@ const TOOLS = [
   },
   {
     name: 'mail_list',
-    description: 'List Agent Mail messages in the active Natero project.',
+    description: 'List Agent Mail you sent or received. The coordinator sees all mail.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -553,13 +598,12 @@ const TOOLS = [
   },
   {
     name: 'tools_authorize',
-    description: 'Check role-binding & human approval policy before running a sensitive external tool action.',
+    description: 'Check whether you may run a sensitive external tool action. If a person has to agree, Natero asks them; call this again after their answer.',
     inputSchema: {
       type: 'object',
       properties: {
         tool_id: { type: 'string', description: 'Tool ID (e.g. figma, jira, argocd, github).' },
         action: { type: 'string', description: 'Action identifier (e.g. argocd:sync, jira:close_issue).' },
-        human_approved: { type: 'boolean', description: 'Must be true only after explicit human approval.' },
         reason: { type: 'string', description: 'Brief rationale.' },
       },
       required: ['tool_id', 'action'],
@@ -820,6 +864,7 @@ async function handleToolCall(name, args) {
           agent: a.agent.trim(),
           prompt: a.prompt,
           subject: a.subject || undefined,
+          ticket: a.ticket || undefined,
           from: a.from || AGENT_NAME,
           fromAgentId: AGENT_ID || null,
           provider: a.provider || undefined,
@@ -871,6 +916,11 @@ async function handleToolCall(name, args) {
       });
     }
 
+    case 'context_get': {
+      const res = await httpRequest('GET', `/api/rooms/${rId}/context${a.ticket ? `?ticket=${encodeURIComponent(String(a.ticket))}` : ''}`);
+      return res.brief;
+    }
+
     case 'memory_list': {
       const q = a.agent ? `?agent=${encodeURIComponent(String(a.agent))}` : '';
       return await httpRequest('GET', `/api/rooms/${rId}/memory${q}`);
@@ -887,12 +937,25 @@ async function handleToolCall(name, args) {
         key: a.key.trim(),
         content: a.content,
         agent: a.agent || null,
+        scope: a.scope || undefined,
+        division: a.division || undefined,
         tags: Array.isArray(a.tags) ? a.tags : [],
       });
     }
 
-    case 'tasks_list':
-      return await httpRequest('GET', `/api/rooms/${rId}/tasks`);
+    case 'tasks_list': {
+      const q = new URLSearchParams();
+      if (a.mine) q.set('mine', '1');
+      for (const key of ['status', 'division', 'milestone']) if (a[key]) q.set(key, String(a[key]));
+      return await httpRequest('GET', `/api/rooms/${rId}/tasks${q.size ? `?${q}` : ''}`);
+    }
+
+    case 'tasks_update': {
+      if (!a.ticket || typeof a.ticket !== 'string' || !a.ticket.trim()) {
+        throw new Error('Missing required argument: "ticket"');
+      }
+      return await httpRequest('POST', `/api/rooms/${rId}/tasks/update`, a);
+    }
 
     case 'tasks_add': {
       if (!a.title || typeof a.title !== 'string' || !a.title.trim()) {
@@ -902,6 +965,10 @@ async function handleToolCall(name, args) {
         title: a.title.trim(),
         description: a.description || '',
         assign: a.assign || null,
+        milestone: a.milestone || undefined,
+        division: a.division || undefined,
+        depends_on: a.depends_on || undefined,
+        acceptance_criteria: a.acceptance_criteria || undefined,
       });
     }
 
@@ -1099,7 +1166,6 @@ async function handleToolCall(name, args) {
       return await httpRequest('POST', `/api/rooms/${rId}/tools/authorize`, {
         toolId: args.tool_id,
         action: args.action,
-        humanApproved: Boolean(args.human_approved),
         reason: args.reason || '',
       });
 
@@ -1153,7 +1219,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '2.2.0',
+          version: '2.3.0-beta.2',
         },
       });
       return;

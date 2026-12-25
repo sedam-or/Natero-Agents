@@ -182,7 +182,7 @@ function parseFlag(args, flag, fallback = '') {
 async function runCli(argv = process.argv.slice(2), env = process.env) {
   const [group, action, ...rest] = argv;
   if (!group) {
-    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]');
+    throw new Error('Usage: natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]');
   }
   const roomId = String(env.NATERO_ROOM_ID || '').trim();
   const prefix = roomId ? `/api/rooms/${encodeURIComponent(roomId)}` : '';
@@ -213,8 +213,8 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
     const q = rest[0] || parseFlag(rest, '--q', '');
     return apiCall('POST', `${prefix}/knowledge/search`, { query: q, limit: Number(parseFlag(rest, '--limit', '8')) || 8 }, env);
   }
-  if (!action) {
-    throw new Error('Usage: natero-ctl <agents|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]');
+  if (!action && group !== 'context') {
+    throw new Error('Usage: natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]');
   }
 
   if (group === 'agents') {
@@ -263,12 +263,17 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
       return apiCall('POST', roomId ? `${prefix}/agents/stop` : `/agents/${encodeURIComponent(target)}/stop`, { agent: target }, env);
     }
   }
+  if (group === 'context') {
+    const ticket = parseFlag(rest, '--ticket', action && !action.startsWith('--') && action !== 'get' ? action : rest[0] || '');
+    return apiCall('GET', `${prefix}/context${ticket ? `?ticket=${encodeURIComponent(ticket)}` : ''}`, null, env);
+  }
   if (group === 'memory') {
     if (action === 'list') return apiCall('GET', `${prefix}/memory`, null, env);
     if (action === 'save' || action === 'add') {
       return apiCall('POST', `${prefix}/memory`, {
         key: parseFlag(rest, '--key', rest[0] || ''),
         content: parseFlag(rest, '--content', rest[1] || ''),
+        scope: parseFlag(rest, '--scope', '') || undefined,
       }, env);
     }
   }
@@ -279,6 +284,13 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
         title: parseFlag(rest, '--title', rest[0] || ''),
         description: parseFlag(rest, '--description', ''),
         assign: parseFlag(rest, '--assign', '') || null,
+      }, env);
+    }
+    if (action === 'note') {
+      return apiCall('POST', `${prefix}/tasks/update`, {
+        ticket: rest[0] || '',
+        note: parseFlag(rest, '--note', rest[1] || ''),
+        kind: parseFlag(rest, '--kind', '') || undefined,
       }, env);
     }
     if (action === 'move') {

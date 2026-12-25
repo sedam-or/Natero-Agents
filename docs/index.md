@@ -31,12 +31,13 @@ flowchart LR
 - [Tools & Ecosystem Hub](./guides/tools-hub.md) — Friendly 3-step setup for Figma, Penpot, Jira, Linear, GitHub, Argo CD/K3s, Grafana, ChatOps, and Custom MCP.
 - [Preview Studio (Photo, Video & Live Web)](./guides/preview-studio.md) — Inspect deliverables across roles, split-compare Before/After, step video frames, and send revisions to Agent Mail.
 - [Multi-Agent Workflows & True 3D Office](./guides/multi-agent-workflows.md) — Unified Milestones ↔ Kanban, Division Bulkhead, Boundary Firewall, Step-Budget Breaker, and upgraded 3D Office.
+- [Shared Context and Persistence](./guides/shared-context.md) — How agents and divisions share memory, tickets and milestones, and what survives a crash.
 - [Linux & Windows Platform Guide](./guides/platform-linux-windows.md) — Persistent AppImage runtime staging, Windows 11 ConPTY, and Named Pipes.
 
 ### Technical Reference
 
 - [State Machines & Architectural Invariants](./guides/state-machines.md) — Complete formal transitions for Setup, Failover (5-state), Tool Hub (7-state), Obsidian Sync (8-state), Milestones ↔ Kanban, Division Bulkhead, and 3D Office AABB geometry.
-- [CLI (`natero-ctl`), 22 MCP Tools & Environment Reference](./reference/env-and-mcp.md) — Exact subcommands, MCP schemas, PTY env vars, and `NATERO_ALLOWED_TOOLS` scoping.
+- [CLI (`natero-ctl`), MCP Tools & Environment Reference](./reference/env-and-mcp.md) — Exact subcommands, MCP schemas, PTY env vars, and `NATERO_ALLOWED_TOOLS` scoping.
 - [Privacy & Zero-Telemetry Guarantee](./privacy.md) — 100% local-first, Apache-2.0, zero cloud lock-in, zero forced accounts.
 
 ### Troubleshooting & FAQ

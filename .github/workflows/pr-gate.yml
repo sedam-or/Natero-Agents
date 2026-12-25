@@ -139,6 +139,8 @@ jobs:
           node -c electron/security/broker-adapters.cjs
           node -c electron/security/prompt-injection.cjs
           node -c electron/security/permission-policy.cjs
+      - name: Run every test file
+        run: npm test
       - name: Run unit tests with coverage gates (lines>=85%, branches>=75%, funcs>=85%)
         run: npm run test:coverage
       - name: Build renderer bundle

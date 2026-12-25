@@ -146,7 +146,7 @@ function createMilestone(room, input = {}) {
  * Validate proposed atomic tasks from CEO Lead / Architect for a Milestone.
  * Rejects empty titles, duplicate keys, or dependency cycles.
  */
-function proposeMilestoneDecomposition(milestone, rawTasks = []) {
+function proposeMilestoneDecomposition(milestone, rawTasks = [], existingTasks = []) {
   if (!milestone) return { ok: false, error: 'Milestone not found' };
   if (milestone.status !== 'draft' && milestone.status !== 'proposed') {
     return { ok: false, error: `Cannot propose decomposition while milestone is '${milestone.status}'` };
@@ -185,6 +185,12 @@ function proposeMilestoneDecomposition(milestone, rawTasks = []) {
           : 3,
       requires_human_gate: Boolean(item.requires_human_gate),
     });
+  }
+
+  const tickets = new Set(existingTasks.flatMap((t) => [t.id, t.ticket_id]).filter(Boolean));
+  for (const t of normalized) {
+    const unknown = t.depends_on.find((d) => !keySet.has(d) && !tickets.has(d));
+    if (unknown) return { ok: false, error: `Task '${t.key}' depends on '${unknown}', which is neither in this list nor an existing ticket` };
   }
 
   // Detect dependency cycles via DFS
@@ -239,6 +245,7 @@ function approveMilestoneDecomposition(room, milestoneId, { humanApproved = fals
   let seqTracker = Number.isInteger(room.next_ticket_seq) ? room.next_ticket_seq : 0;
   let prefix = room.ticket_prefix;
   const created = [];
+  const idByKey = new Map();
 
   for (const p of sourceTasks) {
     const probeRoom = { ...room, tasks: nextTasks, next_ticket_seq: seqTracker, ticket_prefix: prefix };
@@ -281,7 +288,14 @@ function approveMilestoneDecomposition(room, milestoneId, { humanApproved = fals
     };
     nextTasks.push(task);
     created.push(task);
+    if (p.key) idByKey.set(p.key, task.id);
   }
+  // Second pass: a task may depend on one that comes later in the list.
+  sourceTasks.forEach((p, i) => {
+    created[i].depends_on = (Array.isArray(p.depends_on) ? p.depends_on : [])
+      .map((ref) => idByKey.get(ref) || nextTasks.find((t) => t.id === ref || t.ticket_id === ref)?.id)
+      .filter((id) => id && id !== created[i].id);
+  });
 
   const nextMilestones = milestones.map((m) =>
     m.id === ms.id

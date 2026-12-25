@@ -13,6 +13,8 @@
 const crypto = require('crypto');
 const { CLI_CATALOG, getCliSpec } = require('../cli/catalog.cjs');
 const { sanitizeMermaidDiagram } = require('../m4/review-ops.cjs');
+const sharedContext = require('../orchestration/shared-context.cjs');
+const { resolveAllowedToolsForAgent } = require('../orchestration/agent-manifest.cjs');
 
 const ALLOWED_WINGS = Object.freeze([
   'executive',
@@ -216,6 +218,9 @@ function buildNateroSystemContext({
     '',
     ...modeRules,
     '',
+    '## Changing an existing agent',
+    '- Use `"action": "update"` with the exact current name, and include ONLY the fields that should change. Everything you leave out stays as it is.',
+    '',
     '## Required `natero-blueprint` JSON Schema (schemaVersion: 1)',
     '```natero-blueprint',
     '{',
@@ -244,7 +249,7 @@ function buildNateroSystemContext({
     '      "reasoning_effort": "high",',
     '      "coordinator": true,',
     '      "memory_mode": "read-write",',
-    '      "system_prompt": "Focused persona & responsibilities...",',
+    '      "system_prompt": "' + EXAMPLE_PROMPT + '",',
     '      "capabilities": ["spawn_agents", "coordinator", "fs_read", "mcp"],',
     '      "scope": {',
     '        "wing": "executive",',
@@ -457,9 +462,55 @@ function extractBlueprintFromText(rawOutput) {
 }
 
 /**
+ * A proposal changes only what it names: anything it leaves out, or sets to null, keeps
+ * the value the agent already has.
+ */
+function keepUnnamedSettings(proposed, existing) {
+  if (!existing) return proposed;
+  const current = {
+    role: existing.role,
+    provider: existing.provider,
+    model: existing.model,
+    reasoning_effort: existing.reasoning_effort,
+    coordinator: existing.coordinator,
+    memory_mode: existing.memory_mode,
+    capabilities: existing.capacities?.capabilities,
+  };
+  const out = { ...proposed, name: existing.name };
+  for (const [key, value] of Object.entries(current)) {
+    if (out[key] === undefined || out[key] === null) out[key] = value;
+  }
+  const named = isPlainObject(proposed.scope) ? proposed.scope : {};
+  const scope = { ...(existing.scope || UNLIMITED_SCOPE), ...named };
+  // Opening up access must not be blocked by the flag that came with the old read-only setting.
+  if (named.access === 'read-write' && named.noCodeEdit === undefined) scope.noCodeEdit = false;
+  out.scope = scope;
+  return out;
+}
+
+const UNLIMITED_SCOPE = Object.freeze({
+  wing: 'development',
+  access: 'read-write',
+  allowedPaths: [],
+  deniedPaths: [],
+  rules: [],
+  noCodeEdit: false,
+});
+
+/** The schema example shown to the CLI can be read back from its own transcript. */
+function isSchemaExample(blueprint) {
+  return Array.isArray(blueprint?.agents) && blueprint.agents.some((a) => a?.system_prompt === EXAMPLE_PROMPT);
+}
+
+const EXAMPLE_PROMPT = 'Focused persona & responsibilities...';
+
+/**
  * Fail-closed validator for ArchitectBlueprint v1.
  */
 function validateBlueprint(blueprint, { existingAgents = [] } = {}) {
+  const existingByName = new Map(
+    (existingAgents || []).filter((a) => a && typeof a.name === 'string').map((a) => [a.name.trim().toLowerCase(), a])
+  );
   const errors = [];
   if (!isPlainObject(blueprint)) {
     return { ok: false, errors: ['Blueprint must be a JSON object.'] };
@@ -479,12 +530,15 @@ function validateBlueprint(blueprint, { existingAgents = [] } = {}) {
   const normalizedAgents = [];
 
   for (let i = 0; i < blueprint.agents.length; i += 1) {
-    const a = blueprint.agents[i];
     const label = `agents[${i}]`;
-    if (!isPlainObject(a)) {
+    if (!isPlainObject(blueprint.agents[i])) {
       errors.push(`${label} must be an object.`);
       continue;
     }
+    const a = keepUnnamedSettings(
+      blueprint.agents[i],
+      existingByName.get(String(blueprint.agents[i].name || '').trim().toLowerCase())
+    );
 
     const name = typeof a.name === 'string' ? a.name.trim() : '';
     if (!name || name.length > 32 || CONTROL_CHAR_RE.test(name)) {
@@ -897,7 +951,7 @@ function applyBlueprintToRoom(room, blueprint, options = {}) {
           }),
           capabilities: spec.capabilities,
         },
-        scope: spec.scope,
+        scope: !existing.scope && JSON.stringify(spec.scope) === JSON.stringify(UNLIMITED_SCOPE) ? existing.scope : spec.scope,
         // Preserve existing chat session ID so context is never wiped on updates!
         last_session_id: existing.last_session_id ?? null,
         updated_at: now,
@@ -953,6 +1007,15 @@ function applyBlueprintToRoom(room, blueprint, options = {}) {
         launchAgentNames.push(newAgent.name);
       }
     }
+  }
+
+  // "Approve & launch" always starts someone: the lead when the proposal names nobody.
+  if (launchAgentIds.length === 0) {
+    const names = new Set([...created, ...updated]);
+    const team = nextAgents.filter((a) => names.has(a.name));
+    const lead = team.find((a) => a.coordinator) || team[0];
+    launchAgentIds.push(lead.id);
+    launchAgentNames.push(lead.name);
   }
 
   // Idempotent shared memory upsert by key
@@ -1027,7 +1090,7 @@ function applyBlueprintToRoom(room, blueprint, options = {}) {
  * Compile the complete effective boot prompt for any Natero agent,
  * automatically injecting Scope & Guardrails + capacities + memory + native MCP tools.
  */
-function compileScopedAgentPrompt(room, agent) {
+function compileScopedAgentPrompt(room, agent, { ticket = null, brief = false } = {}) {
   if (!agent || !isPlainObject(agent)) return '';
   if (agent.minimal_system_prompt) {
     return agent.custom_system_prompt || '';
@@ -1061,16 +1124,24 @@ function compileScopedAgentPrompt(room, agent) {
 
   if (agent.memory_mode === 'read' || agent.memory_mode === 'read-write') {
     if (Array.isArray(agent.memory_notes) && agent.memory_notes.length > 0) {
-      parts.push(
-        '## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
-      );
+      parts.push(`## Agent Memory\n${sharedContext.formatMemory(agent.memory_notes)}`);
     }
-    if (Array.isArray(safeRoom.shared_memory) && safeRoom.shared_memory.length > 0) {
-      parts.push(
-        '## Shared Project Memory\n' +
-          safeRoom.shared_memory.map((n) => `- **${n.key}**: ${n.content}`).join('\n')
-      );
+    const shared = sharedContext.visibleSharedMemory(safeRoom, agent);
+    if (shared.length > 0) {
+      parts.push(`## Shared Project Memory\n${sharedContext.formatMemory(shared)}`);
     }
+  }
+
+  const tools = new Set(resolveAllowedToolsForAgent(agent));
+  const teamwork = [
+    ['context_get', 'Call `context_get` (with `ticket` when you have one) before you start and whenever you return to work. It shows the goal, what the ticket builds on, notes and news from other divisions.'],
+    ['tasks_update', 'Record progress, questions, decisions and results with `tasks_update`. Agents whose tickets wait for yours read them.'],
+    ['tasks_update', 'When you finish, leave a note of kind "result" that says what the next agent can use and where it is.'],
+    ['tasks_update', 'If only the user can decide, set `decision_prompt` with `tasks_update` and continue with work that does not depend on it.'],
+    ['memory_save', '`memory_save` proposes a long-term memory. The user approves it before anyone sees it.'],
+  ].filter(([tool]) => tools.has(tool));
+  if (teamwork.length > 0) {
+    parts.push(['## Working with the other agents', ...teamwork.map(([, line]) => `- ${line}`)].join('\n'));
   }
 
   const canOrchestrate =
@@ -1080,10 +1151,11 @@ function compileScopedAgentPrompt(room, agent) {
       .map((a) => `  - ${a.name} (role: ${a.role}, cli: ${a.provider}${a.scope ? `, wing: ${a.scope.wing}, access: ${a.scope.access}` : ''}${a.id === agent.id ? ', YOU' : ''})`)
       .join('\n');
     parts.push(
-      `## Native Multi-Agent Orchestration (Natero MCP Server)\nYou are connected to the native **\`natero\` MCP server** with direct tools — use these FIRST (NEVER search local \`~/.gemini/config/skills\`):\n- \`agents_list\` — inspect all sibling agents, roles, providers, and live statuses\n- \`agents_delegate(agent, prompt, subject?)\` — wake/launch any sibling agent and immediately execute your composed prompt (works for both idle and running agents)\n- \`agents_send(agent, message)\` — send a follow-up prompt to an agent\n- \`agents_output(agent, lines?)\` — read recent terminal output from a sibling agent\n- \`agents_create(name, role, provider, custom_system_prompt, capabilities, scope?)\` — create unlimited custom agents\n- \`agents_update(agent, ...)\` / \`agents_stop(agent)\` — update or stop sibling agents\n- \`blueprint_preview(blueprint)\` — validate a proposed \`natero-blueprint\` JSON before asking for approval\n- \`memory_list(agent?)\` / \`memory_save(key, content, agent?, tags?)\` — read/write shared & agent memory\n- \`tasks_list\` / \`tasks_add(title, description, assign?)\` / \`tasks_move(id, status)\` — manage Kanban backlog\n- \`mail_send(to, subject, body)\` / \`mail_list\` — send/read Agent Mail\n\nShell fallback (already in PATH): \`natero-ctl agents list|create|delegate|launch|send|output|stop\`, \`memory\`, \`tasks\`, \`mail\`.\n\nCurrent Project Roster (${(safeRoom.agents || []).length} agents):\n${roster}`
+      `## Native Multi-Agent Orchestration (Natero MCP Server)\nYou are connected to the native **\`natero\` MCP server** with direct tools — use these FIRST (NEVER search local \`~/.gemini/config/skills\`):\n- \`agents_list\` — inspect all sibling agents, roles, providers, and live statuses\n- \`agents_delegate(agent, prompt, subject?)\` — wake/launch any sibling agent and immediately execute your composed prompt (works for both idle and running agents)\n- \`agents_send(agent, message)\` — send a follow-up prompt to an agent\n- \`agents_output(agent, lines?)\` — read recent terminal output from a sibling agent\n- \`agents_create(name, role, provider, custom_system_prompt, capabilities, scope?)\` — create unlimited custom agents\n- \`agents_update(agent, ...)\` / \`agents_stop(agent)\` — update or stop sibling agents\n- \`blueprint_preview(blueprint)\` — validate a proposed \`natero-blueprint\` JSON before asking for approval\n- \`memory_list(agent?)\` / \`memory_save(key, content, agent?, tags?)\` — read memory, or propose one for the user to approve\n- \`tasks_list\` / \`tasks_add(title, description, assign?, milestone?, depends_on?)\` / \`tasks_move(id, status)\` — manage Kanban backlog\n- \`mail_send(to, subject, body)\` / \`mail_list\` — send/read Agent Mail\n\nShell fallback (already in PATH): \`natero-ctl agents list|create|delegate|launch|send|output|stop\`, \`memory\`, \`tasks\`, \`mail\`.\n\nCurrent Project Roster (${(safeRoom.agents || []).length} agents):\n${roster}`
     );
   }
 
+  if (brief) parts.push(sharedContext.buildAgentBrief(safeRoom, agent, { ticket }));
   return parts.join('\n\n');
 }
 
@@ -1091,6 +1163,7 @@ module.exports = {
   ALLOWED_WINGS,
   buildNateroSystemContext,
   extractBlueprintFromText,
+  isSchemaExample,
   validateBlueprint,
   generateArchitectureMermaid,
   resolveSafeMermaid,

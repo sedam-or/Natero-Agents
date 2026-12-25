@@ -73,6 +73,8 @@ import { QaRunnersDrawer } from './components/QaRunnersDrawer';
 import { M6RemoteDrawer } from './components/M6RemoteDrawer';
 import { CommandCenterPane } from './components/CommandCenterPane';
 import { TooltipProvider } from './components/TooltipProvider';
+import { RecoveryScreen, RoleImportDialog, SafetyBanners } from './components/SafetyPanels';
+import { createStateSync } from './state-sync';
 import { NateroLogoMark } from './components/NateroLogoMark';
 import { ToolsHubPane } from './components/ToolsHubPane';
 import { PreviewStudioPane } from './components/PreviewStudioPane';
@@ -159,10 +161,20 @@ export default function App() {
   const [sessionMetaByAgent, setSessionMetaByAgent] = useState<Record<string, AgentSessionMeta>>({});
   const [delegationByAgent, setDelegationByAgent] = useState<Record<string, AgentDelegationEvent>>({});
   const [delegationToast, setDelegationToast] = useState<AgentDelegationEvent | null>(null);
-  const [pendingInitialPrompt, setPendingInitialPrompt] = useState<Record<string, string>>({});
+  /** Messages that did not reach their agent, kept so nothing the user wrote is lost. */
+  const [undelivered, setUndelivered] = useState<Record<string, { text: string; error: string }>>({});
   const [toast, setToast] = useState<string | null>(null);
 
-  const saveTimer = useRef<number | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [roleImportOpen, setRoleImportOpen] = useState(false);
+  const [sync] = useState(() =>
+    createStateSync({
+      save: (payload) => window.nateroAPI.saveState(payload),
+      reload: () => window.nateroAPI.loadState(),
+      onState: (next) => setState(next),
+      onError: (message) => notify(`Not saved: ${message}`),
+    })
+  );
   const delegationToastTimer = useRef<number | null>(null);
   const agentSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -206,9 +218,7 @@ export default function App() {
   }, [quietFocus]);
 
   useEffect(() => {
-    window.nateroAPI.loadState().then((loaded) => {
-      setState(loaded);
-    });
+    window.nateroAPI.loadState().then(sync.receive, () => setLoadFailed(true));
     window.nateroAPI.detectClis().then(setDetectedClis);
     window.nateroAPI.detectIdes?.().then((list) => {
       if (Array.isArray(list)) setDetectedIdes(list);
@@ -267,7 +277,7 @@ export default function App() {
     });
 
     const offExternalState = window.nateroAPI.onStateChanged((nextState) => {
-      setState(nextState);
+      sync.receive(nextState);
     });
 
     const offDelegation = window.nateroAPI.onAgentDelegation?.((ev) => {
@@ -297,11 +307,13 @@ export default function App() {
   }, []);
 
   const persistState = (next: AppState) => {
-    setState(next);
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
-      window.nateroAPI.saveState(next);
-    }, 150);
+    sync.persist(next);
+  };
+
+  /** Save right away, for steps that need the data on disk before they continue. */
+  const persistNow = (next: AppState): Promise<boolean> => {
+    sync.persist(next);
+    return sync.flush();
   };
 
   const activeRoom: Room | null = useMemo(() => {
@@ -499,8 +511,7 @@ export default function App() {
       active_room_id: newRoom.id,
       rooms: [...state.rooms, newRoom],
     };
-    await window.nateroAPI.saveState(next);
-    setState(next);
+    if (!(await persistNow(next))) return;
     setSelectedAgentId(null);
     setScreen('workspace');
     setActiveTab('console');
@@ -648,28 +659,27 @@ export default function App() {
       ...state,
       rooms: state.rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)),
     };
-    await window.nateroAPI.saveState(nextState);
-    setState(nextState);
+    if (!(await persistNow(nextState))) return;
     setWizardState({ open: false, initial: false });
     setSelectedAgentId(primaryId);
     setActiveTab('console');
 
-    if (initialTask) {
-      setPendingInitialPrompt((prev) => ({ ...prev, [primaryId]: initialTask }));
-    }
-
-    for (const id of launchIds) {
-      if (id === primaryId) continue;
-      const ag = updatedRoom.agents.find((a) => a.id === id);
-      if (ag) {
-        window.nateroAPI.ptyStart({ room: updatedRoom, agent: ag });
-      }
-    }
-
     const primaryAgent = updatedRoom.agents.find((a) => a.id === primaryId);
-    notify(
-      `Launching ${primaryAgent?.name || 'Agent'} (${primaryAgent?.provider || 'CLI'})`
-    );
+    const others = launchIds
+      .filter((id) => id !== primaryId)
+      .map((id) => updatedRoom.agents.find((a) => a.id === id))
+      .filter((a): a is Agent => Boolean(a));
+    notify(`Starting ${primaryAgent?.name || 'Agent'} (${primaryAgent?.provider || 'CLI'})`);
+
+    const failed: string[] = [];
+    if (initialTask && primaryAgent && !(await handleWakeAgentWithPrompt(primaryAgent, initialTask))) {
+      failed.push(primaryAgent.name);
+    }
+    for (const ag of others) {
+      const res = await window.nateroAPI.ptyStart({ room: updatedRoom, agent: ag });
+      if (!res.ok) failed.push(ag.name);
+    }
+    if (failed.length) notify(`Did not start: ${failed.join(', ')}. Open the console to see why.`);
   };
 
   const handleSwitchAgentProvider = async (agent: Agent, providerId: string) => {
@@ -691,8 +701,7 @@ export default function App() {
       ...state,
       rooms: state.rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)),
     };
-    await window.nateroAPI.saveState(nextState);
-    setState(nextState);
+    if (!(await persistNow(nextState))) return;
     await window.nateroAPI.ptyStart({
       room: updatedRoom,
       agent: updatedAgent,
@@ -707,27 +716,28 @@ export default function App() {
     agent: Agent,
     promptText: string,
     opts?: { ticketId?: string | null; cwdOverride?: string | null }
-  ) => {
-    if (!activeRoom) return;
+  ): Promise<boolean> => {
+    if (!activeRoom) return false;
+    // Sent before the terminal opens, so opening it cannot start the agent without the message.
+    const sending = window.nateroAPI
+      .sendAgentMessage({
+        roomId: activeRoom.id,
+        agentId: agent.id,
+        text: promptText,
+        ticketId: opts?.ticketId || null,
+        cwdOverride: opts?.cwdOverride || null,
+      })
+      .catch((err: Error) => ({ ok: false, error: err.message }));
     setSelectedAgentId(agent.id);
     setActiveTab('console');
-    const st = statusByAgent[agent.id] || 'idle';
-    if (opts?.cwdOverride || opts?.ticketId) {
-      await window.nateroAPI.ptyStart({
-        room: activeRoom,
-        agent,
-        initialPrompt: promptText,
-        forceRestart: Boolean(opts.cwdOverride),
-        ticketId: opts.ticketId || null,
-        cwdOverride: opts.cwdOverride || null,
-      });
-      return;
-    }
-    if (st === 'running') {
-      await window.nateroAPI.ptyWrite({ agentId: agent.id, data: `${promptText}\r` });
-    } else {
-      setPendingInitialPrompt((prev) => ({ ...prev, [agent.id]: promptText }));
-    }
+    notify(`Sending to ${agent.name}…`);
+    const res = await sending;
+    setUndelivered((prev) => {
+      const { [agent.id]: _done, ...rest } = prev;
+      return res.ok ? rest : { ...rest, [agent.id]: { text: promptText, error: res.error || 'The agent did not answer.' } };
+    });
+    if (!res.ok) notify(`${agent.name} did not get your message. It is kept in the console.`);
+    return res.ok;
   };
 
   const handleChangeWorkspaceLogo = async (roomId: string) => {
@@ -781,8 +791,9 @@ export default function App() {
         ),
       }));
     }
-    await handleWakeAgentWithPrompt(agent, `Agent Mail [${mail.subject}]: ${mail.body}`);
-    notify(`Waked ${agent.name} with mail (marked read & moved out of Unread)`);
+    if (await handleWakeAgentWithPrompt(agent, `Agent Mail [${mail.subject}]: ${mail.body}`)) {
+      notify(`${agent.name} got the mail (moved out of Unread)`);
+    }
   };
 
   const handleDecideMail = async (
@@ -807,13 +818,14 @@ export default function App() {
       const senderAgent = activeRoom.agents.find(
         (a) => a.name.toLowerCase() === mail.from.toLowerCase()
       );
-      if (senderAgent) {
-        await handleWakeAgentWithPrompt(
+      const sent =
+        senderAgent &&
+        (await handleWakeAgentWithPrompt(
           senderAgent,
           `[Revision Requested] ${mail.subject}\nBoss directive: ${reason || 'Please revise and resubmit.'}`
-        );
-      }
-      notify(`Rejected mail & sent revision reply to ${mail.from}`);
+        ));
+      if (sent) notify(`Rejected mail & sent revision reply to ${mail.from}`);
+      else if (!senderAgent) notify(`Rejected mail. ${mail.from} is not in this team, so nobody was told.`);
     } else {
       notify(`Accepted '${mail.subject}'`);
     }
@@ -869,8 +881,9 @@ export default function App() {
     ]
       .filter(Boolean)
       .join('\n');
-    await handleWakeAgentWithPrompt(ceo, prompt);
-    notify(`Dispatched decomposition request for ${ms.code} to ${ceo.name}`);
+    if (await handleWakeAgentWithPrompt(ceo, prompt)) {
+      notify(`${ceo.name} got the request to break down ${ms.code}`);
+    }
   };
 
   const handleSteerDecision = async (payload: {
@@ -885,13 +898,15 @@ export default function App() {
 
     if (payload.kind === 'task') {
       const task = activeRoom.tasks.find((t) => t.id === payload.id);
+      // Approving finished work closes the ticket. Approving a question only lets the work go on.
+      const closes = payload.verdict === 'approve' && task?.status === 'review';
       updateActiveRoom((r) => ({
         ...r,
         tasks: r.tasks.map((t) =>
           t.id === payload.id
             ? {
                 ...t,
-                status: payload.verdict === 'approve' ? 'done' : 'in-progress',
+                status: closes ? 'done' : 'in-progress',
                 needs_decision: false,
                 decision_prompt: null,
                 blocked_reason: null,
@@ -902,11 +917,15 @@ export default function App() {
       }));
       const targetAg =
         (task?.assigned_agent_id && activeRoom.agents.find((a) => a.id === task.assigned_agent_id)) || ceo;
-      if (targetAg && payload.verdict === 'revise') {
-        await handleWakeAgentWithPrompt(
+      if (
+        targetAg &&
+        !closes &&
+        !(await handleWakeAgentWithPrompt(
           targetAg,
-          `[Boss Decision on ${task?.ticket_id || payload.id}] ${payload.note}`
-        );
+          `[Boss Decision on ${task?.ticket_id || payload.id}: ${payload.verdict}] ${task?.decision_prompt ? `Question: ${task.decision_prompt} Answer: ` : ''}${payload.note}`
+        ))
+      ) {
+        return;
       }
       notify(`Recorded Boss decision (${payload.verdict}) on ${task?.ticket_id || 'task'}`);
       return;
@@ -921,8 +940,12 @@ export default function App() {
             : rep
         ),
       }));
-      if (ceo && payload.verdict === 'revise') {
-        await handleWakeAgentWithPrompt(ceo, `[Boss Revision on Report ${payload.id}] ${payload.note}`);
+      if (
+        ceo &&
+        payload.verdict === 'revise' &&
+        !(await handleWakeAgentWithPrompt(ceo, `[Boss Revision on Report ${payload.id}] ${payload.note}`))
+      ) {
+        return;
       }
       notify(`Marked CEO report ${payload.verdict === 'approve' ? 'accepted' : 'revision requested'}`);
       return;
@@ -941,12 +964,25 @@ export default function App() {
           : m
       ),
     }));
-    if (ceo) {
-      await handleWakeAgentWithPrompt(ceo, `[Boss Steering Directive on Milestone ${payload.id}] ${payload.note}`);
+    if (!ceo) {
+      notify('Saved on the milestone. This team has no lead yet, so nobody was told.');
+      return;
     }
-    notify(`Sent Milestone steering directive to ${ceo?.name || 'CEO Lead'}`);
+    if (await handleWakeAgentWithPrompt(ceo, `[Boss Steering Directive on Milestone ${payload.id}] ${payload.note}`)) {
+      notify(`${ceo.name} got your milestone directive`);
+    }
   };
 
+  if (loadFailed && !state) {
+    return (
+      <RecoveryScreen
+        onRestored={(restored) => {
+          setLoadFailed(false);
+          sync.receive(restored);
+        }}
+      />
+    );
+  }
   if (!state) {
     return (
       <div style={{ display: 'grid', placeItems: 'center', height: '100vh', color: 'var(--text-muted)' }}>
@@ -1623,6 +1659,15 @@ export default function App() {
           </div>
         </header>
 
+        <SafetyBanners
+          room={activeRoom}
+          onNotify={notify}
+          onOpenAgent={(id) => {
+            setSelectedAgentId(id);
+            setActiveTab('console');
+          }}
+          onOpenMemory={() => setActiveTab('memory')}
+        />
         <div className={`stage ${activeTab === 'console' || activeTab === 'browser' ? 'stage-flush' : ''}`}>
           {(activeTab === 'command' || activeTab === 'backlog') && (
             <CommandCenterPane
@@ -1801,14 +1846,8 @@ export default function App() {
                   statusByAgent={statusByAgent}
                   sessionMetaByAgent={sessionMetaByAgent}
                   delegationByAgent={delegationByAgent}
-                  pendingInitialPrompt={pendingInitialPrompt}
-                  onConsumeInitialPrompt={(aid) =>
-                    setPendingInitialPrompt((prev) => {
-                      const copy = { ...prev };
-                      delete copy[aid];
-                      return copy;
-                    })
-                  }
+                  undelivered={undelivered}
+                  onSendMessage={handleWakeAgentWithPrompt}
                   onSelectAgent={(id) => setSelectedAgentId(id)}
                   onOpenWizard={() =>
                     setWizardState({ open: true, initial: activeRoom.agents.length === 0 })
@@ -1894,6 +1933,7 @@ export default function App() {
                     notify(`Synced ${res.agentCount} role(s) 1:1 to .natero/agents.json & .agents/`);
                   }
                 }}
+                onImportRoles={() => setRoleImportOpen(true)}
                 onImportManifest={async () => {
                   const res = await window.nateroAPI.orchestration?.manifestImport({
                     roomId: activeRoom.id,
@@ -1924,13 +1964,14 @@ export default function App() {
             <MemoryVault
               room={activeRoom}
               selectedAgent={selectedAgent}
-              onAddNote={(scope, key, content, tags) => {
+              onAddNote={(scope, key, content, tags, division = null) => {
                 const now = new Date().toISOString();
                 const note = {
                   id: crypto.randomUUID(),
                   key,
                   content,
                   tags,
+                  division: scope === 'shared' ? division : null,
                   author_agent: scope === 'agent' ? selectedAgent?.name || null : null,
                   created_at: now,
                   updated_at: now,
@@ -2059,7 +2100,14 @@ export default function App() {
                     },
                   ],
                 }));
-                notify(`Sent mail to ${to}`);
+                const receiver = activeRoom.agents.find((a) => a.name === to);
+                if (!receiver) {
+                  notify('Saved in the inbox. No agent was started.');
+                  return;
+                }
+                void handleWakeAgentWithPrompt(receiver, `Agent Mail from ${from} [${subject}]: ${body}`).then((ok) => {
+                  if (ok) notify(`${to} got your mail`);
+                });
               }}
               onToggleRead={(mailId) => {
                 updateActiveRoom((r) => ({
@@ -2208,6 +2256,7 @@ export default function App() {
       )}
 
       <SetupArchitectPane
+        key={activeRoom.id}
         open={architectOpen}
         room={activeRoom}
         detectedClis={detectedClis}
@@ -2235,6 +2284,10 @@ export default function App() {
         onNotify={notify}
         onClose={() => setArchitectOpen(false)}
       />
+
+      {roleImportOpen && (
+        <RoleImportDialog room={activeRoom} onClose={() => setRoleImportOpen(false)} onNotify={notify} />
+      )}
 
       {m2PanelOpen && <M2ControlPanel onClose={() => setM2PanelOpen(false)} />}
 

@@ -1,4 +1,4 @@
-# CLI (`natero-ctl`), MCP Server (`2.2.0`) & Environment Reference
+# CLI (`natero-ctl`), MCP Server & Environment Reference
 
 Every agent launched inside Natero receives a scoped local control plane over Unix Domain Sockets (Linux/macOS, `0600`), Windows Named Pipes (`\\.\pipe\natero-*`), or loopback HTTP (`127.0.0.1`), authenticated with a per-session Bearer token and automatic `Idempotency-Key` headers on all mutations.
 
@@ -18,7 +18,7 @@ Every agent launched inside Natero receives a scoped local control plane over Un
 
 **Tier-C Scrubbing:** `scrubEnvForAgent()` strips host API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `STRIPE_`, `META_`, `AWS_`, etc.) from `Tier-C` public agents while preserving Natero control variables.
 
-## 2. All 18 Native MCP Tools (`desktop/electron/natero-mcp.cjs` v2.2.0)
+## 2. Core MCP Tools (`desktop/electron/natero-mcp.cjs`)
 
 | # | MCP Tool Name | Description | Destructive / Gated |
 | --- | --- | --- | --- |
@@ -28,10 +28,10 @@ Every agent launched inside Natero receives a scoped local control plane over Un
 | 4 | `agents_send` | Write direct input to a running agent's PTY | Scoped |
 | 5 | `agents_output` | Read the last `N` lines of an agent's terminal scrollback | Read-only |
 | 6 | `agents_stop` | Stop a running agent cleanly | Scoped |
-| 7 | `memory_list` | Read shared and private workspace memory notes | Read-only |
-| 8 | `memory_save` | Persist a key/content note into workspace memory | Write |
-| 9 | `tasks_list` | List Kanban tickets with milestone IDs and cycle counts | Read-only |
-| 10 | `tasks_add` | Create a monotonic `PFX-S<N>-<seq>` ticket | Write |
+| 7 | `memory_list` | Read project memory, the memory of your division, or your own private memory | Read-only |
+| 8 | `memory_save` | Propose a memory for the project, your division or yourself | Saved after user approval |
+| 9 | `tasks_list` | List tickets with owner, division, milestone, dependencies and recent notes; filter by `mine`, `status`, `division` or `milestone` | Read-only |
+| 10 | `tasks_add` | Create a monotonic `PFX-S<N>-<seq>` ticket, optionally with milestone, division, dependencies and criteria | Write |
 | 11 | `tasks_handoff` | Submit a structured handoff (`featureSummary`, `residualRisks`, `testInstructions`) | Max-cycles guarded |
 | 12 | `mail_send` | Send structured inter-agent or founder escalation mail | Prompt-injection scanned |
 | 13 | `milestones_create` | Create a macro milestone with objective and success criteria | Coordinator |
@@ -44,8 +44,12 @@ Every agent launched inside Natero receives a scoped local control plane over Un
 | 20 | `failover_status` | Inspect 5-state circuit breaker snapshot, proxy latency & Node compat | Read-only |
 | 21 | `metrics_query` | Query OPC Unit Economics (MER, CAC, LTV), Creative Fatigue, and Funnel Leaks | Read-only |
 | 22 | `obsidian_search` | Hybrid QMD / BM25 vault search capped at `<= 3,000` tokens | Read-only |
+| 23 | `context_get` | Read your current brief: milestone, ticket, dependencies, notes and news from other agents | Read-only |
+| 24 | `tasks_update` | Leave a note on a ticket, report a blocker, ask the user a question, tick criteria or set dependencies | Notes: everyone; the rest: owner, division head or coordinator |
 
-*(Note: `natero-mcp.cjs` exposes 22 core tools when unrestricted and filters both `tools/list` and `tools/call` strictly against `NATERO_ALLOWED_TOOLS` when scoped.)*
+See [Shared Context and Persistence](../guides/shared-context.md) for how these tools work together.
+
+*(Note: `natero-mcp.cjs` filters both `tools/list` and `tools/call` strictly against `NATERO_ALLOWED_TOOLS` when scoped.)*
 
 ## 3. `natero-ctl` CLI Command Parity
 
@@ -62,6 +66,8 @@ natero-ctl milestones create --title "v2.2 Launch" --goal "Zero downtime failove
 natero-ctl tasks list
 natero-ctl tasks add --title "Add CFI alert" --assign "Frontend Craft"
 natero-ctl tasks move <ticket-id> review
+natero-ctl tasks note <ticket-id> "Signup endpoint is live" --kind result
+natero-ctl context --ticket <ticket-id>
 natero-ctl reports publish --title "Sprint 4 Complete" --summary "All 88 tests green"
 
 # v2.2.0 Diagnostics, Failover, OPC Insights, SDLC & Knowledge
@@ -78,6 +84,8 @@ natero-ctl knowledge search "Unit Economics" --limit 6
 
 All endpoints require `Authorization: Bearer <NATERO_AGENT_TOKEN>` and bind strictly to loopback/UDS/Named Pipe:
 
+- `GET /api/rooms/:roomId/context?ticket=<ticket-id>`
+- `POST /api/rooms/:roomId/tasks/update`
 - `GET /api/rooms/:roomId/failover/status`
 - `GET /api/rooms/:roomId/insights?rangeDays=30`
 - `GET /api/rooms/:roomId/sdlc`

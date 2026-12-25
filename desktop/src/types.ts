@@ -1,3 +1,4 @@
+import type { SaveResult } from './state-sync';
 export type MemoryMode = 'off' | 'read' | 'write' | 'read-write';
 export type TaskStatus = 'todo' | 'in-progress' | 'review' | 'done';
 export type AgentRunStatus = 'idle' | 'running' | 'finished' | 'failed' | 'stopped';
@@ -84,8 +85,15 @@ export interface ArchitectParseResult {
   executiveSummary?: ArchitectExecutiveSummaryComputed;
   mermaidSafe?: string;
   mermaidSourceType?: 'blueprint' | 'generated';
+  /** Names exactly what is on screen. An approval must send both back. */
+  proposalId?: string;
+  proposalHash?: string;
+  version?: number;
+  source?: ProposalSource | 'none';
   errors: string[];
 }
+
+export type ProposalSource = 'mcp' | 'file' | 'transcript' | 'terminal' | 'paste';
 
 export interface ArchitectApplyResult {
   ok: boolean;
@@ -98,10 +106,40 @@ export interface ArchitectApplyResult {
   };
   launchAgentIds?: string[];
   launchAgentNames?: string[];
+  /** What happened to each agent that was asked to start. */
+  launches?: Array<{ id: string; name: string; ok: boolean; error: string | null }>;
+  warnings?: string[];
+  code?: 'PROPOSAL_OUTDATED' | 'TEAM_CHANGED' | 'NOT_SAVED';
+  /** The version to review next, when this one could not be applied. */
+  proposal?: ArchitectParseResult;
   error?: string;
 }
 
+/** Written by an agent, saved only after the user approves it. */
+export interface MemoryProposal {
+  id: string;
+  key: string;
+  content: string;
+  tags: string[];
+  scope: 'project' | 'division' | 'agent';
+  division: string | null;
+  agent_id: string | null;
+  author: string;
+  risk_notes: string[];
+  created_at: string;
+}
+
+export interface TicketNote {
+  id: string;
+  at: string;
+  author: string;
+  kind: 'progress' | 'question' | 'decision' | 'result';
+  text: string;
+}
+
 export interface MemoryNote {
+  /** Only this division reads it. Empty means the whole project. */
+  division?: string | null;
   id: string;
   key: string;
   content: string;
@@ -343,6 +381,10 @@ export interface TaskItem {
   title: string;
   description: string;
   acceptance_criteria?: Array<{ text: string; done: boolean }>;
+  /** Ids of tickets that must be done first. */
+  depends_on?: string[];
+  division?: string | null;
+  notes?: TicketNote[];
   status: TaskStatus;
   assigned_agent_id: string | null;
   cycle_count?: number;
@@ -379,6 +421,9 @@ export interface MailMessage {
 }
 
 export interface Room {
+  approvals?: ApprovalRequest[];
+  memory_proposals?: MemoryProposal[];
+  archived_agents?: Array<Agent & { archived_at?: string }>;
   id: string;
   name: string;
   workspace_path: string;
@@ -429,6 +474,8 @@ export interface Room {
 }
 
 export interface AppState {
+  /** Set by the main process on every save. */
+  revision?: number;
   version: number;
   active_room_id: string | null;
   rooms: Room[];
@@ -460,9 +507,74 @@ export interface IdeOption {
   path: string | null;
 }
 
+export interface StateRecoveryInfo {
+  corruptedLocked: boolean;
+  lastCorruptBackupPath: string | null;
+  backups: Array<{ id: string; savedAt: string; valid: boolean; rooms?: number; agents?: number; tasks?: number }>;
+}
+
+export interface ApprovalRequest {
+  id: string;
+  kind: string;
+  agentId: string | null;
+  agent_name: string;
+  target: string;
+  action: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'used';
+  created_at: string;
+  expires_at: string | null;
+}
+
+export interface InterruptedRun {
+  runId: string;
+  ticketId: string;
+  title: string;
+  agentId: string;
+  agentName: string;
+  lastAt: string;
+  done: string[];
+  uncertain: string[];
+}
+
+export interface RoleScan {
+  roles: Array<{ id: string; division: string; tier: string; provider: string | null; fallbacks: string[] }>;
+  issues: Array<{ level: 'block' | 'warn' | 'choice'; code: string; message: string }>;
+  otherAgents: Array<{ id: string; name: string }>;
+  planHash: string;
+  canApply: boolean;
+}
+
 export interface NateroAPI {
   loadState: () => Promise<AppState>;
-  saveState: (state: AppState) => Promise<boolean>;
+  saveState: (payload: { state: AppState; base: string; view: string }) => Promise<SaveResult>;
+  stateRecovery: () => Promise<StateRecoveryInfo>;
+  restoreState: (backupId: string | null) => Promise<{ ok: boolean; state?: AppState; error?: string }>;
+  memory: {
+    decide: (payload: { roomId: string; proposalId: string; approve: boolean }) => Promise<{ ok: boolean; filesError?: string | null; error?: string }>;
+  };
+  tasks: {
+    update: (payload: { roomId: string; taskId: string; note?: string; dependsOn?: string[] }) => Promise<{ ok: boolean; error?: string }>;
+  };
+  approvals: {
+    decide: (payload: { roomId: string; approvalId: string; approve: boolean }) => Promise<{ ok: boolean; delivered?: boolean; error?: string }>;
+  };
+  runs: {
+    interrupted: (roomId: string) => Promise<InterruptedRun[]>;
+    resume: (payload: { roomId: string; runId: string }) => Promise<{ ok: boolean; error?: string }>;
+    dismiss: (payload: { roomId: string; runId: string }) => Promise<{ ok: boolean; error?: string }>;
+  };
+  roles: {
+    scan: (roomId: string) => Promise<RoleScan & { ok: boolean; error?: string }>;
+    apply: (payload: { roomId: string; planHash: string; archiveOthers: boolean }) => Promise<{
+      ok: boolean;
+      code?: string;
+      error?: string;
+      created?: string[];
+      updated?: string[];
+      archived?: string[];
+    }>;
+  };
   statePath: () => Promise<string>;
   detectClis: () => Promise<Record<string, string | null>>;
   getGitBranch: (dir: string) => Promise<string | null>;
@@ -481,8 +593,11 @@ export interface NateroAPI {
     forceFreshSession?: boolean;
     ticketId?: string | null;
     cwdOverride?: string | null;
+    /** Started by opening a terminal, not by a click. Held back while a ticket waits for an answer. */
+    auto?: boolean;
   }) => Promise<{
     ok: boolean;
+    code?: string;
     pid?: number;
     alreadyRunning?: boolean;
     cmd?: string;
@@ -491,6 +606,14 @@ export interface NateroAPI {
     mcpConnected?: boolean;
     error?: string;
   }>;
+  /** Sends a message to an agent, starting it first if needed. `ok: false` means it did not arrive. */
+  sendAgentMessage: (payload: {
+    roomId: string;
+    agentId: string;
+    text: string;
+    ticketId?: string | null;
+    cwdOverride?: string | null;
+  }) => Promise<{ ok: boolean; wasRunning?: boolean; error?: string }>;
   ptyWrite: (payload: { agentId: string; data: string }) => Promise<boolean>;
   ptyResize: (payload: { agentId: string; cols: number; rows: number }) => Promise<boolean>;
   ptyStop: (agentId: string) => Promise<boolean>;
@@ -550,15 +673,17 @@ export interface NateroAPI {
     parseBlueprint: (payload: {
       room: Room;
       rawText: string;
+      submit?: boolean;
     }) => Promise<ArchitectParseResult>;
     scanProposal: (payload: {
       room: Room;
       agentId?: string | null;
-    }) => Promise<ArchitectParseResult & { source?: 'mcp' | 'file' | 'transcript' | 'terminal' | 'none'; checkedSources?: string[] }>;
+    }) => Promise<ArchitectParseResult & { checkedSources?: string[]; /** The setup CLI that is still open for this project. */ runningAgent?: Agent | null }>;
     clearProposal: (roomId: string) => Promise<boolean>;
     applyBlueprint: (payload: {
       roomId: string;
-      blueprint: ArchitectBlueprint;
+      proposalId: string;
+      proposalHash: string;
       approved: boolean;
       launch?: boolean;
     }) => Promise<ArchitectApplyResult>;
@@ -581,7 +706,7 @@ export interface NateroAPI {
       cmd?: string;
       error?: string;
     }>;
-    onProposal?: (cb: (payload: ArchitectParseResult & { roomId: string; source: 'mcp' | 'file' | 'transcript' | 'terminal' }) => void) => () => void;
+    onProposal?: (cb: (payload: ArchitectParseResult & { roomId: string }) => void) => () => void;
   };
   orchestration?: {
     handoff: (payload: {
@@ -1144,6 +1269,12 @@ export function bestDetectedAiProvider(
   return null;
 }
 
+/** Same rule as divisionOf in electron/orchestration/shared-context.cjs. */
+export function divisionOf(agent: Agent): string {
+  if (agent.coordinator) return 'executive';
+  return (agent.scope?.wing || agent.group || agent.division || 'team').trim().toLowerCase();
+}
+
 export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNote[]): string {
   if (agent.minimal_system_prompt) {
     return agent.custom_system_prompt || '';
@@ -1175,12 +1306,13 @@ export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNo
     if (agent.memory_notes.length > 0) {
       parts.push('## Agent Memory\n' + agent.memory_notes.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
     }
-    if (sharedMemory.length > 0) {
-      parts.push('## Shared Project Memory\n' + sharedMemory.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
+    const shared = sharedMemory.filter((n) => agent.coordinator || !n.division || n.division === divisionOf(agent));
+    if (shared.length > 0) {
+      parts.push('## Shared Project Memory\n' + shared.map((n) => `- **${n.key}**: ${n.content}`).join('\n'));
     }
   }
   parts.push(
-    '## Native Natero System Context (Auto-Injected)\n- MCP tools attached: agents_list, agents_delegate, agents_send, agents_output, agents_create, agents_update, agents_stop, blueprint_preview, memory_list, memory_save, tasks_list, tasks_add, tasks_move, mail_send, mail_list\n- Never waste turns scanning local ~/.gemini/config/skills; call Natero MCP tools directly.'
+    '## Native Natero System Context (Auto-Injected)\n- MCP tools attached: agents_list, agents_delegate, agents_send, agents_output, agents_create, agents_update, agents_stop, blueprint_preview, context_get, memory_list, memory_save, tasks_list, tasks_add, tasks_move, tasks_update, mail_send, mail_list\n- A current project brief (milestones, tickets, news from other agents) is added at every start.\n- Never waste turns scanning local ~/.gemini/config/skills; call Natero MCP tools directly.'
   );
   return parts.join('\n\n');
 }

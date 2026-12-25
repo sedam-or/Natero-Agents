@@ -1,0 +1,298 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createStateStore } = require('../electron/state/store.cjs');
+const { mergeState } = require('../electron/state/merge.cjs');
+const { createRunLog, actionKey } = require('../electron/orchestration/run-log.cjs');
+const { requestApproval, decideApproval, APPROVAL_TTL_MS } = require('../electron/security/approvals.cjs');
+const { scanRoles, applyRoles, parseFrontMatter, resolveProvider, scopesOverlap } = require('../electron/orchestration/role-import.cjs');
+const agentManifest = require('../electron/orchestration/agent-manifest.cjs');
+
+function tempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-v230-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function openStore(dir) {
+  return createStateStore({ dataDir: dir, statePath: path.join(dir, 'state.json'), allowLegacyMigration: () => false });
+}
+
+const room = (extra = {}) => ({ id: 'r1', name: 'Demo', agents: [], tasks: [], mail: [], ...extra });
+
+test('1,000 interleaved window and agent writes lose nothing', async (t) => {
+  const { createStateSync } = await import('../src/state-sync.ts');
+  const store = openStore(tempDir(t));
+  store.saveState({ version: 1, active_room_id: 'r1', rooms: [room()] });
+
+  let shown;
+  const errors = [];
+  const sync = createStateSync({
+    save: async ({ state, base, view }) => {
+      await new Promise((r) => setImmediate(r));
+      try {
+        return { ok: true, state: structuredClone(store.commitState(structuredClone(state), { base, view: `view:${view}` }).state) };
+      } catch (err) {
+        return { ok: false, code: err.code, error: err.message };
+      }
+    },
+    reload: async () => store.loadState(),
+    onState: (s) => (shown = s),
+    onError: (m) => errors.push(m),
+    delayMs: 1,
+  });
+  sync.receive(store.loadState());
+
+  for (let i = 0; i < 500; i += 1) {
+    const r = shown.rooms[0];
+    sync.persist({ ...shown, rooms: [{ ...r, tasks: [...r.tasks, { id: `ui-${i}`, title: `UI ${i}` }] }] });
+    const s = store.loadState();
+    s.rooms[0].mail.push({ id: `agent-${i}`, body: `Agent ${i}` });
+    store.saveState(s);
+    sync.receive(structuredClone(s));
+    if (i % 3 === 0) await new Promise((r2) => setTimeout(r2, 1));
+  }
+  await sync.flush();
+
+  const final = store.loadState().rooms[0];
+  assert.deepEqual(errors, []);
+  assert.equal(new Set(final.tasks.map((x) => x.id)).size, 500);
+  assert.equal(new Set(final.mail.map((x) => x.id)).size, 500);
+  assert.equal(shown.rooms[0].mail.length, 500, 'the window ends up showing the agent writes too');
+});
+
+test('a handler holding an old copy does not undo what agents wrote meanwhile', async (t) => {
+  const { createStateSync } = await import('../src/state-sync.ts');
+  const store = openStore(tempDir(t));
+  store.saveState({ version: 1, active_room_id: 'r1', rooms: [room()] });
+  let shown;
+  const sync = createStateSync({
+    save: async ({ state, base, view }) => ({ ok: true, state: store.commitState(state, { base, view: `view:${view}` }).state }),
+    reload: async () => store.loadState(),
+    onState: (s) => (shown = s),
+    onError: assert.fail,
+  });
+  sync.receive(store.loadState());
+  const oldCopy = shown;
+  const s = store.loadState();
+  s.rooms[0].tasks.push({ id: 'a', title: 'from agent' });
+  store.saveState(s);
+  sync.receive(s);
+  sync.persist({ ...oldCopy, rooms: [...oldCopy.rooms, room({ id: 'r2' })] });
+  await sync.flush();
+  const final = store.loadState();
+  assert.equal(final.rooms.length, 2);
+  assert.equal(final.rooms[0].tasks.length, 1);
+});
+
+test('an item added and removed in the window stays removed', async (t) => {
+  const { createStateSync } = await import('../src/state-sync.ts');
+  const store = openStore(tempDir(t));
+  store.saveState({ version: 1, active_room_id: 'r1', rooms: [room()] });
+  let shown;
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const sync = createStateSync({
+    save: async ({ state, base, view }) => {
+      const res = { ok: true, state: store.commitState(state, { base, view: `view:${view}` }).state };
+      await gate;
+      return res;
+    },
+    reload: async () => store.loadState(),
+    onState: (s) => (shown = s),
+    onError: assert.fail,
+  });
+  sync.receive(store.loadState());
+  sync.persist({ ...shown, rooms: [{ ...shown.rooms[0], tasks: [{ id: 'x', title: 'x' }] }] });
+  const first = sync.flush();
+  sync.persist({ ...shown, rooms: [{ ...shown.rooms[0], tasks: [] }] });
+  release();
+  await first;
+  await sync.flush();
+  assert.deepEqual(store.loadState().rooms[0].tasks, []);
+});
+
+test('merge: field edits combine, deletion wins, equal ticket numbers are split', () => {
+  const base = { rooms: [room({ next_ticket_seq: 1, tasks: [{ id: 'a', ticket_id: 'DEM-S1-01', title: 'A', status: 'todo' }, { id: 'b', title: 'B' }] })] };
+  const current = structuredClone(base);
+  current.rooms[0].tasks[0].status = 'done';
+  current.rooms[0].tasks[1].title = 'B edited';
+  current.rooms[0].tasks.push({ id: 'c', ticket_id: 'DEM-S1-02', title: 'agent' });
+  current.rooms[0].next_ticket_seq = 2;
+  const incoming = structuredClone(base);
+  incoming.rooms[0].tasks = [{ ...base.rooms[0].tasks[0], title: 'A renamed' }, { id: 'd', ticket_id: 'DEM-S1-02', title: 'window' }];
+  incoming.rooms[0].next_ticket_seq = 2;
+  const { value, conflicts } = mergeState(base, current, incoming);
+  const tasks = Object.fromEntries(value.rooms[0].tasks.map((x) => [x.id, x]));
+  assert.equal(tasks.a.status, 'done');
+  assert.equal(tasks.a.title, 'A renamed');
+  assert.equal(tasks.b, undefined);
+  assert.equal(tasks.c.ticket_id, 'DEM-S1-02');
+  assert.equal(tasks.d.ticket_id, 'DEM-S1-03');
+  assert.equal(value.rooms[0].next_ticket_seq, 3);
+  assert.equal(conflicts.length, 2);
+});
+
+test('a save based on an unknown version is refused instead of overwriting', (t) => {
+  const store = openStore(tempDir(t));
+  store.saveState({ version: 1, active_room_id: 'r1', rooms: [room()] });
+  assert.throws(() => store.commitState({ version: 1, rooms: [] }, { base: 'rev:999', view: 'view:x' }), { code: 'STALE_STATE' });
+  assert.equal(store.loadState().rooms.length, 1);
+});
+
+test('damaged data offers backups, keeps the damaged file and restores the chosen one', (t) => {
+  const dir = tempDir(t);
+  const file = path.join(dir, 'state.json');
+  const first = openStore(dir);
+  first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'One' })] });
+  first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'Two' })] });
+  assert.throws(() => first.restoreBackup('bak.1'), /Nothing to restore/);
+  fs.writeFileSync(file, '{"rooms": [');
+
+  const store = openStore(dir);
+  assert.throws(() => store.loadState(), /corrupted/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"rooms": [', 'nothing is replaced before the user chooses');
+  assert.deepEqual(store.listBackups().map((b) => [b.id, b.valid, b.rooms]), [['bak.1', true, 1]]);
+  assert.throws(() => store.restoreBackup('../../etc/passwd'), /Unknown backup/);
+  store.restoreBackup('bak.1');
+  assert.equal(store.loadState().rooms[0].name, 'One');
+  assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.corrupt.')).length, 1);
+  store.saveState({ ...store.loadState(), active_room_id: null });
+});
+
+test('a ticket survives sudden death and finished actions are answered, not repeated', (t) => {
+  const dir = tempDir(t);
+  const key = actionKey('POST', '/tasks', { title: 'New', a: 1 });
+  assert.equal(key, actionKey('POST', '/tasks', { a: 1, title: 'New' }));
+
+  const before = createRunLog({ dir });
+  const runId = before.start({ roomId: 'r1', agentId: 'a1', agentName: 'Dev', ticketId: 'DEM-S1-01', prompt: 'Build it' });
+  const done = before.beginAction('r1', runId, { key, label: 'Added a ticket: New' });
+  before.finishAction('r1', runId, done.actionId, 201, { ok: true, task: { id: 't9' } });
+  const failed = before.beginAction('r1', runId, { key: 'k-failed', label: 'Sent mail: x' });
+  before.finishAction('r1', runId, failed.actionId, 400, { ok: false });
+  before.beginAction('r1', runId, { key: 'k-open', label: 'Handed over a ticket: DEM-S1-01' });
+  // The process dies here, in the middle of writing a line.
+  fs.appendFileSync(path.join(dir, 'r1.jsonl'), '{"v":1,"type":"action.do');
+
+  const after = createRunLog({ dir });
+  const [run] = after.openRuns('r1');
+  assert.equal(run.runId, runId);
+  const brief = after.buildResumeBrief(run);
+  assert.match(brief, /do not repeat:\n- Added a ticket: New/);
+  assert.match(brief, /Check before you do these again:\n- Handed over/);
+  after.resume('r1', runId);
+
+  assert.deepEqual(after.beginAction('r1', runId, { key, label: '' }), { state: 'replayed', code: 201, result: { ok: true, task: { id: 't9' } } });
+  assert.equal(after.beginAction('r1', runId, { key, label: 'again' }).state, 'run', 'a second, deliberate one goes through');
+  assert.equal(after.beginAction('r1', runId, { key: 'k-open', label: '' }).state, 'uncertain');
+  assert.equal(after.beginAction('r1', runId, { key: 'k-open', label: 'x' }).state, 'run');
+  assert.equal(after.beginAction('r1', runId, { key: 'k-failed', label: 'x' }).state, 'run');
+
+  after.end('r1', runId, 'handed_off');
+  assert.equal(createRunLog({ dir }).openRuns('r1').length, 0);
+});
+
+test('a new run of the same agent replaces its older open run', (t) => {
+  const log = createRunLog({ dir: tempDir(t) });
+  const a = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
+  const b = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-2' });
+  assert.deepEqual(log.openRuns('r1').map((r) => r.runId), [b]);
+  assert.equal(log.get('r1', a).status, 'superseded');
+});
+
+test('an approval covers one action, one agent, once, for a limited time', () => {
+  const r = room();
+  const ask = { kind: 'tool', agentId: 'a1', agentName: 'Ops', target: 'argocd', action: 'argocd:sync' };
+  const first = requestApproval(r, ask, 0);
+  assert.equal(first.approved, false);
+  assert.equal(requestApproval(r, ask, 1).created, false, 'asking twice does not add a second question');
+  assert.equal(decideApproval(r, first.approval.id, true, 1000).ok, true);
+  assert.equal(decideApproval(r, first.approval.id, true, 1000).ok, false);
+  assert.equal(requestApproval(r, { ...ask, agentId: 'a2' }, 2000).approved, false);
+  assert.equal(requestApproval(r, { ...ask, action: 'argocd:rollback' }, 2000).approved, false);
+  assert.equal(requestApproval(r, ask, 2000).approved, true);
+  assert.equal(requestApproval(r, ask, 2001).approved, false, 'used up');
+  const late = r.approvals.at(-1);
+  decideApproval(r, late.id, true, 3000);
+  assert.equal(requestApproval(r, ask, 3000 + APPROVAL_TTL_MS).approved, false, 'expired');
+});
+
+function writeRole(ws, id, fields, body = 'Do the work.') {
+  const dir = path.join(ws, '.agents', 'skills', id);
+  fs.mkdirSync(dir, { recursive: true });
+  const lines = Object.entries({ name: id, ...fields }).map(([k, v]) =>
+    Array.isArray(v) ? (v.length ? `${k}:\n${v.map((x) => `  - ${x}`).join('\n')}` : `${k}: []`) : `${k}: ${v}`
+  );
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\n${lines.join('\n')}\n---\n\n${body}\n`);
+}
+
+function writeTeam(ws) {
+  writeRole(ws, 'boss', { tier: 'Executive', division: 'Exec', reports_to: 'founder', supervises: ['web-lead'], write_scope: ['/docs/**'], primary_harness: 'antigravity-pro', data_class_limit: 'Tier-A' });
+  writeRole(ws, 'web-lead', { tier: 'Lead', division: 'Web', reports_to: 'boss', supervises: ['web-dev'], write_scope: ['/apps/web/index.md'], primary_harness: 'claude-opus-antigravity', primary_model: 'nickname', data_class_limit: 'Tier-B' });
+  writeRole(ws, 'web-dev', { tier: 'IC', division: 'Web', reports_to: 'web-lead', supervises: [], write_scope: ['/apps/web/**'], primary_harness: 'command-code-x', fallback_chain: ['9router-opencode'], data_class_limit: 'Tier-B' }, 'My own words.');
+}
+
+test('roles are read, conflicts shown, and nothing changes before approval', (t) => {
+  const ws = tempDir(t);
+  writeTeam(ws);
+  writeRole(ws, 'plain-skill', { description: 'not a role' });
+  const r = room({ workspace_path: ws, agents: [{ id: 'old', name: 'Old Lead', role: 'lead', coordinator: true }] });
+  const snapshot = structuredClone(r);
+  const scan = scanRoles(r).value;
+  assert.deepEqual(scan.roles.map((x) => [x.id, x.provider]), [['boss', 'antigravity'], ['web-dev', 'commandcode'], ['web-lead', 'antigravity']]);
+  assert.deepEqual(new Set(scan.issues.map((i) => i.code)), new Set(['SHARED_FOLDER', 'EXISTING_COORDINATOR']));
+  assert.equal(scan.canApply, true);
+  assert.equal(applyRoles(r, {}).ok, false);
+  assert.deepEqual(r, snapshot);
+
+  const applied = applyRoles(r, { planHash: scan.planHash, archiveOthers: false }).value.room;
+  assert.equal(applied.agents.filter((a) => a.coordinator).length, 1);
+  const dev = applied.agents.find((a) => a.manifest_id === 'web-dev');
+  assert.deepEqual([dev.scope.allowedPaths, dev.failover_combo, dev.data_tier, dev.model], [['apps/web/**'], ['opencode'], 'B', null]);
+  const archived = applyRoles(r, { planHash: scan.planHash, archiveOthers: true }).value.room;
+  assert.deepEqual(archived.archived_agents.map((a) => a.id), ['old']);
+
+  writeRole(ws, 'extra', { tier: 'IC', division: 'Web', reports_to: 'web-lead', primary_harness: 'codex' });
+  assert.equal(applyRoles(r, { planHash: scan.planHash }).error.code, 'PLAN_CHANGED');
+});
+
+test('role import blocks unsafe folders, two coordinators and private data on a training CLI', (t) => {
+  const ws = tempDir(t);
+  writeTeam(ws);
+  writeRole(ws, 'boss2', { tier: 'Executive', write_scope: ['/../outside/**'], primary_harness: 'freebuff', data_class_limit: 'Tier-A' });
+  const scan = scanRoles(room({ workspace_path: ws })).value;
+  const blocked = scan.issues.filter((i) => i.level === 'block').map((i) => i.code).sort();
+  assert.deepEqual(blocked, ['COORDINATOR', 'PRIVATE_DATA', 'UNSAFE_PATH']);
+  assert.equal(scan.canApply, false);
+});
+
+test('syncing the manifest keeps role files the user wrote', (t) => {
+  const ws = tempDir(t);
+  writeTeam(ws);
+  const file = path.join(ws, '.agents', 'skills', 'web-dev', 'SKILL.md');
+  const original = fs.readFileSync(file, 'utf8');
+  const r = room({ workspace_path: ws });
+  const applied = applyRoles(r, { planHash: scanRoles(r).value.planHash }).value.room;
+  applied.agents.push({ id: 'n', name: 'newbie', role: 'dev', provider: 'codex' });
+  for (let i = 0; i < 2; i += 1) {
+    const res = agentManifest.syncManifestToCanonicalDirs(ws, agentManifest.exportRoomToManifest(applied));
+    assert.equal(res.ok, true);
+    assert.ok(res.value.keptFiles.includes('.agents/skills/web-dev/SKILL.md'));
+    assert.ok(res.value.writtenFiles.includes('.agents/skills/newbie/SKILL.md'));
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+});
+
+test('role helpers', () => {
+  assert.equal(parseFrontMatter('no header'), null);
+  assert.deepEqual({ ...parseFrontMatter('---\r\na: "x: y"\r\nb: [1, 2]\r\n---\r\nBody').data }, { a: 'x: y', b: ['1', '2'] });
+  assert.equal(resolveProvider('something-else'), null);
+  assert.equal(scopesOverlap('apps/web/**', 'apps/webby/**'), false);
+  assert.equal(scopesOverlap('apps/**', 'apps/web/a.ts'), true);
+  assert.equal(scopesOverlap('a/b.md', 'a/b.md'), true);
+});

@@ -175,6 +175,10 @@ def main():
     p_stop = ag_sub.add_parser("stop", help="Stop a running agent terminal")
     p_stop.add_argument("agent", help="Agent name or ID")
 
+    # context
+    p_ctx = sub.add_parser("context", help="Show your current project brief")
+    p_ctx.add_argument("--ticket", default="")
+
     # memory
     p_mem = sub.add_parser("memory", help="Read/write project & agent memory")
     mem_sub = p_mem.add_subparsers(dest="action", required=True)
@@ -184,6 +188,7 @@ def main():
     p_ma.add_argument("--key", required=True)
     p_ma.add_argument("--content", required=True)
     p_ma.add_argument("--agent", default="")
+    p_ma.add_argument("--scope", default="", choices=["", "project", "division", "agent"])
     p_ma.add_argument("--tags", default="")
     mem_sub.add_parser("sync")
 
@@ -198,6 +203,10 @@ def main():
     p_tm = t_sub.add_parser("move")
     p_tm.add_argument("id")
     p_tm.add_argument("status")
+    p_tn = t_sub.add_parser("note", help="Leave a note that dependent agents see")
+    p_tn.add_argument("id")
+    p_tn.add_argument("note")
+    p_tn.add_argument("--kind", default="progress", choices=["progress", "question", "decision", "result"])
 
     # mail
     p_mail = sub.add_parser("mail", help="Send/list Agent Mail")
@@ -318,6 +327,9 @@ def main():
             })
         elif args.action == "stop":
             res = api_call("POST", f"/api/rooms/{room_id}/agents/stop", {"agent": args.agent})
+    elif args.group == "context":
+        q = urllib.parse.quote(args.ticket or "", safe="")
+        res = api_call("GET", f"/api/rooms/{room_id}/context?ticket={q}")
     elif args.group == "memory":
         if args.action == "list":
             q = urllib.parse.quote(args.agent or "", safe="")
@@ -327,6 +339,7 @@ def main():
                 "key": args.key,
                 "content": args.content,
                 "agent": args.agent or None,
+                "scope": args.scope or None,
                 "tags": [t.strip() for t in args.tags.split(",") if t.strip()],
             })
         elif args.action == "sync":
@@ -344,6 +357,12 @@ def main():
             res = api_call("POST", f"/api/rooms/{room_id}/tasks/move", {
                 "id": args.id,
                 "status": args.status,
+            })
+        elif args.action == "note":
+            res = api_call("POST", f"/api/rooms/{room_id}/tasks/update", {
+                "ticket": args.id,
+                "note": args.note,
+                "kind": args.kind,
             })
     elif args.group == "mail":
         if args.action == "list":

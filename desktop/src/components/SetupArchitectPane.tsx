@@ -23,6 +23,7 @@ import {
   ArchitectBlueprint,
   ArchitectBlueprintAgent,
   ArchitectExecutiveSummaryComputed,
+  ArchitectParseResult,
   PROVIDER_PRESETS,
   Room,
 } from '../types';
@@ -131,7 +132,6 @@ export const SetupArchitectPane: React.FC<Props> = ({
   const [contextPreview, setContextPreview] = useState('');
   const [proposalFilePath, setProposalFilePath] = useState<string | null>(null);
   const [architectAgent, setArchitectAgent] = useState<Agent | null>(null);
-  const [sessionRunning, setSessionRunning] = useState(false);
   const [starting, setStarting] = useState(false);
   const [promptInput, setPromptInput] = useState('');
   const [revisionInput, setRevisionInput] = useState('');
@@ -149,28 +149,31 @@ export const SetupArchitectPane: React.FC<Props> = ({
   const [scanning, setScanning] = useState(false);
   const [lastScanStatus, setLastScanStatus] = useState<string>('Auto-listening via MCP · Transcript · Terminal');
   const [applying, setApplying] = useState(false);
+  const [proposalVersion, setProposalVersion] = useState(1);
+  /** The user asked for a change: the proposal on screen can no longer be approved. */
+  const [revising, setRevising] = useState(false);
+  /** The proposal on screen, readable from timers without waiting for a render. */
+  const shownRef = useRef<{ id: string; hash: string } | null>(null);
   const [showStarters, setShowStarters] = useState(true);
 
   const pasteAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const pasteBoxRef = useRef<HTMLDivElement | null>(null);
   const previewPaneRef = useRef<HTMLElement | null>(null);
 
-  const applyProposalState = (
-    res: {
-      blueprint?: ArchitectBlueprint;
-      executiveSummary?: ArchitectExecutiveSummaryComputed;
-      mermaidSafe?: string;
-      source?: string;
-    },
-    announce?: string
-  ) => {
-    if (!res.blueprint || !res.executiveSummary) return;
+  const applyProposalState = (res: ArchitectParseResult, announce?: string) => {
+    if (!res.blueprint || !res.executiveSummary || !res.proposalId || !res.proposalHash) return;
+    // The same proposal is found again on every check. Leave the user's place alone.
+    if (shownRef.current?.id === res.proposalId) return;
+    shownRef.current = { id: res.proposalId, hash: res.proposalHash };
+    setProposalVersion(res.version || 1);
+    setRevising(false);
     setBlueprint(res.blueprint);
     setExecSummary(res.executiveSummary);
     setMermaidSafe(res.mermaidSafe || '');
     setProposalSource(res.source || 'mcp');
     setParseErrors([]);
-    setSelectedProposalAgent(res.blueprint.agents[0] || null);
+    const next = res.blueprint.agents;
+    setSelectedProposalAgent((prev) => next.find((a) => a.name === prev?.name) || next[0] || null);
     setPasteMode(false);
     setLastScanStatus(`Loaded via ${sourceLabel(res.source || 'mcp')} at ${formatClock()}`);
     if (previewPaneRef.current) previewPaneRef.current.scrollTop = 0;
@@ -216,25 +219,32 @@ export const SetupArchitectPane: React.FC<Props> = ({
 
   // 2. Background multi-source poll (MCP queue -> File drop -> agy Transcript -> Terminal)
   useEffect(() => {
-    if (!open || !architectAgent || !window.nateroAPI.architect?.scanProposal) return;
-    const timer = window.setInterval(async () => {
+    if (!open || !window.nateroAPI.architect?.scanProposal) return;
+    let checking = false;
+    const check = async () => {
+      if (checking) return;
+      checking = true;
       try {
         const res = await window.nateroAPI.architect!.scanProposal({
           room,
-          agentId: architectAgent.id,
+          agentId: architectAgent?.id || `architect-${room.id}`,
         });
-        if (res?.ok && res.blueprint && res.executiveSummary) {
-          applyProposalState(
-            { ...res, source: res.source || 'terminal' },
-            blueprint ? undefined : `Proposal detected via ${sourceLabel(res.source || 'terminal')}!`
-          );
+        // Reopened while its CLI still runs: go back to that one, or the next message would replace it.
+        if (res?.runningAgent && !architectAgent) {
+          setArchitectAgent(res.runningAgent);
+          setSelectedCli(res.runningAgent.provider);
         }
+        if (res?.ok) applyProposalState(res, `Proposal detected via ${sourceLabel(res.source || 'terminal')}!`);
       } catch {
         // Ignore transient poll errors
+      } finally {
+        checking = false;
       }
-    }, 2200);
+    };
+    void check();
+    const timer = window.setInterval(check, 2200);
     return () => window.clearInterval(timer);
-  }, [open, architectAgent?.id, room.id, Boolean(blueprint)]);
+  }, [open, architectAgent?.id, room.id]);
 
   // Auto-focus & scroll Paste JSON panel cleanly when opened
   useEffect(() => {
@@ -283,17 +293,18 @@ export const SetupArchitectPane: React.FC<Props> = ({
 
   if (!open) return null;
 
-  const parseRawProposal = async (rawText: string, source: 'paste' | 'terminal' = 'paste') => {
+  const parseRawProposal = async (rawText: string) => {
     if (!window.nateroAPI.architect) return;
     if (!rawText.trim()) {
       setParseErrors(['Paste a natero-blueprint JSON object (or fenced markdown block) first.']);
       onNotify('Nothing to validate — textarea is empty.');
       return;
     }
-    const res = await window.nateroAPI.architect.parseBlueprint({ room, rawText });
+    const res = await window.nateroAPI.architect.parseBlueprint({ room, rawText, submit: true });
     if (res.ok && res.blueprint && res.executiveSummary) {
+      setPasteMode(false);
       applyProposalState(
-        { ...res, source },
+        res,
         `Validated ${res.blueprint.agents.length} agent(s) — review Executive Summary & Diagram.`
       );
     } else {
@@ -313,19 +324,22 @@ export const SetupArchitectPane: React.FC<Props> = ({
       }
       setPasteText(clip);
       setParseErrors([]);
-      await parseRawProposal(clip, 'paste');
+      await parseRawProposal(clip);
     } catch {
       onNotify('Clipboard permission denied — press Ctrl+V directly inside the box.');
       pasteAreaRef.current?.focus();
     }
   };
 
-  const startArchitect = async (initialPrompt?: string, forceRestart = false) => {
+  /** Starts the CLI or, when it already runs, sends to it. False means the text did not arrive. */
+  const startArchitect = async (initialPrompt?: string, forceRestart = false): Promise<boolean> => {
     if (!window.nateroAPI.architect) {
       onNotify('Architect IPC bridge unavailable — rebuild desktop app.');
-      return;
+      return false;
     }
     setStarting(true);
+    // The open proposal closes as soon as something new is asked for.
+    if (initialPrompt || forceRestart) setRevising(true);
     try {
       const res = await window.nateroAPI.architect.startSession({
         room,
@@ -337,51 +351,52 @@ export const SetupArchitectPane: React.FC<Props> = ({
         rows: 26,
       });
       if (!res.ok || !res.agent) {
-        onNotify(res.error || `Failed to launch ${selectedCli}`);
+        const why = res.error || `Failed to launch ${selectedCli}`;
+        // Load the open proposal again on the next check, which also unlocks it.
+        shownRef.current = null;
+        setParseErrors([why]);
+        setLastScanStatus(`${selectedCli} did not get the request`);
+        onNotify(why);
+        return false;
       } else {
         setArchitectAgent(res.agent);
         if (res.context) setContextPreview(res.context);
         if (res.proposalFilePath) setProposalFilePath(res.proposalFilePath);
-        setSessionRunning(true);
-        setLastScanStatus(`Listening for ${selectedCli} proposal (${formatClock()})`);
-        onNotify(
-          forceRestart
-            ? `Restarted Setup Architect with ${selectedCli}`
-            : `Setup Architect ready (${selectedCli}) — Natero MCP & context injected`
+        setParseErrors([]);
+        setLastScanStatus(
+          initialPrompt
+            ? `${selectedCli} got your request at ${formatClock()}. Waiting for its proposal.`
+            : `${selectedCli} started at ${formatClock()}. Describe the team you need.`
         );
+        onNotify(initialPrompt ? `Sent to ${selectedCli}` : `${forceRestart ? 'Restarted' : 'Started'} ${selectedCli}`);
+        return true;
       }
+    } catch (err) {
+      shownRef.current = null;
+      setParseErrors([(err as Error).message]);
+      return false;
     } finally {
       setStarting(false);
     }
   };
 
-  const handleSendPrompt = async (textOverride?: string) => {
+  const handleSendPrompt = async (textOverride?: string): Promise<boolean> => {
     const text = (textOverride ?? promptInput).trim();
-    if (!text) return;
-    if (!architectAgent || !sessionRunning) {
-      setPromptInput('');
-      setShowStarters(false);
-      await startArchitect(text);
-      return;
-    }
+    if (!text) return false;
     const framed = [
       text,
       '',
       '(IMPORTANT: After finishing your analysis, IMMEDIATELY call the native MCP tool `blueprint_propose({ blueprint: { ...schemaVersion: 1... } })` so it opens Natero\'s Proposal Review Gate UI directly. Do NOT write any agents or files until I approve.' +
         (proposalFilePath ? ` Fallback if MCP unavailable: write pure JSON to ${proposalFilePath}.)` : ')'),
     ].join('\n');
-    await window.nateroAPI.ptyWrite({ agentId: architectAgent.id, data: framed + '\r' });
-    setPromptInput('');
-    setShowStarters(false);
-    setLastScanStatus(`Prompt sent at ${formatClock()} — awaiting blueprint_propose…`);
-    onNotify('Sent prompt to Setup Architect — waiting for blueprint_propose.');
+    const sent = await startArchitect(framed);
+    // The text stays in the box until the CLI really has it.
+    if (sent && textOverride === undefined) setPromptInput('');
+    if (sent) setShowStarters(false);
+    return sent;
   };
 
   const handleAskCliToSubmitProposal = async () => {
-    if (!architectAgent || !sessionRunning) {
-      onNotify('Launch an Architect CLI session first.');
-      return;
-    }
     await handleSendPrompt(
       'Now call the native MCP tool `blueprint_propose` with the full `natero-blueprint` JSON (schemaVersion: 1) matching the Executive Summary you just wrote, so Natero renders the interactive Proposal Review Gate for my approval.'
     );
@@ -393,10 +408,10 @@ export const SetupArchitectPane: React.FC<Props> = ({
       onNotify('Write what you want revised before sending back to Architect.');
       return;
     }
-    await handleSendPrompt(
+    const sent = await handleSendPrompt(
       `Revise the previous proposal based on this feedback, then immediately call \`blueprint_propose\` with the updated blueprint:\n${feedback}`
     );
-    setRevisionInput('');
+    if (sent) setRevisionInput('');
   };
 
   const handleScanOutput = async () => {
@@ -413,7 +428,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
       const checked = (res?.checkedSources || ['mcp', 'file', 'transcript', 'terminal']).join(' · ');
       if (res?.ok && res.blueprint && res.executiveSummary) {
         applyProposalState(
-          { ...res, source: res.source || 'terminal' },
+          res,
           `Found valid proposal via ${sourceLabel(res.source || 'terminal')}!`
         );
       } else {
@@ -428,24 +443,40 @@ export const SetupArchitectPane: React.FC<Props> = ({
   };
 
   const handleApprove = async (launch: boolean) => {
-    if (!blueprint || !window.nateroAPI.architect) return;
+    const shown = shownRef.current;
+    if (!shown || revising || applying || !window.nateroAPI.architect) return;
     setApplying(true);
     try {
       const res = await window.nateroAPI.architect.applyBlueprint({
         roomId: room.id,
-        blueprint,
+        proposalId: shown.id,
+        proposalHash: shown.hash,
         approved: true,
         launch,
       });
       if (!res.ok || !res.room) {
-        onNotify(res.error || 'Failed to apply blueprint.');
+        const why = res.error || 'Nothing was changed.';
+        if (res.proposal) applyProposalState(res.proposal);
+        setParseErrors([why]);
+        onNotify(why);
         return;
       }
       const d = res.diffSummary;
-      onApplied(res.room, launch ? res.launchAgentIds || [] : []);
+      const launches = res.launches || [];
+      const started = launches.filter((l) => l.ok);
+      const failed = launches.filter((l) => !l.ok);
+      onApplied(res.room, started.map((l) => l.id));
       onNotify(
-        `Applied approved setup: +${d?.created.length || 0} created, ~${d?.updated.length || 0} updated, ${d?.memoryAdded || 0} memory, ${d?.tasksAdded || 0} tasks${launch ? ` · launched ${res.launchAgentNames?.length || 0}` : ''}`
+        [
+          `Team saved: ${d?.created.length || 0} new, ${d?.updated.length || 0} changed.`,
+          launch ? `${started.length} of ${launches.length} started.` : '',
+          ...failed.map((l) => `${l.name} did not start: ${l.error}`),
+          ...(res.warnings || []),
+        ]
+          .filter(Boolean)
+          .join(' ')
       );
+      shownRef.current = null;
       setBlueprint(null);
       setExecSummary(null);
       setMermaidSafe('');
@@ -458,6 +489,8 @@ export const SetupArchitectPane: React.FC<Props> = ({
 
   const handleReject = async () => {
     await window.nateroAPI.architect?.clearProposal?.(room.id).catch(() => {});
+    shownRef.current = null;
+    setRevising(false);
     setBlueprint(null);
     setExecSummary(null);
     setMermaidSafe('');
@@ -470,7 +503,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
 
   const existingNames = room.agents.map((a) => a.name);
   const liveStatus: AgentRunStatus = architectAgent
-    ? statusByAgent[architectAgent.id] || (sessionRunning ? 'running' : 'idle')
+    ? statusByAgent[architectAgent.id] || 'idle'
     : 'idle';
 
   const currentStep = applying ? 3 : blueprint ? 2 : 1;
@@ -685,7 +718,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
               <div className="arch-preview-title-row">
                 <h3>Proposal Review Gate</h3>
                 <span className={`arch-source-tag ${blueprint ? 'ready' : ''}`}>
-                  {blueprint ? sourceLabel(proposalSource) : 'Awaiting Proposal'}
+                  {blueprint ? revising ? `Version ${proposalVersion} · Being revised` : `Version ${proposalVersion} · ${sourceLabel(proposalSource)}` : 'Awaiting Proposal'}
                 </span>
               </div>
               <span className="arch-scan-status">{lastScanStatus}</span>
@@ -744,7 +777,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
-                  onClick={() => void parseRawProposal(pasteText, 'paste')}
+                  onClick={() => void parseRawProposal(pasteText)}
                   disabled={!pasteText.trim()}
                 >
                   <Check size={12} /> Validate &amp; Preview
@@ -959,6 +992,11 @@ export const SetupArchitectPane: React.FC<Props> = ({
 
               {/* 5. Sticky Approval Gate Actions */}
               <div className="arch-gate-actions">
+                <p className="arch-consequence" role="status">
+                  {revising
+                    ? 'You asked for a change. This version is locked until the new one arrives.'
+                    : `Approve & Setup saves ${execSummary?.createCount || 0} new and ${execSummary?.updateCount || 0} changed agents and starts nobody. Approve & Launch also starts the lead or the agents marked for launch, which uses your CLI quota.`}
+                </p>
                 <button
                   type="button"
                   className="btn btn-danger"
@@ -971,7 +1009,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
                   type="button"
                   className="btn arch-approve-btn"
                   onClick={() => void handleApprove(false)}
-                  disabled={applying}
+                  disabled={applying || revising}
                 >
                   <CheckCircle2 size={14} /> Approve &amp; Setup
                 </button>
@@ -979,7 +1017,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
                   type="button"
                   className="btn btn-primary"
                   onClick={() => void handleApprove(true)}
-                  disabled={applying}
+                  disabled={applying || revising}
                 >
                   <Play size={14} /> Approve &amp; Launch
                 </button>
