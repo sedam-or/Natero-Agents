@@ -12,8 +12,6 @@ interface Props {
   status: AgentRunStatus;
   theme: 'dark' | 'light';
   autoStart?: boolean;
-  initialPrompt?: string;
-  onConsumedInitialPrompt?: () => void;
 }
 
 const LIGHT_TERMINAL_THEME = {
@@ -77,14 +75,14 @@ interface PtyBufferWithSeq {
   seq?: number;
 }
 
+const INTERRUPTED_HINT = 'This agent has an interrupted ticket. Choose Continue or Leave it above.';
+
 export const RealTerminalPane: React.FC<Props> = ({
   room,
   agent,
   status,
   theme,
   autoStart = true,
-  initialPrompt,
-  onConsumedInitialPrompt,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<XTerm | null>(null);
@@ -100,14 +98,10 @@ export const RealTerminalPane: React.FC<Props> = ({
   // Always keep latest props accessible inside mount/autoStart callbacks without remounting xterm
   const roomRef = useRef(room);
   const agentRef = useRef(agent);
-  const initialPromptRef = useRef(initialPrompt);
-  const onConsumedRef = useRef(onConsumedInitialPrompt);
   const autoStartRef = useRef(autoStart);
 
   roomRef.current = room;
   agentRef.current = agent;
-  initialPromptRef.current = initialPrompt;
-  onConsumedRef.current = onConsumedInitialPrompt;
   autoStartRef.current = autoStart;
 
   const fitAndSyncSize = (notifyBackend: boolean): { cols: number; rows: number } => {
@@ -270,17 +264,14 @@ export const RealTerminalPane: React.FC<Props> = ({
       } else if (buf.status === 'idle' && autoStartRef.current && !startedRef.current) {
         startedRef.current = true;
         lastSizeRef.current = { cols, rows };
-        const promptToUse = initialPromptRef.current;
-        await window.nateroAPI.ptyStart({
+        const res = await window.nateroAPI.ptyStart({
           room: roomRef.current,
           agent: agentRef.current,
           cols,
           rows,
-          initialPrompt: promptToUse,
+          auto: true,
         });
-        if (promptToUse && onConsumedRef.current) {
-          onConsumedRef.current();
-        }
+        if (res.code === 'RUN_INTERRUPTED' && !cancelled) term.writeln(INTERRUPTED_HINT);
         if (!cancelled) {
           term.focus();
         }
@@ -329,19 +320,16 @@ export const RealTerminalPane: React.FC<Props> = ({
     startedRef.current = true;
     const { cols, rows } = fitAndSyncSize(false);
     lastSizeRef.current = { cols, rows };
-    const promptToUse = initialPromptRef.current;
     void window.nateroAPI
       .ptyStart({
         room: roomRef.current,
         agent: agentRef.current,
         cols,
         rows,
-        initialPrompt: promptToUse,
+        auto: true,
       })
-      .then(() => {
-        if (promptToUse && onConsumedRef.current) {
-          onConsumedRef.current();
-        }
+      .then((res) => {
+        if (res.code === 'RUN_INTERRUPTED') termRef.current?.writeln(INTERRUPTED_HINT);
         termRef.current?.focus();
       });
   }, [autoStart, status]);

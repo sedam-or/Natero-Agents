@@ -1,5 +1,30 @@
 # Changelog
 
+## [2.3.0-beta.2] - 2026-12-25
+
+Pre-release on `dev`.
+
+### Added
+
+- **Shared context between agents and divisions:** Every agent starts with a current brief: milestones, its ticket, results it builds on, work in its division, and news from other agents since it last looked. Agents read it again at any time with `context_get`. See [Shared Context and Persistence](docs/guides/shared-context.md).
+- **Ticket notes and dependencies:** `tasks_update` shares progress, questions, decisions and results. A ticket cannot start before the tickets it depends on are done, and Natero tells a running owner or the coordinator when it can.
+- **Memory approval and division memory:** Memories proposed by agents wait for your approval. They can be limited to one division, and the same key replaces the earlier version.
+- **Continue after a crash:** Interrupted tickets are shown with what was finished. Repeated actions return the earlier result instead of running twice.
+- **Data recovery screen:** If the project data is damaged, nothing is overwritten and you choose which backup to restore.
+- **Role import:** Read a team from `.agents/skills`, review conflicts, then approve it.
+- **Approval requests in the window:** Sensitive tool actions wait for your answer, which counts once.
+
+### Changed
+
+- Milestone tasks keep their dependencies after approval. Before, they were dropped.
+- Approving a question on a ticket sends the answer to the agent and lets the work go on. Before, it closed the ticket.
+- Agents can only move, hand over or change tickets that are theirs or in their charge, and read only their own mail and private memory. The coordinator sees everything.
+- The team setup changes only what a proposal names, and an approval applies once.
+
+### Fixed
+
+- Changes made in the window and by agents at the same moment are merged instead of overwriting each other.
+
 ## [2.2.0] - 2026-12-24
 
 ### Added

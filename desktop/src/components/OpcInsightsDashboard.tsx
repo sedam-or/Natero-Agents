@@ -87,30 +87,6 @@ function fmtRatio(n: number | null | undefined, suffix = '×'): string {
   return `${n.toFixed(2)}${suffix}`;
 }
 
-/** Zero-dependency Tufte Sparkline SVG */
-const SparklineSvg: React.FC<{ values: number[]; color?: string }> = ({ values, color = 'var(--accent)' }) => {
-  const safe = values.length >= 2 ? values : [0, 0];
-  const max = Math.max(...safe, 1);
-  const min = Math.min(...safe, 0);
-  const span = Math.max(max - min, 1);
-  const w = 110;
-  const h = 28;
-  const pts = safe
-    .map((v, i) => {
-      const x = (i / (safe.length - 1)) * (w - 4) + 2;
-      const y = h - 3 - ((v - min) / span) * (h - 6);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const last = pts.split(' ').pop()?.split(',') || ['0', '0'];
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="opc-sparkline">
-      <polyline fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" points={pts} />
-      <circle cx={Number(last[0])} cy={Number(last[1])} r="2.6" fill={color} />
-    </svg>
-  );
-};
-
 /** Zero-dependency Tufte Grouped Bar Chart SVG */
 const FleetBarChartSvg: React.FC<{ items: Array<{ label: string; value: number; color: string }> }> = ({ items }) => {
   const maxVal = Math.max(...items.map((i) => i.value), 1);
@@ -253,9 +229,9 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
       completedCount: tasksByStatus.done || 0,
       activeCount: tasksByStatus['in-progress'] || 0,
       blockedCount,
-      failoverRoutesCount: room.agents.length,
+      failoverRoutesCount: 0,
       openCooldownCount: 0,
-      healthyCount: room.agents.length,
+      healthyCount: 0,
     };
   }, [room.tasks, room.agents]);
 
@@ -334,7 +310,7 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Row 1: 4-Up Tufte Executive KPI Sparkline Strip */}
+      {/* Row 1: KPI strip. Trends appear only when real history exists. */}
       <div className="opc-kpi-grid">
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
@@ -347,7 +323,6 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
           </div>
           <div className="opc-kpi-row">
             <strong className="opc-kpi-val tabular">{hasPaidData ? fmtRatio(ue?.mer) : 'Connect MCP'}</strong>
-            <SparklineSvg values={hasPaidData ? [1.8, 2.1, 2.4, ue?.mer || 2.5] : [0, 0, 0, 0]} color="#15803d" />
           </div>
           <span className="opc-kpi-foot">
             {hasPaidData ? `Rev ${fmtCurrency(ue?.totalRevenue)} / Spend ${fmtCurrency(ue?.totalSpend)}` : 'Total Revenue ÷ Total Ad Spend'}
@@ -360,7 +335,6 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
           </div>
           <div className="opc-kpi-row">
             <strong className="opc-kpi-val tabular">{hasPaidData ? fmtCurrency(ue?.cac) : 'Connect MCP'}</strong>
-            <SparklineSvg values={hasPaidData ? [42, 39, 36, ue?.cac || 34] : [0, 0, 0, 0]} color="#2563eb" />
           </div>
           <span className="opc-kpi-foot">
             {hasPaidData && ue?.paybackMonths ? `Payback ${ue.paybackMonths.toFixed(1)} mo · LTV:CAC ${fmtRatio(ue.ltvToCac)}` : 'Needs Stripe + Meta/Google Ads MCP'}
@@ -376,15 +350,6 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             <strong className="opc-kpi-val tabular">
               {room.tasks.length > 0 ? `${Math.round((fleet.completedCount / room.tasks.length) * 100)}%` : '0%'}
             </strong>
-            <SparklineSvg
-              values={[
-                fleet.tasksByStatus.todo || 0,
-                fleet.tasksByStatus['in-progress'] || 0,
-                fleet.tasksByStatus.review || 0,
-                fleet.completedCount,
-              ]}
-              color="#d9411e"
-            />
           </div>
           <span className="opc-kpi-foot">
             {fleet.activeCount} active · {fleet.blockedCount} blocked · {(room.milestones || []).length} milestones
@@ -395,17 +360,16 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
           <div className="opc-kpi-top">
             <span className="opc-kpi-label">Failover &amp; MCP Health</span>
             <span className={fleet.openCooldownCount > 0 ? 'opc-badge-warn' : 'opc-badge-ok'}>
-              {fleet.openCooldownCount > 0 ? `${fleet.openCooldownCount} cooldown` : 'Healthy'}
+              {fleet.openCooldownCount > 0 ? `${fleet.openCooldownCount} cooldown` : fleet.failoverRoutesCount > 0 ? 'Healthy' : 'Not checked yet'}
             </span>
           </div>
           <div className="opc-kpi-row">
             <strong className="opc-kpi-val tabular">
               {connectedBizTools.length}/5 Biz MCP
             </strong>
-            <SparklineSvg values={[1, 2, 3, Math.max(1, connectedBizTools.length)]} color="#0f766e" />
           </div>
           <span className="opc-kpi-foot">
-            {fleet.healthyCount} ready routes · OmniRoute / 9Router armed
+            {fleet.failoverRoutesCount > 0 ? `${fleet.healthyCount} of ${fleet.failoverRoutesCount} routes ready` : 'No route has been used yet'}
           </span>
         </div>
       </div>

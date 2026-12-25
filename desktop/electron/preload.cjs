@@ -4,7 +4,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const api = {
   loadState: () => ipcRenderer.invoke('state:load'),
-  saveState: (state) => ipcRenderer.invoke('state:save', state),
+  saveState: (payload) => ipcRenderer.invoke('state:save', payload),
+  stateRecovery: () => ipcRenderer.invoke('state:recovery'),
+  restoreState: (backupId) => ipcRenderer.invoke('state:restore', backupId),
   statePath: () => ipcRenderer.invoke('state:path'),
   detectClis: () => ipcRenderer.invoke('cli:detect'),
   getGitBranch: (dir) => ipcRenderer.invoke('git:branch', dir),
@@ -95,6 +97,7 @@ const api = {
     searchProject: (payload) => ipcRenderer.invoke('m4:searchProject', payload),
     diagnoseWindowsOnboarding: (payload) => ipcRenderer.invoke('m4:diagnoseWindowsOnboarding', payload),
   },
+  sendAgentMessage: (payload) => ipcRenderer.invoke('agents:message', payload),
   architect: {
     buildContext: (payload) => ipcRenderer.invoke('architect:buildContext', payload),
     parseBlueprint: (payload) => ipcRenderer.invoke('architect:parseBlueprint', payload),
@@ -107,6 +110,24 @@ const api = {
       ipcRenderer.on('architect:proposal', handler);
       return () => ipcRenderer.removeListener('architect:proposal', handler);
     },
+  },
+  memory: {
+    decide: (payload) => ipcRenderer.invoke('memory:decide', payload),
+  },
+  tasks: {
+    update: (payload) => ipcRenderer.invoke('tasks:update', payload),
+  },
+  approvals: {
+    decide: (payload) => ipcRenderer.invoke('approvals:decide', payload),
+  },
+  runs: {
+    interrupted: (roomId) => ipcRenderer.invoke('runs:interrupted', roomId),
+    resume: (payload) => ipcRenderer.invoke('runs:resume', payload),
+    dismiss: (payload) => ipcRenderer.invoke('runs:dismiss', payload),
+  },
+  roles: {
+    scan: (roomId) => ipcRenderer.invoke('roles:scan', roomId),
+    apply: (payload) => ipcRenderer.invoke('roles:apply', payload),
   },
   orchestration: {
     handoff: (payload) => ipcRenderer.invoke('orchestration:handoff', payload),

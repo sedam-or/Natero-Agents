@@ -132,6 +132,17 @@ export const BacklogBoard: React.FC<Props> = ({
     });
   }, [room.tasks, filterAgentId, milestoneFilterId, onlyNeedsDecision]);
 
+  const openDependencies = (t: TaskItem) =>
+    (t.depends_on || []).map((id) => room.tasks.find((x) => x.id === id)).filter((x): x is TaskItem => Boolean(x && x.status !== 'done'));
+  const labelOf = (t: TaskItem) => t.ticket_id || t.id.slice(0, 8);
+
+  const [noteText, setNoteText] = useState('');
+  const updateTicket = async (taskId: string, patch: { note?: string; dependsOn?: string[] }) => {
+    const res = await window.nateroAPI.tasks.update({ roomId: room.id, taskId, ...patch });
+    if (!res.ok) onNotify?.(res.error || 'The ticket could not be updated');
+    return res.ok;
+  };
+
   const inspectedTask = useMemo(
     () => room.tasks.find((t) => t.id === inspectTaskId) || null,
     [room.tasks, inspectTaskId]
@@ -520,6 +531,11 @@ export const BacklogBoard: React.FC<Props> = ({
                                 </button>
                               );
                             })()}
+                            {task.status !== 'done' && openDependencies(task).length > 0 && (
+                              <span className="mini-chip" data-tip="Dependencies|These tickets must be done first">
+                                Waits for {openDependencies(task).map(labelOf).join(', ')}
+                              </span>
+                            )}
                             {(task.needs_decision || task.blocked_reason) && (
                               <span className="mini-chip warn">
                                 <AlertTriangle size={9} /> {task.needs_decision ? 'Decision' : 'Blocked'}
@@ -572,7 +588,7 @@ export const BacklogBoard: React.FC<Props> = ({
                                 setHoToAgent(other?.name || room.agents[0]?.name || '');
                               }}
                             >
-                              <GitPullRequest size={11} /> Handoffs ({task.handoff_history?.length || 0})
+                              <GitPullRequest size={11} /> Details ({(task.notes?.length || 0) + (task.handoff_history?.length || 0)})
                             </button>
                           </div>
 
@@ -670,6 +686,58 @@ export const BacklogBoard: React.FC<Props> = ({
             </header>
 
             <div className="ho-inspector-body">
+              <div className="ho-sub">
+                <strong>Depends on</strong>
+                <div className="ticket-deps">
+                  {(inspectedTask.depends_on || []).map((id) => {
+                    const dep = room.tasks.find((t) => t.id === id);
+                    if (!dep) return null;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className="mini-chip"
+                        aria-label={`Remove dependency ${labelOf(dep)}`}
+                        onClick={() => void updateTicket(inspectedTask.id, { dependsOn: (inspectedTask.depends_on || []).filter((x) => x !== id) })}
+                      >
+                        {labelOf(dep)} · {dep.status} <X size={10} />
+                      </button>
+                    );
+                  })}
+                  <select
+                    className="select"
+                    aria-label="Add a dependency"
+                    value=""
+                    onChange={(e) => void updateTicket(inspectedTask.id, { dependsOn: [...(inspectedTask.depends_on || []), e.target.value] })}
+                  >
+                    <option value="">Add a ticket…</option>
+                    {room.tasks
+                      .filter((t) => t.id !== inspectedTask.id && !(inspectedTask.depends_on || []).includes(t.id))
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>{labelOf(t)} · {t.title}</option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              <div className="ho-sub">
+                <strong>Notes for the team</strong>
+                {(inspectedTask.notes || []).length === 0 && <p>No notes yet. Agents that work on this ticket or wait for it read what is written here.</p>}
+                <ul>
+                  {(inspectedTask.notes || []).map((n) => (
+                    <li key={n.id}><strong>{n.author}</strong> ({n.kind}): {n.text}</li>
+                  ))}
+                </ul>
+                <form
+                  className="inline-add"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (noteText.trim() && (await updateTicket(inspectedTask.id, { note: noteText.trim() }))) setNoteText('');
+                  }}
+                >
+                  <input className="input" aria-label="Note" placeholder="Write a note" value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+                  <button type="submit" className="btn btn-sm" disabled={!noteText.trim()}>Add note</button>
+                </form>
+              </div>
               {(inspectedTask.handoff_history || []).length === 0 ? (
                 <div className="wt-empty" style={{ padding: 20 }}>
                   <GitPullRequest size={22} color="var(--accent)" />

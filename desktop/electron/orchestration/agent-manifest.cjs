@@ -20,6 +20,7 @@ const { getCliSpec } = require('../cli/catalog.cjs');
 
 const AGENT_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,48}$/;
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+const GENERATED_SKILL_MARK = 'description: Canonical Natero + Antigravity 2.0 role profile';
 const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/;
 
 const ALL_NATERO_TOOLS = Object.freeze([
@@ -30,11 +31,13 @@ const ALL_NATERO_TOOLS = Object.freeze([
   'agents_send',
   'agents_output',
   'agents_stop',
+  'context_get',
   'memory_list',
   'memory_save',
   'tasks_list',
   'tasks_add',
   'tasks_move',
+  'tasks_update',
   'tasks_handoff',
   'worktree_status',
   'mail_send',
@@ -54,8 +57,10 @@ const ALL_NATERO_TOOLS_SET = new Set(ALL_NATERO_TOOLS);
 const TOOL_PRESETS = Object.freeze({
   'read-only-reviewer': [
     'agents_list',
+    'context_get',
     'memory_list',
     'tasks_list',
+    'tasks_update',
     'tasks_handoff',
     'worktree_status',
     'mail_send',
@@ -68,10 +73,12 @@ const TOOL_PRESETS = Object.freeze({
   ],
   'scoped-ic': [
     'agents_list',
+    'context_get',
     'memory_list',
     'memory_save',
     'tasks_list',
     'tasks_move',
+    'tasks_update',
     'tasks_handoff',
     'worktree_status',
     'mail_send',
@@ -81,6 +88,8 @@ const TOOL_PRESETS = Object.freeze({
     'integration_status',
   ],
   coordinator: [...ALL_NATERO_TOOLS],
+  // Reads the project and submits a proposal. The user's approval does the writing.
+  'setup-architect': ['agents_list', 'memory_list', 'tasks_list', 'mail_list', 'blueprint_preview', 'blueprint_propose'],
 });
 
 function toAgentSlug(raw, fallback = 'agent') {
@@ -439,7 +448,7 @@ function renderSkillMarkdown(entry) {
   return [
     '---',
     `name: ${entry.id}`,
-    `description: Canonical Natero + Antigravity 2.0 role profile for ${entry.name} (${entry.role}, ${entry.scope.access}).`,
+    `${GENERATED_SKILL_MARK} for ${entry.name} (${entry.role}, ${entry.scope.access}).`,
     '---',
     '',
     `# Role Skill — ${entry.name}`,
@@ -452,6 +461,16 @@ function renderSkillMarkdown(entry) {
     entry.systemPrompt || `Operate strictly within ${entry.role} scope.`,
     '',
   ].join('\n');
+}
+
+/** A SKILL.md without Natero's own description line was written by the user. Never replace it. */
+function isUserOwnedSkill(filePath) {
+  try {
+    return !fs.readFileSync(filePath, 'utf8').includes(GENERATED_SKILL_MARK);
+  } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw e;
+  }
 }
 
 /**
@@ -474,6 +493,7 @@ function syncManifestToCanonicalDirs(workspaceDir, rawManifest, { excludeAgentsD
   atomicWrite(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
   const writtenFiles = ['.natero/agents.json'];
+  const keptFiles = [];
   for (const entry of manifest.agents) {
     const agentMdRel = path.posix.join('.agents', 'agents', `${entry.id}.md`);
     const skillMdRel = path.posix.join('.agents', 'skills', entry.id, 'SKILL.md');
@@ -489,10 +509,19 @@ function syncManifestToCanonicalDirs(workspaceDir, rawManifest, { excludeAgentsD
       }
     }
 
-    atomicWrite(agentMdFull, renderAgentMarkdown(entry));
-    atomicWrite(skillMdFull, renderSkillMarkdown(entry));
-    atomicWrite(workflowFull, `${entry.workflowContent.trim()}\n`);
-    writtenFiles.push(agentMdRel, skillMdRel, workflowRel);
+    const userOwned = isUserOwnedSkill(skillMdFull);
+    for (const [rel, full, content] of [
+      [agentMdRel, agentMdFull, renderAgentMarkdown(entry)],
+      [skillMdRel, skillMdFull, renderSkillMarkdown(entry)],
+      [workflowRel, workflowFull, `${entry.workflowContent.trim()}\n`],
+    ]) {
+      if (userOwned && fs.existsSync(full)) {
+        keptFiles.push(rel);
+        continue;
+      }
+      atomicWrite(full, content);
+      writtenFiles.push(rel);
+    }
   }
 
   if (typeof ensureExcludeFn === 'function') {
@@ -507,6 +536,7 @@ function syncManifestToCanonicalDirs(workspaceDir, rawManifest, { excludeAgentsD
     manifestPath,
     agentCount: manifest.agents.length,
     writtenFiles,
+    keptFiles,
     excludedAgentsDir: Boolean(excludeAgentsDir),
   });
 }

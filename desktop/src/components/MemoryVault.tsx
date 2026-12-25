@@ -12,12 +12,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Agent, MemoryNote, Room, formatRelativeTime } from '../types';
+import { Agent, MemoryNote, Room, divisionOf, formatRelativeTime } from '../types';
+import { MemoryProposals } from './SafetyPanels';
 
 interface Props {
   room: Room;
   selectedAgent: Agent | null;
-  onAddNote: (scope: 'shared' | 'agent', key: string, content: string, tags: string[]) => void;
+  onAddNote: (scope: 'shared' | 'agent', key: string, content: string, tags: string[], division?: string | null) => void;
   onUpdateNote: (
     scope: 'shared' | 'agent',
     noteId: string,
@@ -43,6 +44,8 @@ export const MemoryVault: React.FC<Props> = ({
   const [sharedKey, setSharedKey] = useState('');
   const [sharedContent, setSharedContent] = useState('');
   const [sharedTags, setSharedTags] = useState('');
+  const [sharedDivision, setSharedDivision] = useState('');
+  const divisions = [...new Set(room.agents.filter((a) => !a.coordinator).map(divisionOf))].sort();
 
   const [agentKey, setAgentKey] = useState('');
   const [agentContent, setAgentContent] = useState('');
@@ -187,6 +190,7 @@ export const MemoryVault: React.FC<Props> = ({
             <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
               {formatRelativeTime(n.updated_at)}
             </span>
+            {n.division && <span className="mini-chip">{n.division}</span>}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <button
@@ -415,6 +419,8 @@ export const MemoryVault: React.FC<Props> = ({
         </button>
       </div>
 
+      <MemoryProposals room={room} onNotify={onNotify} />
+
       <div className="memory-grid">
         {/* Shared Room Memory */}
         <div className="panel-card">
@@ -440,6 +446,14 @@ export const MemoryVault: React.FC<Props> = ({
               value={sharedContent}
               onChange={(e) => setSharedContent(e.target.value)}
             />
+            {divisions.length > 1 && (
+              <select className="select" aria-label="Who can read it" value={sharedDivision} onChange={(e) => setSharedDivision(e.target.value)}>
+                <option value="">Whole project</option>
+                {divisions.map((d) => (
+                  <option key={d} value={d}>Only division {d}</option>
+                ))}
+              </select>
+            )}
             <div className="inline-add">
               <input
                 className="input"
@@ -448,7 +462,7 @@ export const MemoryVault: React.FC<Props> = ({
                 onChange={(e) => setSharedTags(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && sharedKey.trim() && sharedContent.trim()) {
-                    onAddNote('shared', sharedKey.trim(), sharedContent.trim(), parseTags(sharedTags));
+                    onAddNote('shared', sharedKey.trim(), sharedContent.trim(), parseTags(sharedTags), sharedDivision || null);
                     setSharedKey('');
                     setSharedContent('');
                     setSharedTags('');
@@ -461,7 +475,7 @@ export const MemoryVault: React.FC<Props> = ({
                 disabled={!sharedKey.trim() || !sharedContent.trim()}
                 onClick={() => {
                   if (!sharedKey.trim() || !sharedContent.trim()) return;
-                  onAddNote('shared', sharedKey.trim(), sharedContent.trim(), parseTags(sharedTags));
+                  onAddNote('shared', sharedKey.trim(), sharedContent.trim(), parseTags(sharedTags), sharedDivision || null);
                   setSharedKey('');
                   setSharedContent('');
                   setSharedTags('');
