@@ -275,16 +275,20 @@ function createStateStore({
     const out = [];
     for (let i = 1; i <= backupCount; i += 1) {
       const file = `${statePath}.bak.${i}`;
+      let fd = null;
       try {
-        if (!fs.existsSync(file)) continue;
-        const savedAt = fs.statSync(file).mtime.toISOString();
+        fd = fs.openSync(file, 'r');
+        const savedAt = fs.fstatSync(fd).mtime.toISOString();
+        const raw = fs.readFileSync(fd, 'utf8');
         try {
-          out.push({ id: `bak.${i}`, savedAt, valid: true, ...describeState(parseAndValidateState(fs.readFileSync(file, 'utf8'))) });
+          out.push({ id: `bak.${i}`, savedAt, valid: true, ...describeState(parseAndValidateState(raw)) });
         } catch {
           out.push({ id: `bak.${i}`, savedAt, valid: false });
         }
       } catch (err) {
-        console.warn(`[Natero] Could not read backup ${file}: ${err.message}`);
+        if (err.code !== 'ENOENT') console.warn(`[Natero] Could not read backup ${file}: ${err.message}`);
+      } finally {
+        if (fd !== null) fs.closeSync(fd);
       }
     }
     return out;

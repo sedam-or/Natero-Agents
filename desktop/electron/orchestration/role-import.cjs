@@ -117,12 +117,18 @@ function readRoleFiles(workspace) {
   // Links are skipped: a role file must live inside the project folder.
   for (const entry of entries.filter((e) => e.isDirectory()).sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_ROLES)) {
     const file = path.join(root, entry.name, 'SKILL.md');
+    let fd = null;
     try {
-      const st = fs.lstatSync(file);
-      if (!st.isFile()) continue;
-      files.push({ dir: entry.name, text: st.size <= MAX_ROLE_BYTES ? fs.readFileSync(file, 'utf8') : null });
+      // Check and read the same open file, so it cannot be swapped in between.
+      // Windows has no O_NOFOLLOW, so links are recognised by their resolved path as well.
+      fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+      const st = fs.fstatSync(fd);
+      if (!st.isFile() || fs.realpathSync(file) !== path.join(fs.realpathSync(root), entry.name, 'SKILL.md')) continue;
+      files.push({ dir: entry.name, text: st.size <= MAX_ROLE_BYTES ? fs.readFileSync(fd, 'utf8') : null });
     } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
+      if (!['ENOENT', 'ELOOP'].includes(e.code)) throw e;
+    } finally {
+      if (fd !== null) fs.closeSync(fd);
     }
   }
   return files;

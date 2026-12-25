@@ -58,7 +58,8 @@ async function launch(dir, extraEnv = {}) {
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
-    waiting.get(msg.id)?.(msg);
+    const done = waiting.get(msg.id);
+    if (typeof done === 'function') done(msg);
     waiting.delete(msg.id);
   };
   const call = (method, params = {}) =>
@@ -73,14 +74,24 @@ async function launch(dir, extraEnv = {}) {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result.value;
   };
+  // Values travel as arguments, never as part of the code.
+  const runWith = async (fn, ...args) => {
+    const { result: page } = await call('Runtime.evaluate', { expression: 'globalThis' });
+    const { result } = await call('Runtime.callFunctionOn', {
+      functionDeclaration: fn, objectId: page.result.objectId, arguments: args.map((value) => ({ value })), awaitPromise: true, returnByValue: true,
+    });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+    return result.result.value;
+  };
   return {
     run,
+    runWith,
     pageErrors,
     log: () => log,
     text: () => run('document.body.innerText'),
     click: (label) =>
       until(`button "${label}"`, () =>
-        run(`(() => { const b = [...document.querySelectorAll('button')].find((x) => !x.disabled && x.innerText.trim().startsWith(${JSON.stringify(label)})); if (b) b.click(); return Boolean(b); })()`)
+        runWith(`(text) => { const b = [...document.querySelectorAll('button')].find((x) => !x.disabled && x.innerText.trim().startsWith(text)); if (b) b.click(); return Boolean(b); }`, label)
       ),
     shot: async (name) => {
       if (!process.env.NATERO_E2E_SHOTS) return;
@@ -160,7 +171,7 @@ test('real window: approval, sudden death, resume, role import, all tabs, damage
       : `printf '%s\\n%s\\n' "$NATERO_AGENT_TOKEN" "$NATERO_CTL_SOCKET" > ${out}.tmp && mv ${out}.tmp ${out}\n`;
     return until('agent shell', async () => {
       if (!fs.existsSync(out)) {
-        await app.run(`window.nateroAPI.ptyWrite({ agentId: 'a1', data: ${JSON.stringify(cmd)} })`);
+        await app.runWith(`(data) => window.nateroAPI.ptyWrite({ agentId: 'a1', data })`, cmd);
         await sleep(400);
       }
       return fs.readFileSync(out, 'utf8').trim().split(/\s*\n/);
@@ -281,7 +292,7 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
     await app.kill();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
-  const send = (agentId, text) => app.run(`window.nateroAPI.sendAgentMessage(${JSON.stringify({ roomId: 'r1', agentId, text })})`);
+  const send = (agentId, text) => app.runWith(`(m) => window.nateroAPI.sendAgentMessage(m)`, { roomId: 'r1', agentId, text });
   await until('project list', async () => (await app.text()).includes('First'));
 
   // Not running, running, and stopped: the message arrives each time.
@@ -299,7 +310,7 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
 
   // The setup agent can submit, and the same proposal is one proposal.
   const start = (roomId, initialPrompt) =>
-    app.run(`(async () => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.architect.startSession({ room: s.rooms.find((r) => r.id === '${roomId}'), provider: 'claude', initialPrompt: ${JSON.stringify(initialPrompt)} }); })()`);
+    app.runWith(`async (id, initialPrompt) => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.architect.startSession({ room: s.rooms.find((r) => r.id === id), provider: 'claude', initialPrompt }); }`, roomId, initialPrompt);
   fs.writeFileSync(heard, '');
   const opened = await start('r1', 'design a team');
   assert.equal(opened.ok, true, opened.error);
@@ -309,14 +320,14 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
   const plan = (name) => ({ blueprint: { schemaVersion: 1, summary: `Team with ${name}`, agents: [{ action: 'create', name, provider: 'claude', role: 'qa' }] } });
   assert.equal((await api(socket, token, '/blueprint/propose', plan('Tester'))).status, 200);
   const scan = (roomId) =>
-    app.run(`(async () => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.architect.scanProposal({ room: s.rooms.find((r) => r.id === '${roomId}'), agentId: 'architect-${roomId}' }); })()`);
+    app.runWith(`async (id) => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.architect.scanProposal({ room: s.rooms.find((r) => r.id === id), agentId: 'architect-' + id }); }`, roomId);
   const v1 = await scan('r1');
   assert.equal(v1.ok, true, JSON.stringify(v1.errors));
   assert.equal((await scan('r1')).proposalId, v1.proposalId);
   assert.equal((await scan('r2')).ok, false, 'the other project sees nothing');
 
   const approve = (roomId, p) =>
-    app.run(`window.nateroAPI.architect.applyBlueprint(${JSON.stringify({ roomId, proposalId: p.proposalId, proposalHash: p.proposalHash, approved: true })})`);
+    app.runWith(`(m) => window.nateroAPI.architect.applyBlueprint(m)`, { roomId, proposalId: p.proposalId, proposalHash: p.proposalHash, approved: true });
   assert.equal((await approve('r2', v1)).ok, false);
   assert.equal(rooms()[1].agents.length, 0);
 
@@ -335,7 +346,7 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
   // The same rules on screen.
   const type = (selector, text) =>
     until(`field ${selector}`, () =>
-      app.run(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`)
+      app.runWith(`(selector, text) => { const el = document.querySelector(selector); if (!el) return false; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, text); el.dispatchEvent(new Event('input', { bubbles: true })); return true; }`, selector, text)
     );
   const locked = () => app.run(`[...document.querySelectorAll('.arch-gate-actions button')].filter((b) => b.disabled).length`);
   await app.run(`(() => { [...document.querySelectorAll('button, [role=button], [class*=card]')].find((x) => x.innerText.includes('First')).click(); return true; })()`);
@@ -408,7 +419,7 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
     await app.run(`(() => { const el = [...document.querySelectorAll('button, [role=button], [class*=card]')].find((x) => x.innerText.includes('Demo')); el.click(); return true; })()`);
   };
   const start = async (id, name) => {
-    const res = await app.run(`window.nateroAPI.sendAgentMessage(${JSON.stringify({ roomId: 'r1', agentId: id, text: 'hello' })})`);
+    const res = await app.runWith(`(m) => window.nateroAPI.sendAgentMessage(m)`, { roomId: 'r1', agentId: id, text: 'hello' });
     assert.equal(res.ok, true, res.error);
     return until(`${name} terminal`, () => fs.readFileSync(heard(name), 'utf8').match(/cred=(\S+) (\S+)/).slice(1));
   };
