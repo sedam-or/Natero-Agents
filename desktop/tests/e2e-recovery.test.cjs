@@ -446,7 +446,25 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
   await app.click('Approve');
   await until('memory saved', () => disk().shared_memory.length === 1);
   assert.equal((await api(socket, adsToken, '/memory')).body[0].content, 'The API lives under /v1');
-  assert.match(fs.readFileSync(path.join(dir, 'p1', '.natero', 'memory', 'shared.md'), 'utf8'), /under \/v1/);
+
+  // The vault in the project folder holds the graph, and another agent reads it by name.
+  const note = path.join(dir, 'p1', '.natero', 'vault', 'memory', 'project', 'api-url.md');
+  await until('vault note', () => fs.existsSync(note));
+  assert.match((await api(socket, adsToken, '/knowledge/read?name=DEM-S1-02')).body.body, /Builds on: \[\[DEM-S1-01\]\]/);
+  assert.equal((await api(socket, adsToken, '/knowledge/read?name=mine')).body.body, 'private Ads');
+
+  // An edit of the file is proposed, and applies only after approval.
+  fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replaceAll('/v1', '/v2 for [[DEM-S1-01]]'));
+  assert.match((await api(socket, adsToken, '/knowledge/read?name=api-url')).body.body, /under \/v1$/);
+  await until('edit banner', async () => (await app.text()).includes('1 proposed memory is waiting'));
+  await app.click('Review');
+  await until('edit proposal', async () => (await app.text()).includes('Edited in the vault'));
+  await app.click('Approve');
+  await until('edit saved', () => disk().shared_memory[0].content.includes('/v2'));
+  assert.ok((await api(socket, adsToken, '/knowledge/read?name=DEM-S1-01')).body.backlinks.includes('api-url'));
+  await app.run(`(() => { document.querySelector('[data-tip^="Knowledge"]')?.click(); return true; })()`);
+  await until('vault panel', async () => (await app.text()).includes('Obsidian Vault'));
+  await app.shot('6b-knowledge');
 
   // Backend finishes: Ads is told in its own terminal and reads the result.
   assert.equal((await api(socket, beToken, '/tasks/update', { ticket: 'DEM-S1-01', note: 'Signup endpoint is live', kind: 'result' })).status, 200);

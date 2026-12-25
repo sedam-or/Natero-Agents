@@ -12,7 +12,6 @@ const failover = require('../electron/cli/model-failover-router.cjs');
 const metrics = require('../electron/insights/metrics-engine.cjs');
 const toolHub = require('../electron/integrations/tool-hub.cjs');
 const sdlc = require('../electron/engineering/sdlc-inspector.cjs');
-const obsidian = require('../electron/knowledge/obsidian-sync.cjs');
 const doctor = require('../electron/diagnostics/doctor-engine.cjs');
 
 test('TC-V22-01..02: CommandCode CLI catalog support and compatible Node >= 22.22.2 resolver', () => {
@@ -203,7 +202,7 @@ test('TC-V22-09..14: OPC Unit Economics, Creative Fatigue, Funnel Leaks, Ads MCP
   assert.equal(replay.code, 'TOKEN_ALREADY_CONSUMED');
 });
 
-test('TC-V22-15..23: Division bulkhead, Obsidian confinement, JSON Canvas 1.0, SDLC git inspector & Doctor self-heal', () => {
+test('TC-V22-15..23: Division bulkhead, SDLC git inspector & Doctor self-heal', () => {
   // Division bulkhead isolation
   const filtered = sdlc.filterEngineeringItems({
     agents: [
@@ -224,40 +223,13 @@ test('TC-V22-15..23: Division bulkhead, Obsidian confinement, JSON Canvas 1.0, S
   assert.equal(filtered.mail.length, 1);
 
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-v22-ws-'));
-  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-v22-vault-'));
   try {
-    // Obsidian security confinement
-    assert.equal(obsidian.validateVaultPath(path.join(vault, '.obsidian')).ok, false);
-    assert.equal(obsidian.resolveVaultSafeFile(vault, '.obsidian/plugins/x.json').ok, false);
-    assert.equal(obsidian.resolveVaultSafeFile(vault, '../escape.md').ok, false);
-
-    // Sync + conflict detection + JSON Canvas 1.0 + BM25 fallback search
     const room = {
       name: 'DemoOPC',
       milestones: [{ id: 'm1', code: 'M1', title: 'Launch', status: 'active' }],
       agents: [{ id: 'a1', name: 'Backend', role: 'backend', provider: 'commandcode', division: 'engineering', memory_notes: [] }],
       shared_memory: [{ id: 'n1', key: 'api-contract', content: 'Always use RFC 9457 error responses for fail-closed APIs.', tags: ['api'], updated_at: new Date().toISOString() }],
     };
-    const sync1 = obsidian.syncMemoryToVault({ workspaceRoot: ws, vaultPath: vault, room });
-    assert.equal(sync1.ok, true);
-    assert.equal(sync1.syncedCount, 1);
-
-    // Simulate external human edit in Obsidian -> triggers CONFLICT_REVIEW instead of clobbering!
-    const noteFile = path.join(vault, 'Natero', 'demoopc', 'shared', 'api-contract.md');
-    fs.appendFileSync(noteFile, '\nHuman manual edit inside Obsidian\n');
-    const sync2 = obsidian.syncMemoryToVault({ workspaceRoot: ws, vaultPath: vault, room });
-    assert.equal(sync2.state, 'CONFLICT_REVIEW');
-    assert.equal(sync2.conflicts.length, 1);
-
-    const canvas = obsidian.exportJsonCanvas10({ workspaceRoot: ws, vaultPath: vault, room });
-    assert.equal(canvas.ok, true);
-    assert.ok(canvas.nodeCount >= 3);
-    assert.ok(Array.isArray(canvas.canvas.nodes) && Array.isArray(canvas.canvas.edges));
-
-    const search = obsidian.searchKnowledgeHybrid({ workspaceRoot: ws, vaultPath: vault, query: 'RFC 9457 fail-closed' });
-    assert.equal(search.ok, true);
-    assert.ok(search.results.length >= 1);
-
     // Real temp Git repo SDLC snapshot
     execFileSync('git', ['init'], { cwd: ws, stdio: 'ignore' });
     execFileSync('git', ['config', 'user.email', 'qa@natero.local'], { cwd: ws, stdio: 'ignore' });
@@ -294,7 +266,6 @@ test('TC-V22-15..23: Division bulkhead, Obsidian confinement, JSON Canvas 1.0, S
     assert.equal(fs.existsSync(path.join(ws, '.natero', 'router-combos.json')), true);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
-    fs.rmSync(vault, { recursive: true, force: true });
   }
 });
 

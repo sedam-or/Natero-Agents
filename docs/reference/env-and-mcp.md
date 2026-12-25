@@ -43,7 +43,7 @@ Every agent launched inside Natero receives a scoped local control plane over Un
 | 19 | `natero_fix_tool` | Propose a dry-run remediation plan (`REM-*`); requires human confirmation to apply | Dry-run default |
 | 20 | `failover_status` | Inspect 5-state circuit breaker snapshot, proxy latency & Node compat | Read-only |
 | 21 | `metrics_query` | Query OPC Unit Economics (MER, CAC, LTV), Creative Fatigue, and Funnel Leaks | Read-only |
-| 22 | `obsidian_search` | Hybrid QMD / BM25 vault search capped at `<= 3,000` tokens | Read-only |
+| 22 | `knowledge_search`, `knowledge_read` | Search and read the linked project knowledge graph | Read-only |
 | 23 | `context_get` | Read your current brief: milestone, ticket, dependencies, notes and news from other agents | Read-only |
 | 24 | `tasks_update` | Leave a note on a ticket, report a blocker, ask the user a question, tick criteria or set dependencies | Notes: everyone; the rest: owner, division head or coordinator |
 

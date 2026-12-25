@@ -198,10 +198,9 @@ const api = {
   },
   knowledge: {
     getVaultStatus: (roomId) => ipcRenderer.invoke('knowledge:getVaultStatus', roomId),
-    linkVault: (payload) => ipcRenderer.invoke('knowledge:linkVault', payload),
-    syncVault: (roomId) => ipcRenderer.invoke('knowledge:syncVault', roomId),
+    openVault: (roomId) => ipcRenderer.invoke('knowledge:openVault', roomId),
     exportCanvas: (roomId) => ipcRenderer.invoke('knowledge:exportCanvas', roomId),
-    searchHybrid: (payload) => ipcRenderer.invoke('knowledge:searchHybrid', payload),
+    search: (payload) => ipcRenderer.invoke('knowledge:search', payload),
   },
   doctor: {
     run: (roomId, scope) => ipcRenderer.invoke('doctor:run', { roomId, scope }),

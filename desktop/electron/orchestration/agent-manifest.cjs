@@ -33,6 +33,8 @@ const ALL_NATERO_TOOLS = Object.freeze([
   'agents_stop',
   'context_get',
   'memory_list',
+  'knowledge_read',
+  'knowledge_search',
   'memory_save',
   'tasks_list',
   'tasks_add',
@@ -59,6 +61,8 @@ const TOOL_PRESETS = Object.freeze({
     'agents_list',
     'context_get',
     'memory_list',
+    'knowledge_read',
+    'knowledge_search',
     'tasks_list',
     'tasks_update',
     'tasks_handoff',
@@ -75,6 +79,8 @@ const TOOL_PRESETS = Object.freeze({
     'agents_list',
     'context_get',
     'memory_list',
+    'knowledge_read',
+    'knowledge_search',
     'memory_save',
     'tasks_list',
     'tasks_move',
@@ -89,7 +95,7 @@ const TOOL_PRESETS = Object.freeze({
   ],
   coordinator: [...ALL_NATERO_TOOLS],
   // Reads the project and submits a proposal. The user's approval does the writing.
-  'setup-architect': ['agents_list', 'memory_list', 'tasks_list', 'mail_list', 'blueprint_preview', 'blueprint_propose'],
+  'setup-architect': ['agents_list', 'memory_list', 'knowledge_read', 'knowledge_search', 'tasks_list', 'mail_list', 'blueprint_preview', 'blueprint_propose'],
 });
 
 function toAgentSlug(raw, fallback = 'agent') {

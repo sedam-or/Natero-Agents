@@ -18,7 +18,7 @@ const MAX_NOTES = 40;
 const MAX_NOTE_CHARS = 1200;
 const MAX_BRIEF_CHARS = 7000;
 const MAX_PROPOSALS = 100;
-const MAX_MEMORY_CHARS = 24000;
+const MAX_MEMORY_CHARS = 6000;
 const TASK_STATUSES = ['todo', 'in-progress', 'review', 'done'];
 const NOTE_KINDS = ['progress', 'question', 'decision', 'result'];
 const MEMORY_SCOPES = ['project', 'division', 'agent'];
@@ -251,9 +251,9 @@ function formatMemory(notes, budget = MAX_MEMORY_CHARS) {
     if (used + line.length <= budget) {
       lines.push(line);
       used += line.length;
-    } else left.push(n.key);
+    } else left.push(`  - ${n.key}: ${oneLine(n.content, 100)}`);
   }
-  if (left.length) lines.push(`- Not shown here, read them with memory_list: ${left.slice(0, 40).join(', ')}`);
+  if (left.length) lines.push(`- Not shown in full, open one with knowledge_read(name):\n${left.slice(0, 40).join('\n')}`);
   return lines.join('\n');
 }
 
@@ -318,6 +318,7 @@ function decideMemory(room, proposalId, approve, now = new Date().toISOString())
     const note = {
       ...(same || { id: p.id, created_at: now }),
       key: p.key, content: p.content, tags: p.tags, division: p.division, author_agent: p.author, updated_at: now,
+      ...(p.vault_file ? { vault_file: p.vault_file } : {}),
     };
     const nextNotes = same ? notes.map((n) => (n.id === same.id ? note : n)) : [...notes, note];
     if (owner) owner.memory_notes = nextNotes;

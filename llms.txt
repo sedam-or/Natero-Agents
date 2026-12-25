@@ -13,7 +13,7 @@
   1. **Cockpit:** Zero-dependency Edward Tufte SVG charts (Avinash Kaushik Blended MER + 1.35x Attribution Drift, Byron Sharp Creative Fatigue Index, Peep Laja Funnel Leak Share) fed by Meta Ads, Google Ads, GA4, PostHog & Stripe MCP (read-only + HMAC-SHA256 120s `Propose -> Confirm` gates), plus Unified Milestones <-> Drag-and-Drop Kanban and a True 3D Architectural Telemetry Office (Sky Dome, 16-step staircase, open stairwell atrium, wall art).
   2. **Engineering:** Isolated SDLC bulkhead separating Live CLI PTY, Git branches, `.worktrees/<ticket-id>` leases, Conventional Commits, draft changelogs, and technical handoff mail from business/ads threads to eliminate context rot.
   3. **Studio:** First-class CommandCode CLI (`cmd`, `deepseek/deepseek-v4.1-flash`), OpenCode, Antigravity (`agy`), Claude Code, Codex + 22 CLIs with a 5-state OmniRoute/9Router failover circuit breaker (`CLOSED -> DEGRADED -> OPEN_COOLDOWN -> HALF_OPEN_PROBE -> EXHAUSTED_ALL`), Nygard decorrelated jitter, single-flight canary mutex, Node `>= 22.22.2` resolver, strict `Tier-A !-> Tier-C` firewall, and `natero.handoff/v2` warm handoffs.
-  4. **Knowledge:** Andrej Karpathy 3-tier Context-as-RAM 20,000-token budget (`Hot 6k` / `Warm 8k` / `Cold 6k`), 8-state Obsidian sync with `.obsidian/` and symlink confinement, JSON Canvas 1.0 `.canvas` exporter, and `qmd` + pure-JS BM25 hybrid search (`<= 3,000 tok`).
+  4. **Knowledge:** linked Obsidian vault in `<project>/.natero/vault/` (memory, tickets, milestones, agents), read with `knowledge_read` and `knowledge_search`; memory changes need user approval.
   5. **Hub & Self-Healing Doctor:** Unified Inbox, Preview Studio (Photo/Video/Web), Tools & Ads MCP Hub, Inline Web, and `natero_doctor` / `natero_setup_guide` / `natero_fix_tool` (`REM-*`) dry-run diagnostics.
 
 ## Official Pages & Machine-Readable Documentation
@@ -22,7 +22,7 @@
 - [14-Chapter Docs Book](https://natero.web.id/docs/): Ubuntu/Diátaxis structured guide for humans and autonomous AI agents
 - [CommandCode & Failover Guide](docs/guides/commandcode-and-failover.md)
 - [OPC Business Cockpit & Ads MCP Guide](docs/guides/ads-and-business-mcp.md)
-- [Knowledge Vault & Obsidian Sync Guide](docs/guides/obsidian-and-qmd.md)
+- [Knowledge Vault Guide](docs/guides/knowledge-vault.md)
 - [Shared Context and Persistence](docs/guides/shared-context.md)
 - [State Machines & Architectural Invariants](docs/guides/state-machines.md)
 - [CLI (`natero-ctl`), MCP & Env Reference](docs/reference/env-and-mcp.md)

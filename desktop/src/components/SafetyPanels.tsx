@@ -148,7 +148,7 @@ export const MemoryProposals: React.FC<{ room: Room; onNotify: (msg: string) => 
     const res = await window.nateroAPI.memory.decide({ roomId: room.id, proposalId: id, approve });
     setBusy(null);
     if (!res.ok) onNotify(res.error || 'Your answer could not be saved');
-    else if (res.filesError) onNotify(`Saved, but the files in .natero/memory were not updated: ${res.filesError}`);
+    else if (res.filesError) onNotify(`Saved, but the vault files were not updated: ${res.filesError}`);
     else onNotify(approve ? `Memory '${key}' saved` : `Memory '${key}' declined`);
   };
 

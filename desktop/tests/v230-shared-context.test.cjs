@@ -184,7 +184,7 @@ test('briefs and prompts stay bounded, and only name tools the agent has', () =>
   for (const a of room.agents) assert.ok(ctx.buildAgentBrief(room, a).length < 7200);
   const prompt = compileScopedAgentPrompt(room, byId(room, 'be'), { brief: true });
   assert.ok(prompt.length < 40000, String(prompt.length));
-  assert.match(prompt, /Not shown here, read them with memory_list/);
+  assert.match(prompt, /Not shown in full, open one with knowledge_read/);
   assert.match(prompt, /context_get/);
   const limited = compileScopedAgentPrompt(room, { ...byId(room, 'be'), allowed_natero_tools: ['tasks_list'] });
   assert.doesNotMatch(limited, /context_get|tasks_update|memory_save/);

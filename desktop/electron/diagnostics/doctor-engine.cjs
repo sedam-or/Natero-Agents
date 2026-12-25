@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const failoverRouter = require('../cli/model-failover-router.cjs');
-const obsidianSync = require('../knowledge/obsidian-sync.cjs');
+const vault = require('../knowledge/vault.cjs');
 
 const SETUP_GUIDES = {
   commandcode: {
@@ -134,7 +134,7 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
   }
 
   if (want('memory') && room) {
-    const budget = obsidianSync.computeMemoryTokenBudget({
+    const budget = vault.computeMemoryTokenBudget({
       sharedNotes: room.shared_memory || [],
       agentNotes: (room.agents || []).flatMap((a) => a.memory_notes || []),
     });
@@ -143,10 +143,10 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
       category: 'memory',
       status: budget.overCap ? 'fail' : budget.sharedWarn ? 'warn' : 'pass',
       observed: `${budget.sharedTokens}/${budget.sharedCap} shared tok (${budget.sharedPct}%)`,
-      expected: '< 75% shared Context-as-RAM budget (offload long docs to Obsidian Tier 3)',
+      expected: '< 75% shared Context-as-RAM budget (move long documents into the project docs and keep notes short)',
       severity: budget.overCap ? 'error' : budget.sharedWarn ? 'warn' : 'info',
       remediation_id: null,
-      manual_cmd: 'Open Knowledge -> Sync to Obsidian Vault',
+      manual_cmd: 'Open Knowledge and shorten long memory notes',
     });
   }
 

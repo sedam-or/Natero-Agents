@@ -9,7 +9,7 @@ Welcome to the **Natero** community wiki — the **100% Free & Open-Source (`Apa
 - **[Getting Started](Getting-Started.md)** — Install Natero on Linux or Windows, verify SHA-256 checksums, and launch without an account.
 - **[CommandCode CLI & OmniRoute Failover](../docs/guides/commandcode-and-failover.md)** — Zero-downtime 5-state circuit breaker, Node `>= 22.22.2` resolver, Data-Tier Firewall, and warm handoffs.
 - **[OPC Business Cockpit & Ads/Revenue MCP](../docs/guides/ads-and-business-mcp.md)** — Zero-dependency Tufte SVG charts, Blended MER drift alerts, Creative Fatigue Index, Funnel Leaks, and HMAC `Propose → Confirm` gates.
-- **[Knowledge Vault & Obsidian Sync](../docs/guides/obsidian-and-qmd.md)** — Karpathy 20,000-token RAM meter, `.obsidian/` confinement, JSON Canvas 1.0 export, and QMD/BM25 search.
+- **[Knowledge Vault](../docs/guides/knowledge-vault.md)**: the linked Obsidian vault of each project.
 - **[State Machines & Architectural Invariants](../docs/guides/state-machines.md)** — Exact statecharts, limits, and failure modes for humans and AI agents.
 - **[CLI (`natero-ctl`) & MCP Reference](../docs/reference/env-and-mcp.md)** — All 22 MCP tools and CLI subcommands.
 - **[Troubleshooting & Self-Healing Doctor](../docs/troubleshooting.md)** — Diagnose and repair host issues via `natero_doctor` and `REM-*` fixes.

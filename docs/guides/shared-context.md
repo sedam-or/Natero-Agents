@@ -75,7 +75,7 @@ Each save is written to a temporary file, flushed and then renamed, and the last
 
 ## Limits
 
-- `.natero/memory/*.md` are plain files in your project. An agent with file access can open them, private notes included. The rules above cover the Natero tools, not the file system. Do not store secrets in memory.
+- The [Knowledge Vault](./knowledge-vault.md) is a folder of plain files in your project. An agent with file access can open them, private notes included. The rules above cover the Natero tools, not the file system. Do not store secrets in memory.
 - Agents with a minimal system prompt start without a brief. They can still call `context_get`.
 - An agent with a custom tool list only gets the tools on that list. Add `context_get` and `tasks_update` in Studio if it should take part.
 - Natero does not start an idle agent just because its ticket became ready.

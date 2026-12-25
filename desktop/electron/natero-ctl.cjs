@@ -209,6 +209,9 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
   if (group === 'sdlc' && (action === 'status' || !action)) {
     return apiCall('GET', `${prefix}/sdlc`, null, env);
   }
+  if (group === 'knowledge' && action === 'read') {
+    return apiCall('GET', `${prefix}/knowledge/read?name=${encodeURIComponent(rest[0] || '')}`, null, env);
+  }
   if (group === 'knowledge' && action === 'search') {
     const q = rest[0] || parseFlag(rest, '--q', '');
     return apiCall('POST', `${prefix}/knowledge/search`, { query: q, limit: Number(parseFlag(rest, '--limit', '8')) || 8 }, env);

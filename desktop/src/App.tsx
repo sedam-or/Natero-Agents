@@ -1458,7 +1458,7 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'memory' ? 'active' : ''}`}
                 onClick={() => setActiveTab('memory')}
-                data-tip="Knowledge Vault|3-Tier Context-as-RAM Memory, Token Budget Meter, Obsidian Sync & QMD Hybrid Search|Ctrl+4"
+                data-tip="Knowledge Vault|Project memory and knowledge graph in an Obsidian vault|Ctrl+4"
               >
                 <Brain size={14} /> Knowledge
                 <span className="tab-count tabular">
@@ -2034,10 +2034,6 @@ export default function App() {
                   };
                 });
                 notify('Deleted memory note');
-              }}
-              onSyncFiles={async () => {
-                const dir = await window.nateroAPI.materializeMemory(activeRoom);
-                notify(`Synced memory markdown to ${shortenPath(dir)}`);
               }}
               onNotify={notify}
             />
