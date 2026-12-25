@@ -192,6 +192,12 @@ def main():
     p_ma.add_argument("--tags", default="")
     mem_sub.add_parser("sync")
 
+    # knowledge graph
+    p_kn = sub.add_parser("knowledge", help="Read the project knowledge graph")
+    kn_sub = p_kn.add_subparsers(dest="action", required=True)
+    kn_sub.add_parser("read").add_argument("name")
+    kn_sub.add_parser("search").add_argument("query")
+
     # tasks
     p_task = sub.add_parser("tasks", help="Manage project backlog tasks")
     t_sub = p_task.add_subparsers(dest="action", required=True)
@@ -344,6 +350,11 @@ def main():
             })
         elif args.action == "sync":
             res = api_call("POST", f"/api/rooms/{room_id}/memory/sync", {})
+    elif args.group == "knowledge":
+        if args.action == "read":
+            res = api_call("GET", f"/api/rooms/{room_id}/knowledge/read?name={urllib.parse.quote(args.name, safe='')}")
+        elif args.action == "search":
+            res = api_call("POST", f"/api/rooms/{room_id}/knowledge/search", {"query": args.query})
     elif args.group == "tasks":
         if args.action == "list":
             res = api_call("GET", f"/api/rooms/{room_id}/tasks")

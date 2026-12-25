@@ -27,7 +27,6 @@ interface Props {
     tags: string[]
   ) => void;
   onDeleteNote: (scope: 'shared' | 'agent', noteId: string) => void;
-  onSyncFiles: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
@@ -37,7 +36,6 @@ export const MemoryVault: React.FC<Props> = ({
   onAddNote,
   onUpdateNote,
   onDeleteNote,
-  onSyncFiles,
   onNotify,
 }) => {
   const [query, setQuery] = useState('');
@@ -60,28 +58,24 @@ export const MemoryVault: React.FC<Props> = ({
   } | null>(null);
 
   const [showMemGuide, setShowMemGuide] = useState(true);
-  const [vaultPathInput, setVaultPathInput] = useState((room as any).obsidian_vault_path || '');
-  const [vaultStatus, setVaultStatus] = useState<{
-    state: string;
-    restApiAlive: boolean;
-    qmdInstalled: boolean;
-    tokenUsage?: { sharedTokens: number; sharedCap: number; sharedPct: number; agentTokens: number; agentCap: number; totalRamTokens: number };
-  } | null>(null);
-  const [hybridQuery, setHybridQuery] = useState('');
-  const [hybridHits, setHybridHits] = useState<Array<{ path: string; score: number; excerpt: string; tokens: number }>>([]);
-  const [hybridEngine, setHybridEngine] = useState<string>('');
+  const [vault, setVault] = useState<{ vaultPath: string | null; noteCount: number; linkCount: number } | null>(null);
+  const [graphQuery, setGraphQuery] = useState('');
+  const [hits, setHits] = useState<Array<{ name: string; kind: string; summary: string; links: string[] }> | null>(null);
 
   React.useEffect(() => {
     const api = (window.nateroAPI as any)?.knowledge;
-    if (api?.getVaultStatus) {
-      api.getVaultStatus(room.id).then((res: any) => {
-        if (res?.ok) {
-          setVaultStatus(res);
-          if (res.vaultPath) setVaultPathInput(res.vaultPath);
-        }
-      }).catch(() => {});
-    }
-  }, [room.id, room.shared_memory.length, selectedAgent?.memory_notes?.length]);
+    api?.getVaultStatus?.(room.id).then((res: any) => {
+      if (res?.ok) setVault(res);
+    }).catch(() => {});
+    setHits(null);
+  }, [room.id, room.shared_memory, selectedAgent?.memory_notes, room.tasks]);
+
+  const searchGraph = async () => {
+    if (!graphQuery.trim()) return;
+    const res = await (window.nateroAPI as any)?.knowledge?.search?.({ roomId: room.id, query: graphQuery.trim() });
+    if (res?.ok) setHits(res.results || []);
+    else onNotify(res?.error || 'Search failed');
+  };
 
   const sharedTokensEst = useMemo(
     () => room.shared_memory.reduce((acc, n) => acc + Math.ceil((`${n.key}\n${n.content}`).length / 4), 0),
@@ -248,7 +242,7 @@ export const MemoryVault: React.FC<Props> = ({
           <div className="natero-orient-left">
             <Brain size={14} />
             <span>
-              <strong>Karpathy Context-as-RAM (3-Tier Knowledge):</strong> <b>Tier 1 (Shared)</b> &amp; <b>Tier 2 (Private)</b> auto-inject into agent boot prompts (keep concise!). Offload long SOPs, research &amp; playbooks to <b>Tier 3 (Obsidian Vault + QMD Disk · 0 tok idle)</b> so agents retrieve on demand without context rot.
+              <strong>Karpathy Context-as-RAM (3-Tier Knowledge):</strong> <b>Tier 1 (Shared)</b> &amp; <b>Tier 2 (Private)</b> auto-inject into agent boot prompts (keep concise!). Everything is also linked in the project's Obsidian vault, so agents open only the note they need.
             </span>
           </div>
           <button type="button" className="natero-orient-close" onClick={() => setShowMemGuide(false)}>
@@ -257,7 +251,7 @@ export const MemoryVault: React.FC<Props> = ({
         </div>
       )}
 
-      {/* 3-Tier Live Token Budget & Obsidian/QMD Control Panel */}
+      {/* 3-Tier Live Token Budget & Obsidian Vault */}
       <div className="memory-tier-grid">
         <div className="panel-card">
           <div className="panel-title-row">
@@ -265,7 +259,7 @@ export const MemoryVault: React.FC<Props> = ({
               <Brain size={15} color="var(--accent)" /> Context-as-RAM Token Budget
             </div>
             <span className={`opc-badge-${sharedPct >= 75 ? 'warn' : 'ok'}`}>
-              {sharedPct >= 75 ? 'Offload to Obsidian' : 'Healthy RAM'}
+              {sharedPct >= 75 ? 'Shorten long notes' : 'Healthy RAM'}
             </span>
           </div>
           <div className="token-meter-row">
@@ -276,118 +270,78 @@ export const MemoryVault: React.FC<Props> = ({
             <div className={`token-bar-fill ${sharedPct >= 75 ? 'warn' : ''}`} style={{ width: `${sharedPct}%` }} />
           </div>
           <p className="opc-chart-sub" style={{ marginTop: 6 }}>
-            Tier 3 Disk (Obsidian + QMD) consumes <b>0 idle tokens</b> — retrieved on demand (≤ 3,000 tok/query) via MCP <code>obsidian_search</code>.
+            Agents look up the rest on demand with <code>knowledge_read</code> and <code>knowledge_search</code>.
           </p>
         </div>
 
         <div className="panel-card">
           <div className="panel-title-row">
             <div className="panel-title">
-              <FolderSync size={15} color="var(--accent)" /> Obsidian Vault &amp; JSON Canvas 1.0
+              <FolderSync size={15} color="var(--accent)" /> Obsidian Vault
             </div>
-            <span className="mini-chip mono">{vaultStatus?.state || 'UNLINKED'}</span>
+            <span className="mini-chip mono">{vault ? `${vault.noteCount} notes · ${vault.linkCount} links` : '…'}</span>
           </div>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-            <input
-              className="input mono"
-              placeholder="/path/to/your/ObsidianVault (never .obsidian/)"
-              value={vaultPathInput}
-              onChange={(e) => setVaultPathInput(e.target.value)}
-            />
+          <p className="opc-chart-sub mono" style={{ wordBreak: 'break-all', marginBottom: 8 }}>
+            {vault?.vaultPath || 'Choose a project folder to create the vault.'}
+          </p>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-sm btn-primary"
+              disabled={!vault?.vaultPath}
               onClick={async () => {
-                const api = (window.nateroAPI as any)?.knowledge;
-                const res = await api?.linkVault?.({ roomId: room.id, vaultPath: vaultPathInput.trim() });
-                if (res?.ok) {
-                  setVaultStatus((prev) => ({ ...(prev || { restApiAlive: false, qmdInstalled: false }), state: res.state, restApiAlive: res.restApiAlive }));
-                  onNotify(`Linked Obsidian Vault (${res.state})`);
-                } else {
-                  onNotify(res?.error || 'Could not link vault path');
-                }
+                const res = await (window.nateroAPI as any)?.knowledge?.openVault?.(room.id);
+                if (!res?.ok) onNotify(res?.error || 'Could not open the vault folder');
               }}
             >
-              Link
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={async () => {
-                const res = await (window.nateroAPI as any)?.knowledge?.syncVault?.(room.id);
-                if (res?.ok) onNotify(`Synced ${res.syncedCount} note(s) to Obsidian (${res.conflicts?.length || 0} conflict(s))`);
-                else onNotify(res?.error || 'Link a valid Obsidian Vault folder first');
-              }}
-            >
-              Sync to Vault
+              Open folder
             </button>
             <button
               type="button"
               className="btn btn-sm"
+              disabled={!vault?.vaultPath}
               onClick={async () => {
                 const res = await (window.nateroAPI as any)?.knowledge?.exportCanvas?.(room.id);
-                if (res?.ok) onNotify(`Exported JSON Canvas 1.0 (${res.nodeCount} nodes) -> ${res.canvasPath}`);
+                if (res?.ok) onNotify(`Saved a map with ${res.nodeCount} notes to ${res.canvasPath}`);
                 else onNotify(res?.error || 'Canvas export failed');
               }}
             >
-              Export .canvas Map
+              Export .canvas map
             </button>
-            <span className="opc-chart-sub">
-              REST MCP: {vaultStatus?.restApiAlive ? 'Online (127.0.0.1:27123)' : 'Offline (Filesystem safe mode)'} · QMD: {vaultStatus?.qmdInstalled ? 'Installed' : 'BM25 fallback'}
-            </span>
           </div>
+          <p className="opc-chart-sub" style={{ marginTop: 6 }}>
+            Edits you or an agent make to files in <code>memory/</code> appear below for your approval.
+          </p>
         </div>
       </div>
 
-      {/* Hybrid QMD / BM25 Knowledge Search Bar */}
       <div className="panel-card" style={{ padding: '10px 14px' }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Search size={14} color="var(--accent)" />
           <input
             className="input"
-            placeholder="Run hybrid QMD / BM25 search across .natero/memory & Obsidian Vault (<= 3,000 tok budget)..."
-            value={hybridQuery}
-            onChange={(e) => setHybridQuery(e.target.value)}
-            onKeyDown={async (e) => {
-              if (e.key === 'Enter' && hybridQuery.trim()) {
-                const res = await (window.nateroAPI as any)?.knowledge?.searchHybrid?.({ roomId: room.id, query: hybridQuery.trim() });
-                if (res?.ok) {
-                  setHybridEngine(res.engine || 'local-bm25');
-                  setHybridHits(res.results || []);
-                }
-              }
+            placeholder="Search the knowledge graph: memory, tickets, milestones, agents"
+            value={graphQuery}
+            onChange={(e) => setGraphQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void searchGraph();
             }}
           />
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            onClick={async () => {
-              if (!hybridQuery.trim()) return;
-              const res = await (window.nateroAPI as any)?.knowledge?.searchHybrid?.({ roomId: room.id, query: hybridQuery.trim() });
-              if (res?.ok) {
-                setHybridEngine(res.engine || 'local-bm25');
-                setHybridHits(res.results || []);
-              }
-            }}
-          >
-            Search Vault
-          </button>
-          <button type="button" className="btn btn-sm" onClick={onSyncFiles}>
-            <FolderSync size={13} /> Sync .natero/memory/*.md
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => void searchGraph()}>
+            Search
           </button>
         </div>
-        {hybridHits.length > 0 && (
+        {hits && (
           <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="opc-chart-sub">Engine: <code>{hybridEngine}</code> · {hybridHits.length} excerpt(s)</div>
-            {hybridHits.map((hit, i) => (
-              <div key={i} className="eng-mail-card">
+            {hits.length === 0 && <div className="opc-chart-sub">Nothing found.</div>}
+            {hits.map((hit) => (
+              <div key={hit.name} className="eng-mail-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
-                  <strong className="mono">{hit.path}</strong>
-                  <span className="opc-chart-sub">score {hit.score} · ~{hit.tokens} tok</span>
+                  <strong className="mono">{hit.name}</strong>
+                  <span className="opc-chart-sub">{hit.kind}</span>
                 </div>
-                <div className="opc-chart-sub" style={{ marginTop: 3 }}>{hit.excerpt}</div>
+                <div className="opc-chart-sub" style={{ marginTop: 3 }}>{hit.summary}</div>
+                {hit.links.length > 0 && <div className="opc-chart-sub">Links: {hit.links.join(', ')}</div>}
               </div>
             ))}
           </div>
@@ -414,9 +368,6 @@ export const MemoryVault: React.FC<Props> = ({
             <InfinityIcon size={11} /> Unlimited Notes
           </span>
         </div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={onSyncFiles}>
-          <FolderSync size={13} /> Sync to .natero/memory/*.md
-        </button>
       </div>
 
       <MemoryProposals room={room} onNotify={onNotify} />

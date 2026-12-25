@@ -2,6 +2,13 @@
 
 ## [2.3.0-beta.2] - 2026-12-25
 
+### Knowledge vault
+
+- Each project has an Obsidian vault in `.natero/vault/` with linked notes for memory, milestones, tickets and agents. It replaces `.natero/memory/*.md`, the linked external vault, the Obsidian REST probe and QMD.
+- New tools `knowledge_read` and `knowledge_search`. `obsidian_search` is gone.
+- Start prompts include at most about 6,000 characters per memory section instead of 24,000; the rest is listed by name.
+- Edits made to memory files are applied after your approval.
+
 Pre-release on `dev`.
 
 ### Added

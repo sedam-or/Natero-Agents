@@ -12,7 +12,7 @@ Welcome to the exhaustive **Natero `v2.2.0`** documentation — built for **One-
 flowchart LR
   Setup["1. Adaptive One-Time Setup\n& Honest Risk Matrix"] --> Bulkhead["2. Division Bulkhead\n(Business Cockpit vs Engineering SDLC)"]
   Bulkhead --> Failover["3. Zero-Downtime Failover\n(CommandCode + OpenCode + OmniRoute 5-State)"]
-  Failover --> Knowledge["4. Knowledge Vault\n(Karpathy 20k RAM + Obsidian + QMD)"]
+  Failover --> Knowledge["4. Knowledge Vault\n(linked Obsidian vault in the project)"]
   Knowledge --> Gate["5. Preview Studio & Human Gate\n(HMAC Propose -> Confirm & Ship)"]
 ```
 
@@ -27,7 +27,7 @@ flowchart LR
 
 - [CommandCode CLI & OmniRoute 5-State Failover](./guides/commandcode-and-failover.md) — `cmd` setup, Node `>= 22.22.2` resolver, circuit breaker, Nygard jitter, Data-Tier Firewall, and `natero.handoff/v2`.
 - [OPC Business Cockpit, Tufte SVG Charts & Ads/Revenue MCP](./guides/ads-and-business-mcp.md) — Meta Ads, Google Ads, GA4, PostHog, Stripe MCP, Blended MER, Creative Fatigue Index, Funnel Leaks, and HMAC `Propose → Confirm` gates.
-- [Knowledge Vault, Karpathy RAM Budget & Obsidian/QMD Sync](./guides/obsidian-and-qmd.md) — 3-tier 20k token budget, `.obsidian/` & symlink confinement, JSON Canvas 1.0, and hybrid BM25/QMD search.
+- [Knowledge Vault](./guides/knowledge-vault.md): the project knowledge graph, how agents read it and how changes are approved
 - [Tools & Ecosystem Hub](./guides/tools-hub.md) — Friendly 3-step setup for Figma, Penpot, Jira, Linear, GitHub, Argo CD/K3s, Grafana, ChatOps, and Custom MCP.
 - [Preview Studio (Photo, Video & Live Web)](./guides/preview-studio.md) — Inspect deliverables across roles, split-compare Before/After, step video frames, and send revisions to Agent Mail.
 - [Multi-Agent Workflows & True 3D Office](./guides/multi-agent-workflows.md) — Unified Milestones ↔ Kanban, Division Bulkhead, Boundary Firewall, Step-Budget Breaker, and upgraded 3D Office.

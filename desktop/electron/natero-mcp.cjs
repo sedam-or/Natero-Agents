@@ -667,13 +667,23 @@ const TOOLS = [
     },
   },
   {
-    name: 'obsidian_search',
-    description: 'Run budgeted hybrid search (QMD BM25+Vector+RRF or local BM25 fallback, <=3000 tokens) across .natero/memory and linked Obsidian Vault.',
+    name: 'knowledge_read',
+    description: 'Read one note of the project knowledge graph with its links and backlinks. Names are ticket ids (DEM-S1-01), milestone codes (M1), agent names or memory note names.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'Note name, with or without [[ ]].' } },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'knowledge_search',
+    description: 'Search the project knowledge graph (memory, tickets, milestones, agents). Returns names, one-line summaries and links. Then open what you need with knowledge_read.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Search query terms.' },
-        limit: { type: 'number', description: 'Max excerpts to return (default 8).' },
+        limit: { type: 'number', description: 'Max results (default 8).' },
       },
       required: ['query'],
       additionalProperties: false,
@@ -1192,7 +1202,10 @@ async function handleToolCall(name, args) {
     case 'metrics_query':
       return await httpRequest('GET', `/api/rooms/${rId}/insights?days=${encodeURIComponent(String(args.days || 30))}`);
 
-    case 'obsidian_search':
+    case 'knowledge_read':
+      return await httpRequest('GET', `/api/rooms/${rId}/knowledge/read?name=${encodeURIComponent(String(args.name || ''))}`);
+
+    case 'knowledge_search':
       return await httpRequest('POST', `/api/rooms/${rId}/knowledge/search`, {
         query: args.query,
         limit: args.limit || 8,

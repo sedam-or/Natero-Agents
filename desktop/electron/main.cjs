@@ -79,7 +79,7 @@ const artifactWatcher = require('./preview/artifact-watcher.cjs');
 const failoverRouter = require('./cli/model-failover-router.cjs');
 const metricsEngine = require('./insights/metrics-engine.cjs');
 const sdlcInspector = require('./engineering/sdlc-inspector.cjs');
-const obsidianSync = require('./knowledge/obsidian-sync.cjs');
+const vault = require('./knowledge/vault.cjs');
 const doctorEngine = require('./diagnostics/doctor-engine.cjs');
 const runtimeFailover = failoverRouter.createFailoverRouter();
 const mutationGate = metricsEngine.createMutationGate();
@@ -459,7 +459,10 @@ const stateStore = createStateStore({
   legacyCandidates: LEGACY_STATE_CANDIDATES,
   backupCount: STATE_BACKUP_COUNT,
   beforeWrite: sharedContext.recordActivity,
-  afterWrite: announceReadyTickets,
+  afterWrite: (recorded) => {
+    announceReadyTickets(recorded);
+    scheduleVaultWrite();
+  },
 });
 
 const runLog = createRunLog({ dir: path.join(DATA_DIR, 'runs') });
@@ -640,26 +643,54 @@ function materializeMemory(room) {
   if (!ws) {
     throw new Error('Project workspace_path is missing or not an existing directory.');
   }
-  const memDir = path.join(ws, '.natero', 'memory');
-  const agentsDir = path.join(memDir, 'agents');
-  ensureDir(agentsDir, 0o700);
-
-  let sharedMd = `# Shared Project Memory — ${room.name}\n\n`;
-  for (const n of room.shared_memory || []) {
-    sharedMd += `## ${n.key}\n${n.division ? `- Division: ${n.division}\n` : ''}- Tags: ${(n.tags || []).join(', ') || 'none'}\n- Updated: ${n.updated_at}\n\n${n.content}\n\n`;
-  }
-  atomicWriteFileSync(path.join(memDir, 'shared.md'), sharedMd, 0o600);
-
-  for (const a of room.agents || []) {
-    const safe = safeAgentFileStem(a);
-    let md = `# Agent Memory — ${a.name} (${a.role})\n- Memory Mode: ${a.memory_mode}\n- Always Memorize: ${!!a.always_memorize}\n\n`;
-    for (const n of a.memory_notes || []) {
-      md += `## ${n.key}\n- Tags: ${(n.tags || []).join(', ') || 'none'}\n- Updated: ${n.updated_at}\n\n${n.content}\n\n`;
-    }
-    atomicWriteFileSync(path.join(agentsDir, `${safe}.md`), md, 0o600);
-  }
   ensureGitInfoExclude(ws, '.natero/');
-  return memDir;
+  // Files of earlier versions would stand next to the vault and go stale.
+  const legacy = path.join(ws, '.natero', 'memory');
+  if (fs.existsSync(path.join(legacy, 'shared.md')) && !fs.existsSync(`${legacy}.before-vault`)) {
+    fs.renameSync(legacy, `${legacy}.before-vault`);
+  }
+  return vault.writeVault(room, ws).dir;
+}
+
+let vaultTimer = null;
+function scheduleVaultWrite() {
+  if (vaultTimer) return;
+  vaultTimer = setTimeout(() => {
+    vaultTimer = null;
+    let rooms = [];
+    try {
+      rooms = loadState().rooms || [];
+    } catch (err) {
+      console.warn(`[Natero] Vault not updated: ${err.message}`);
+    }
+    for (const room of rooms) {
+      if (!resolveValidWorkspacePath(room)) continue;
+      try {
+        materializeMemory(room);
+      } catch (err) {
+        console.warn(`[Natero] Could not update the vault of ${room.name}: ${err.message}`);
+      }
+    }
+  }, 250);
+}
+
+/** Load a project after picking up what was edited in its vault. */
+function roomWithVaultEdits(roomId) {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  const ws = room && resolveValidWorkspacePath(room);
+  if (ws) {
+    try {
+      if (vault.importEdits(room, ws) > 0) {
+        room.updated_at = nowIso();
+        saveState(state);
+        sendToRenderer('state:changed', state);
+      }
+    } catch (err) {
+      console.warn(`[Natero] Could not read the vault of ${room.name}: ${err.message}`);
+    }
+  }
+  return { state, room };
 }
 
 /**
@@ -707,7 +738,7 @@ function prepareAgyContextDir(room, agent, sysPrompt) {
       '',
       '## Operating Rules Inside Natero',
       '- You are **NOT** running as standalone/vanilla Antigravity CLI; you are a persistent Natero agent.',
-      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `blueprint_propose`, `memory_list`, `memory_save`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
+      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `blueprint_propose`, `memory_list`, `memory_save`, `knowledge_read`, `knowledge_search`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
       '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories — call `agents_list` or `agents_delegate` directly via your `natero` MCP tools.',
     ].join('\n');
 
@@ -2002,6 +2033,7 @@ function startAgentPty(room, agent, opts = {}) {
   const cols = Math.max(10, Math.min(500, Number(opts.cols) || 120));
   const rows = Math.max(4, Math.min(500, Number(opts.rows) || 34));
   const provider = opts.providerOverride || liveAgent.provider || 'antigravity';
+  roomWithVaultEdits(liveRoom.id);
   const sysPrompt = buildBootSystemPrompt(liveRoom, liveAgent, opts.ticketId);
   if (provider !== 'shell' && !liveAgent.minimal_system_prompt) markContextSeen(liveRoom.id, liveAgent.id);
   const promptFile = materializeAgentPrompt(liveRoom, liveAgent, sysPrompt);
@@ -3345,7 +3377,11 @@ function startOrchestrationServer() {
             const ticketRef = urlObj.searchParams.get('ticket');
             const ticket = ticketRef ? sharedContext.findTask(room, ticketRef) : null;
             if (ticketRef && !ticket) return sendJson(404, { error: `Ticket '${ticketRef}' not found` });
-            sendJson(200, { ok: true, brief: sharedContext.buildAgentBrief(room, agent, { ticket }) });
+            roomWithVaultEdits(room.id);
+            let brief = sharedContext.buildAgentBrief(room, agent, { ticket });
+            const related = ticket ? vault.relatedNotes(room, agent, ticket) : [];
+            if (related.length) brief += `\n\n## Related notes (open with knowledge_read)\n${related.join('\n')}`;
+            sendJson(200, { ok: true, brief });
             if (caller) markContextSeen(room.id, caller.id);
             return;
           }
@@ -3796,13 +3832,14 @@ function startOrchestrationServer() {
           }
 
           if (rest === '/knowledge/search' && req.method === 'POST') {
-            const hits = obsidianSync.searchKnowledgeHybrid({
-              workspaceRoot: room.workspace_path,
-              vaultPath: room.obsidian_vault_path || null,
-              query: body.query || '',
-              limit: Math.min(20, Number(body.limit) || 8),
-            });
-            return sendJson(200, hits);
+            const live = roomWithVaultEdits(room.id).room;
+            return sendJson(200, vault.searchNotes(live, caller, body.query, Number(body.limit) || 8));
+          }
+
+          if (rest === '/knowledge/read' && req.method === 'GET') {
+            const live = roomWithVaultEdits(room.id).room;
+            const res = vault.readNote(live, caller, urlObj.searchParams.get('name'));
+            return res.ok ? sendJson(200, res) : sendJson(404, res);
           }
 
           if (rest === '/doctor' && req.method === 'GET') {
@@ -5949,86 +5986,42 @@ handleIpc('engineering:getSdlcSnapshot', (_e, roomId) => {
   return sdlcInspector.getSdlcSnapshot(room.workspace_path);
 });
 
-handleIpc('knowledge:getVaultStatus', async (_e, roomId) => {
-  const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === roomId);
+handleIpc('knowledge:getVaultStatus', (_e, roomId) => {
+  const { room } = roomWithVaultEdits(roomId);
   if (!room) return { ok: false, error: 'Room not found.' };
-  const restProbe = await obsidianSync.probeObsidianRestApi(room.obsidian_rest_url || 'http://127.0.0.1:27123/');
-  const qmdBin = resolveBinary('qmd');
-  const tokenUsage = obsidianSync.computeMemoryTokenBudget({
-    sharedNotes: room.shared_memory || [],
-    agentNotes: (room.agents || []).flatMap((a) => a.memory_notes || []),
-  });
-  const vaultCheck = room.obsidian_vault_path ? obsidianSync.validateVaultPath(room.obsidian_vault_path) : { ok: false };
-  const vaultState = !room.obsidian_vault_path
-    ? 'UNLINKED'
-    : !vaultCheck.ok
-    ? 'PATH_REJECTED'
-    : restProbe.alive && qmdBin
-    ? 'CONNECTED_MCP_HYBRID'
-    : 'CONNECTED_FILESYSTEM';
+  const ws = resolveValidWorkspacePath(room);
+  const nodes = [...vault.buildGraph(room).values()];
   return {
     ok: true,
-    state: vaultState,
-    vaultPath: room.obsidian_vault_path || null,
-    restApiAlive: Boolean(restProbe.alive),
-    qmdInstalled: Boolean(qmdBin),
-    tokenUsage,
+    vaultPath: ws ? vault.vaultDir(ws) : null,
+    noteCount: nodes.length,
+    linkCount: nodes.reduce((sum, n) => sum + n.links.length, 0),
   };
 });
 
-handleIpc('knowledge:linkVault', async (_e, payload) => {
-  const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+handleIpc('knowledge:openVault', async (_e, roomId) => {
+  const { room } = roomWithVaultEdits(roomId);
   if (!room) return { ok: false, error: 'Room not found.' };
-  const check = obsidianSync.validateVaultPath(payload?.vaultPath);
-  if (!check.ok) return check;
-  room.obsidian_vault_path = check.vaultRealPath;
-  if (payload?.restApiUrl) room.obsidian_rest_url = String(payload.restApiUrl).trim();
-  room.updated_at = nowIso();
-  saveState(state);
-  sendToRenderer('state:changed', state);
-  const restProbe = await obsidianSync.probeObsidianRestApi(room.obsidian_rest_url || 'http://127.0.0.1:27123/');
-  return {
-    ok: true,
-    state: restProbe.alive ? 'CONNECTED_MCP_HYBRID' : 'CONNECTED_FILESYSTEM',
-    vaultPath: check.vaultRealPath,
-    restApiAlive: Boolean(restProbe.alive),
-  };
-});
-
-handleIpc('knowledge:syncVault', (_e, roomId) => {
-  const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === roomId);
-  if (!room) return { ok: false, error: 'Room not found.' };
-  return obsidianSync.syncMemoryToVault({
-    workspaceRoot: room.workspace_path,
-    vaultPath: room.obsidian_vault_path,
-    room,
-  });
+  try {
+    const error = await shell.openPath(materializeMemory(room));
+    return error ? { ok: false, error } : { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 });
 
 handleIpc('knowledge:exportCanvas', (_e, roomId) => {
-  const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === roomId);
-  if (!room) return { ok: false, error: 'Room not found.' };
-  return obsidianSync.exportJsonCanvas10({
-    workspaceRoot: room.workspace_path,
-    vaultPath: room.obsidian_vault_path || null,
-    room,
-  });
+  const { room } = roomWithVaultEdits(roomId);
+  const ws = room && resolveValidWorkspacePath(room);
+  if (!ws) return { ok: false, error: 'This project has no folder yet.' };
+  materializeMemory(room);
+  return vault.exportCanvas(room, ws);
 });
 
-handleIpc('knowledge:searchHybrid', (_e, payload) => {
-  const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+handleIpc('knowledge:search', (_e, payload) => {
+  const { room } = roomWithVaultEdits(payload?.roomId);
   if (!room) return { ok: false, error: 'Room not found.' };
-  return obsidianSync.searchKnowledgeHybrid({
-    workspaceRoot: room.workspace_path,
-    vaultPath: room.obsidian_vault_path || null,
-    query: payload?.query || '',
-    limit: Math.min(20, Number(payload?.limit) || 8),
-  });
+  return vault.searchNotes(room, null, payload?.query, 12);
 });
 
 handleIpc('doctor:run', (_e, payload) => {

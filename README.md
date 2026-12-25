@@ -63,7 +63,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 1. **Cockpit (OPC Business Insights + Unified Milestones &amp; Kanban + 3D Office):** Zero-dependency Edward Tufte SVG charts combining local agent delivery with live read-only **Meta Ads**, **Google Ads**, **GA4**, **PostHog**, and **Stripe** MCP telemetry (Avinash Kaushik Blended MER + 1.35× Attribution Drift alert, Byron Sharp Creative Fatigue Index, Peep Laja Funnel Leak Share, and HMAC-SHA256 `Propose → Confirm` mutation gates). Unified **Milestones ↔ Kanban** lineage ribbon with native drag-and-drop and a calm 5-tab top bar.
 2. **Engineering (Isolated SDLC Bulkhead):** Dedicated technical surface keeping Git branches, parallel `.worktrees/<ticket-id>` leases (24h TTL), Conventional Commits, draft changelogs, and technical handoff mail completely separated from marketing/ads threads to eliminate context rot.
 3. **Studio (CommandCode CLI + OmniRoute / 9Router Zero-Downtime Failover):** First-class **CommandCode CLI (`cmd`)**, **OpenCode**, **Antigravity (`agy`)**, **Claude Code**, **Codex**, and 22+ CLIs backed by a **5-state circuit breaker** (`CLOSED → DEGRADED → OPEN_COOLDOWN → HALF_OPEN_PROBE → EXHAUSTED_ALL`), Michael Nygard decorrelated jitter, single-flight canary mutex, Node `>= 22.22.2` resolver, strict **Data-Tier Firewall** (`Tier-A` private code NEVER downgrades to `Tier-C` ad-supported routes), and `natero.handoff/v2` warm handoffs.
-4. **Knowledge (Karpathy 3-Tier Context-as-RAM &amp; Obsidian Sync):** Enforces a 20,000-token RAM ceiling (`Hot 6k` / `Warm 8k` / `Cold 6k`), bidirectional Markdown + YAML frontmatter + `[[Wikilinks]]` sync with `.obsidian/` and symlink hard confinement, **JSON Canvas 1.0 (`.canvas`)** topology export, and `qmd` hybrid search with built-in pure-JS BM25 fallback (`<= 3,000 tok`).
+4. **Knowledge:** Memory, tickets, milestones and agents as a linked Obsidian vault in the project folder. Agents follow the links instead of searching blindly, and every memory change waits for your approval.
 5. **Hub (Inbox + Preview Studio + Tools &amp; Ads MCP + Inline Web) &amp; Self-Healing Doctor:** Unified review hub plus `natero_doctor`, `natero_setup_guide`, and dry-run `natero_fix_tool` (`REM-*`) so both humans and AI harnesses can diagnose and repair host configs deterministically.
 
 ---
@@ -74,7 +74,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 - [3-Minute Quickstart](docs/getting-started.md)
 - [CommandCode CLI &amp; OmniRoute 5-State Failover](docs/guides/commandcode-and-failover.md)
 - [OPC Business Cockpit, Tufte SVG Charts &amp; Ads/Revenue MCP](docs/guides/ads-and-business-mcp.md)
-- [Knowledge Vault, Karpathy RAM Budget &amp; Obsidian/QMD Sync](docs/guides/obsidian-and-qmd.md)
+- [Knowledge Vault](docs/guides/knowledge-vault.md)
 - [Tools &amp; Ecosystem Hub (Figma, Penpot, Jira, Linear, Argo CD, Grafana, Custom MCP)](docs/guides/tools-hub.md)
 - [Cross-Role Preview Studio (Photo, Video &amp; Live Web)](docs/guides/preview-studio.md)
 - [State Machines &amp; Architectural Invariants Reference](docs/guides/state-machines.md)
