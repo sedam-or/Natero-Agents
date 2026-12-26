@@ -1,0 +1,196 @@
+'use strict';
+
+// Faults found by running a real team with Antigravity and CommandCode.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const guard = require('../electron/security/agent-guard.cjs');
+const commandCode = require('../electron/cli/commandcode.cjs');
+const sharedContext = require('../electron/orchestration/shared-context.cjs');
+const architect = require('../electron/architect/system-context.cjs');
+const { activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE } = require('../electron/orchestration/agent-activity.cjs');
+
+const env = { NATERO_AGENT_ID: 'a1', NATERO_WORKSPACE: '/work/app', NATERO_FIREWALL_MODE: 'advisory' };
+const call = (name, args) => ({ toolCall: { name, args }, cwd: '/work/app' });
+
+test('guard: secrets ask or block, ordinary files are left to the CLI', () => {
+  assert.deepEqual(guard.decide(call('view_file', { AbsolutePath: '/work/app/src/main.js' }), env), {});
+  assert.deepEqual(guard.decide(call('view_file', { AbsolutePath: '/work/app/.env.example' }), env), {});
+  assert.equal(guard.decide(call('view_file', { AbsolutePath: '/work/app/.env' }), env).decision, 'ask');
+  assert.equal(guard.decide(call('run_command', { CommandLine: 'cat config/server.pem' }), env).decision, 'ask');
+  assert.equal(guard.decide(call('run_command', { CommandLine: 'cat ~/.ssh/id_rsa' }), { ...env, NATERO_FIREWALL_MODE: 'strict' }).decision, 'deny');
+  assert.deepEqual(guard.decide(call('run_command', { CommandLine: 'grep -rn secret src/' }), env), {});
+  assert.equal(guard.decide(call('view_file', { Path: 'infra/private/a.txt' }), { ...env, NATERO_DENIED_PATHS: '["infra/private/**"]' }).decision, 'ask');
+});
+
+test('guard: a read-only agent cannot write into the project, and other sessions are untouched', () => {
+  const write = call('write_to_file', { TargetFile: '/work/app/docs/a.md' });
+  assert.equal(guard.decide(write, { ...env, NATERO_READ_ONLY: '1' }).decision, 'deny');
+  assert.deepEqual(guard.decide(write, env), {});
+  assert.deepEqual(guard.decide(call('write_to_file', { TargetFile: '/tmp/proposal.json' }), { ...env, NATERO_READ_ONLY: '1' }), {});
+  assert.deepEqual(guard.decide(call('view_file', { AbsolutePath: '/work/app/.env' }), {}), {});
+});
+
+test('guard: runs as a hook process and always answers with JSON', () => {
+  const script = path.resolve(__dirname, '../electron/security/agent-guard.cjs');
+  const run = (input, extra) => execFileSync(process.execPath, [script], { input, env: { ...process.env, ...extra } }).toString();
+  assert.equal(JSON.parse(run(JSON.stringify(call('view_file', { Path: '.env' })), env)).decision, 'ask');
+  assert.equal(run('not json', env), '{}');
+});
+
+test('hooks.json: the user keeps their own hooks, the unreadable old format is replaced', () => {
+  const mine = { 'my-lint': { PostToolUse: [] } };
+  const merged = JSON.parse(guard.mergeAgyHooks(JSON.stringify(mine), '"node" "guard.cjs"'));
+  assert.deepEqual(merged['my-lint'], mine['my-lint']);
+  assert.equal(merged['natero-guard'].PreToolUse[0].hooks[0].command, '"node" "guard.cjs"');
+  const old = JSON.parse(guard.mergeAgyHooks('{"schemaVersion":"2.0.0","managedBy":"natero","hooks":{}}', 'x'));
+  assert.deepEqual(Object.keys(old), ['natero-guard']);
+  assert.throws(() => guard.mergeAgyHooks('{broken', 'x'));
+});
+
+test('CommandCode: every agent resumes only its own session in this folder', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-cc-'));
+  const dir = path.join(home, '.commandcode', 'projects', 'work-app');
+  fs.mkdirSync(dir, { recursive: true });
+  const add = (id, agentId, cwd, age) => {
+    fs.writeFileSync(path.join(dir, `${id}.meta.json`), JSON.stringify({ title: commandCode.sessionName(agentId) }));
+    fs.writeFileSync(path.join(dir, `${id}.jsonl`), `${JSON.stringify({ type: 'session', id, cwd })}\n`);
+    const at = new Date(Date.now() - age);
+    fs.utimesSync(path.join(dir, `${id}.jsonl`), at, at);
+  };
+  try {
+    add('old', 'backend', '/work/app', 60000);
+    add('new', 'backend', '/work/app', 1000);
+    add('front', 'frontend', '/work/app', 0);
+    add('other', 'backend', '/work/elsewhere', 0);
+    assert.equal(commandCode.findSession(home, '/work/app', 'backend'), 'new');
+    assert.equal(commandCode.findSession(home, '/work/app', 'frontend'), 'front');
+    assert.equal(commandCode.findSession(home, '/work/app', 'qa'), null);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('CommandCode: MCP servers are registered through its own command, once', () => {
+  const calls = [];
+  const run = (bin, args, opts) => calls.push({ bin, args, cwd: opts.cwd });
+  const servers = { natero: { command: '/usr/bin/node', args: ['mcp.cjs'], env: { A: '1' } } };
+  assert.deepEqual(commandCode.registerMcpServers('cmd', '/work/app', servers, { run }), []);
+  commandCode.registerMcpServers('cmd', '/work/app', servers, { run });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args, ['mcp', 'add', '-s', 'local', '-e', 'A=1', 'natero', '--', '/usr/bin/node', 'mcp.cjs']);
+});
+
+test('tickets: an approved team gets numbered tickets, and common status spellings are accepted', () => {
+  const room = { id: 'r1', name: 'Tarelis', agents: [], tasks: [] };
+  const blueprint = {
+    schemaVersion: 1,
+    summary: 'Two tickets',
+    agents: [{ action: 'create', name: 'Lead', role: 'coordinator', provider: 'antigravity', coordinator: true }],
+    tasks: [{ title: 'Write the brief', assign_to: 'Lead' }, { title: 'Write the plan' }],
+  };
+  const applied = architect.applyBlueprintToRoom(room, blueprint, { approved: true });
+  assert.equal(applied.ok, true, applied.error);
+  assert.deepEqual(applied.room.tasks.map((t) => t.ticket_id), ['TAR-S1-01', 'TAR-S1-02']);
+
+  const task = applied.room.tasks[0];
+  assert.equal(sharedContext.moveTask(applied.room, task, 'in_progress', null).ok, true);
+  assert.equal(task.status, 'in-progress');
+  assert.equal(sharedContext.moveTask(applied.room, task, 'nonsense', null).ok, false);
+});
+
+test('activity: starting, working, waiting and a permission question are told apart', () => {
+  const at = (now, extra) => activityOf({ startedAt: 0, firstByteAt: 1, lastByteAt: 1000, ...extra }, now);
+  assert.equal(activityOf({ startedAt: 0 }, 10), 'starting');
+  assert.equal(at(2000), 'working');
+  assert.equal(at(60000), 'waiting');
+  assert.equal(at(1500, { asking: true }), 'needs-you');
+  // As printed by CommandCode 1.100.3 and Antigravity 1.6.4.
+  assert.match("Tool Permission\nCommand Code needs to run x.\n2. Yes, don't ask again for x", PERMISSION_PROMPT_RE);
+  assert.match('Requesting permission for: rm a.txt', PERMISSION_PROMPT_RE);
+  assert.doesNotMatch('I will ask the founder for permission before publishing.', PERMISSION_PROMPT_RE);
+  assert.equal(answersPrompt('\r'), true);
+  assert.equal(answersPrompt('2'), true);
+  assert.equal(answersPrompt('\x1b'), true);
+  assert.equal(answersPrompt('\x1b[B'), false, 'arrow keys only move');
+  assert.equal(answersPrompt('\x1b[?1;2c'), false, 'terminal replies are not the user');
+});
+
+test('next step: one thing at a time, the blocked one first', async () => {
+  const { nextStep } = await import('../src/utils/next-step.ts');
+  const agents = [{ id: 'lead', name: 'Lead', coordinator: true }, { id: 'be', name: 'Backend' }];
+  const task = (n, status, extra = {}) => ({ id: `t${n}`, ticket_id: `T-S1-0${n}`, title: `Task ${n}`, status, ...extra });
+  const room = (tasks, extra = {}) => ({ agents, tasks, ...extra });
+
+  assert.equal(nextStep({ agents: [], tasks: [] }, {}).action.kind, 'setup');
+  const idle = nextStep(room([task(1, 'todo', { depends_on: ['t2'] }), task(2, 'todo', { assigned_agent_id: 'be' })]), {});
+  assert.deepEqual(idle.action, { kind: 'start-ticket', label: 'Start Backend', agentId: 'be', ticketId: 'T-S1-02' });
+  assert.match(nextStep(room([task(1, 'in-progress', { assigned_agent_id: 'be' })]), { be: 'working' }).headline, /Backend is working/);
+  assert.equal(nextStep(room([]), { lead: 'working', be: 'needs-you' }).action.agentId, 'be');
+  assert.equal(nextStep(room([], { approvals: [{ status: 'pending' }] }), { lead: 'working' }).action, undefined);
+  assert.equal(nextStep(room([task(1, 'review')]), { lead: 'waiting' }).action.kind, 'open-board');
+  assert.equal(nextStep(room([task(1, 'todo')]), { lead: 'waiting' }).action.label, 'Reply');
+  assert.equal(nextStep(room([task(1, 'done')]), {}).tone, 'done');
+});
+
+test('role files: what an approval replaces is kept in a backup', () => {
+  const manifest = require('../electron/orchestration/agent-manifest.cjs');
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-roles-'));
+  try {
+    const room = { id: 'r', name: 'X', agents: [{ id: 'a', name: 'Lead', role: 'coordinator', provider: 'antigravity', coordinator: true }] };
+    const sync = () => manifest.syncManifestToCanonicalDirs(ws, manifest.exportRoomToManifest(room));
+    const first = sync();
+    assert.equal(first.ok, true, first.error);
+    const rel = first.value.writtenFiles.find((f) => f.startsWith('.agents/agents/'));
+    fs.appendFileSync(path.join(ws, rel), 'my own rule\n');
+    const second = sync();
+    assert.deepEqual(second.value.replacedFiles, [rel]);
+    assert.match(fs.readFileSync(path.join(ws, second.value.backupDir, rel), 'utf8'), /my own rule/);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test('guard: a read-only agent may read and delegate, not change files from the shell', () => {
+  const ro = { ...env, NATERO_READ_ONLY: '1' };
+  const run = (CommandLine) => guard.decide(call('run_command', { CommandLine }), ro).decision;
+  for (const ok of [
+    'ls -la docs && git status', 'grep -rn "a > b" src/ 2>/dev/null', 'cat README.md | head -5 2>&1',
+    'natero-ctl agents delegate "Backend" "ABC-S1-02 write; then rm the draft"', 'echo hi > /tmp/note.txt',
+    JSON.stringify('git log --oneline'),
+  ]) assert.equal(run(ok), undefined, ok);
+  for (const no of [
+    'echo TES > docs/a.md', 'cat a >> b', 'rm -rf docs', 'ls && touch x', 'git commit -m x', 'sed -i s/a/b/ f',
+    'find . -delete', 'echo "$(rm x)"', 'python3 -c "open(\'x\',\'w\')"', 'natero-ctl tasks list; mv a b',
+  ]) assert.equal(run(no), 'deny', no);
+  assert.equal(guard.decide(call('run_command', { CommandLine: 'rm a' }), env).decision, undefined);
+});
+
+test('CommandCode: Natero tools are allowed once, other rules stay', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-allow-'));
+  const file = path.join(cwd, '.commandcode', 'settings.local.json');
+  try {
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, JSON.stringify({ permissions: { allow: ['Shell(git status)'], deny: ['Read(.env)'] } }));
+    assert.equal(commandCode.allowNateroTools(cwd), true);
+    assert.equal(commandCode.allowNateroTools(cwd), false);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).permissions, {
+      allow: ['Shell(git status)', 'mcp__natero__*'],
+      deny: ['Read(.env)'],
+    });
+    fs.writeFileSync(file, '{broken');
+    assert.throws(() => commandCode.allowNateroTools(cwd));
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test('activity: a title update is not work', () => {
+  assert.equal(hasVisibleText('\x1b]0;natero-x · model\x07\x1b]2;natero-x · model\x07'), false);
+  assert.equal(hasVisibleText('\x1b[?2026h\x1b[15A\r\x1b[2K'), false);
+  assert.equal(hasVisibleText('\x1b[38;2;1;2;3mWorking\x1b[39m'), true);
+});

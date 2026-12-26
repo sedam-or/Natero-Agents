@@ -338,7 +338,14 @@ function mayChange(room, task, agent) {
   return !task.assigned_agent_id || isDivisionHead(agent);
 }
 
-function moveTask(room, task, status, agent, now = new Date().toISOString()) {
+/** Agents often write the status the way another tracker spells it. */
+const normalizeStatus = (status) => {
+  const key = String(status || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+  return { doing: 'in-progress', completed: 'done', 'to-do': 'todo' }[key] || key;
+};
+
+function moveTask(room, task, requested, agent, now = new Date().toISOString()) {
+  const status = normalizeStatus(requested);
   if (!TASK_STATUSES.includes(status)) return fail('VALIDATION_ERROR', `Unknown status '${oneLine(status, 40)}'.`);
   if (!mayChange(room, task, agent)) {
     const owner = agentById(room, task.assigned_agent_id)?.name || 'another division';
@@ -523,6 +530,7 @@ function buildAgentBrief(room, agent, { ticket = null } = {}) {
       }).join('\n')}`);
     }
     const stuck = open.filter((t) => t.blocked_reason || t.needs_decision || openDependencies(room, t).length);
+    if (open.length) parts.push('When you delegate, start the prompt with the ticket number, for example `agents_delegate` with the prompt "ABC-S1-02 write the schema". The board then follows the work.');
     if (stuck.length) parts.push(`## Needs attention\n${stuck.slice(0, 12).map((t) => ticketLine(room, t)).join('\n')}`);
   } else {
     const division = divisionOf(agent);

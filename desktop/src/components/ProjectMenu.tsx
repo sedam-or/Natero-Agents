@@ -137,6 +137,7 @@ export const ProjectMenu: React.FC<Props> = ({
               >
                 Natero
               </span>
+              <span className="unlimited-pill">v{__APP_VERSION__}</span>
               <span className="unlimited-pill">Apache-2.0</span>
               {totalLiveClis > 0 && (
                 <span className="mini-chip live tabular">● {totalLiveClis} live CLI</span>

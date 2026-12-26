@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useGuide } from '../utils/useGuide';
 import {
   Activity,
   FileCode2,
@@ -56,7 +57,7 @@ export const EngineeringPane: React.FC<Props> = ({
   const [showWorktreeModal, setShowWorktreeModal] = useState(false);
   const [failoverSummary, setFailoverSummary] = useState<{ proxyAlive: boolean; openCount: number; nodeVer?: string } | null>(null);
   const [loadingSdlc, setLoadingSdlc] = useState(false);
-  const [showExplain, setShowExplain] = useState(true);
+  const [showExplain, closeShowExplain] = useGuide('engineering');
 
   const engAgents = useMemo(() => room.agents.filter(isEngineeringAgent), [room.agents]);
   const engAgentIds = useMemo(() => new Set(engAgents.map((a) => a.id)), [engAgents]);
@@ -118,10 +119,10 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="natero-orient-left">
             <ShieldCheck size={14} />
             <span>
-              <strong>Engineering SDLC Bulkhead:</strong> Strictly isolated from Business/Ads/GTM context so coding agents suffer zero context rot. Control Live CLIs, Git branches, 24h worktrees, draft changelogs, and technical handoffs here.
+              Coding work lives here: live terminals, branches and handoffs. Business and marketing stay in Cockpit, so coding agents are not distracted by them.
             </span>
           </div>
-          <button type="button" className="natero-orient-close" onClick={() => setShowExplain(false)}>
+          <button type="button" className="natero-orient-close" onClick={closeShowExplain}>
             Got it
           </button>
         </div>

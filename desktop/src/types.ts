@@ -619,6 +619,7 @@ export interface NateroAPI {
   ptyStop: (agentId: string) => Promise<boolean>;
   ptyBuffer: (agentId: string) => Promise<{ status: AgentRunStatus; data: string; plain: string; seq?: number }>;
   ptyStatuses: () => Promise<Record<string, AgentRunStatus>>;
+  ptyActivity: () => Promise<Record<string, 'starting' | 'working' | 'waiting' | 'needs-you'>>;
   detectAlacritty?: () => Promise<{ available: boolean; path: string | null }>;
   openAlacritty?: (payload: {
     room: Room;
@@ -923,6 +924,9 @@ export interface SqlValidationResult {
 }
 
 declare global {
+  /** The version in package.json, set by Vite at build time. */
+  const __APP_VERSION__: string;
+
   interface Window {
     nateroAPI: NateroAPI;
   }

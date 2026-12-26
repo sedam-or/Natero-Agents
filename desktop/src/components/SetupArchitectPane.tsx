@@ -461,6 +461,8 @@ export const SetupArchitectPane: React.FC<Props> = ({
         onNotify(why);
         return;
       }
+      // The Architect's job ends here; left running it spends quota and keeps its chat open.
+      if (architectAgent) window.nateroAPI.ptyStop(architectAgent.id).catch(() => {});
       const d = res.diffSummary;
       const launches = res.launches || [];
       const started = launches.filter((l) => l.ok);
@@ -817,44 +819,16 @@ export const SetupArchitectPane: React.FC<Props> = ({
               </div>
               <h4>Zero changes written yet</h4>
               <p>
-                When the Architect CLI calls <code>blueprint_propose</code>, Natero immediately renders the <strong>Executive Summary</strong>, interactive <strong>Architecture Diagram</strong>, and <strong>Roster Diff</strong> here.
+                Describe your project to the Architect on the left. Its proposed team, plan and first tickets appear here for you to approve.
               </p>
 
-              <div className="architect-empty-actions">
-                {architectAgent ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => void handleAskCliToSubmitProposal()}
-                  >
-                    <Send size={13} /> Trigger Proposal via blueprint_propose
+              {architectAgent && (
+                <div className="architect-empty-actions">
+                  <button type="button" className="btn" onClick={() => void handleAskCliToSubmitProposal()}>
+                    <Send size={13} /> Ask for the proposal now
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => void startArchitect(undefined, false)}
-                    disabled={starting}
-                  >
-                    <Play size={13} /> Launch {selectedCli} First
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="arch-action-btn"
-                  onClick={() => setPasteMode(true)}
-                >
-                  <ClipboardPaste size={13} /> Paste JSON Manually
-                </button>
-              </div>
-
-              <div className="architect-channels">
-                <span>Auto-listen channels:</span>
-                <code>1. MCP blueprint_propose</code>
-                <code>2. Proposal file</code>
-                <code>3. CLI transcript</code>
-                <code>4. Terminal buffer</code>
-              </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="architect-proposal-body">

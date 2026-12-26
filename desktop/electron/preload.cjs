@@ -21,6 +21,7 @@ const api = {
   ptyStop: (agentId) => ipcRenderer.invoke('pty:stop', agentId),
   ptyBuffer: (agentId) => ipcRenderer.invoke('pty:buffer', agentId),
   ptyStatuses: () => ipcRenderer.invoke('pty:statuses'),
+  ptyActivity: () => ipcRenderer.invoke('pty:activity'),
   detectAlacritty: () => ipcRenderer.invoke('terminal:detectAlacritty'),
   openAlacritty: (payload) => ipcRenderer.invoke('terminal:openAlacritty', payload),
   browserSetVisible: (visible) => ipcRenderer.invoke('browser:setVisible', visible),

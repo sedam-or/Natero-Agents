@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased] - after 2.3.0-beta.2
+
+Faults found by running a real team with Antigravity CLI 1.6.4 and CommandCode 1.100.3.
+
+### Fixed
+
+- Antigravity could not read Natero's `hooks.json`, so the secret guard never ran; your own hooks are now kept.
+- Read-only agents no longer start with permission prompts switched off, and Antigravity's file writes are refused for them.
+- CommandCode agents had no Natero tools, and shared one conversation. Each now has its own.
+- A new coordinator could resume the Setup Architect's conversation.
+- Approve & Launch now sends the first ticket, tickets are numbered, delegated work moves on the board, and `in_progress` is accepted.
+- The Architect is told how to reach `blueprint_propose` on Antigravity, and stops after approval.
+- Role files replaced by an approval are backed up in `.natero/backup/`.
+- The Architect's message box was covered by the proposal panel on narrow windows.
+
+### Changed
+
+- A status line says where you are, what the agents are doing, when one needs your permission, and what to do next.
+- The workspace and project list show which version you are running.
+- CommandCode agents may use Natero's own tools without asking (`.commandcode/settings.local.json`).
+- Read-only Antigravity agents can run reading commands and `natero-ctl` only.
+- Fewer buttons: terminal actions are grouped in one menu, duplicate setup buttons and mascot moods are gone, and explanations stay closed once dismissed.
+
 ## [2.3.0-beta.2] - 2026-12-25
 
 ### Knowledge vault

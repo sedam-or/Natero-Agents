@@ -79,10 +79,30 @@ import { NateroLogoMark } from './components/NateroLogoMark';
 import { ToolsHubPane } from './components/ToolsHubPane';
 import { PreviewStudioPane } from './components/PreviewStudioPane';
 import { EngineeringPane } from './components/EngineeringPane';
+import { OrientationBar } from './components/OrientationBar';
+import { nextStep, type AgentActivity, type NextAction } from './utils/next-step';
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'browser';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
+
+const TAB_LABELS: Record<TabId, string> = {
+  command: 'Cockpit',
+  backlog: 'Cockpit',
+  console: 'Engineering',
+  studio: 'Studio',
+  memory: 'Knowledge',
+  mail: 'Hub',
+  preview: 'Hub',
+  tools: 'Hub',
+  browser: 'Hub',
+};
+const ACTIVITY_LABELS: Record<AgentActivity, string> = {
+  starting: 'Starting',
+  working: 'Working',
+  waiting: 'Waiting',
+  'needs-you': 'Needs you',
+};
 
 export default function App() {
   const [state, setState] = useState<AppState | null>(null);
@@ -175,6 +195,27 @@ export default function App() {
       onError: (message) => notify(`Not saved: ${message}`),
     })
   );
+  const [activity, setActivity] = useState<Record<string, AgentActivity>>({});
+  const [startingNext, setStartingNext] = useState(false);
+  const anyRunning = Object.values(statusByAgent).includes('running');
+  useEffect(() => {
+    if (!anyRunning) {
+      setActivity({});
+      return;
+    }
+    let alive = true;
+    const read = () => {
+      window.nateroAPI.ptyActivity?.().then((next) => {
+        if (alive) setActivity((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      }).catch(() => {});
+    };
+    read();
+    const timer = window.setInterval(read, 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [anyRunning]);
   const delegationToastTimer = useRef<number | null>(null);
   const agentSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -1026,6 +1067,31 @@ export default function App() {
     );
   }
 
+  const runNextAction = async (action: NextAction) => {
+    if (action.kind === 'setup') return setArchitectOpen(true);
+    if (action.kind === 'open-board') return setActiveTab('command');
+    setSelectedAgentId(action.agentId);
+    setActiveTab('console');
+    if (action.kind !== 'start-ticket' || !activeRoom) return;
+    setStartingNext(true);
+    const task = activeRoom.tasks.find((t) => t.ticket_id === action.ticketId || t.id.startsWith(action.ticketId));
+    try {
+      const res = await window.nateroAPI.sendAgentMessage({
+        roomId: activeRoom.id,
+        agentId: action.agentId,
+        ticketId: action.ticketId,
+        text: [
+          `Start on ticket ${action.ticketId}${task ? `: ${task.title}` : ''}.`,
+          task?.description,
+          'When you are done, move it to review and report briefly in the language of the user.',
+        ].filter(Boolean).join('\n'),
+      });
+      if (!res.ok) notify(res.error || 'Could not start the agent');
+    } finally {
+      setStartingNext(false);
+    }
+  };
+
   return (
     <div className={`app-shell ${railCollapsed ? 'rail-collapsed' : ''}`}>
       <TooltipProvider />
@@ -1246,13 +1312,6 @@ export default function App() {
               {activeRoom.agents.length === 0 ? (
                 <>
                   <div>No agents yet.</div>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => setWizardState({ open: true, initial: true })}
-                  >
-                    <Plus size={12} /> Assemble Team
-                  </button>
                 </>
               ) : (
                 <div>No agents match this filter.</div>
@@ -1264,8 +1323,9 @@ export default function App() {
               const st = statusByAgent[agent.id] || 'idle';
               const isRunning = st === 'running';
               const activeDel = delegationByAgent[agent.id];
+              const doing = activity[agent.id];
               const isDelegatedWorking =
-                !!activeDel && (isRunning || activeDel.status === 'queued');
+                !!activeDel && (activeDel.status === 'queued' || (isRunning && (doing === 'working' || doing === 'starting')));
 
               return (
                 <div
@@ -1321,8 +1381,8 @@ export default function App() {
                       </span>
                     ) : (
                       isRunning && (
-                        <span className="mini-chip live" style={{ flexShrink: 0 }}>
-                          ● Live
+                        <span className={`mini-chip activity ${doing ?? 'starting'}`} style={{ flexShrink: 0 }}>
+                          {ACTIVITY_LABELS[doing ?? 'starting']}
                         </span>
                       )
                     )}
@@ -1480,18 +1540,6 @@ export default function App() {
           </div>
 
           <div className="topbar-right">
-            {(!activeRoom.setup_state || activeRoom.setup_state === 'uninitialized' || activeRoom.agents.length === 0) && (
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => setArchitectOpen(true)}
-                data-tip="One-Time Adaptive Setup|Configure roles, prompts, capabilities & failover before applying"
-                aria-label="Open One-Time Setup Architect"
-              >
-                <Wand2 size={13} aria-hidden={true} />
-                <span>Setup Team</span>
-              </button>
-            )}
             <button
               type="button"
               className="m3-topbar-btn"
@@ -1659,6 +1707,12 @@ export default function App() {
           </div>
         </header>
 
+        <OrientationBar
+          place={`${activeRoom.name} › ${TAB_LABELS[activeTab]}${activeTab === 'console' && selectedAgent ? ` › ${selectedAgent.name}` : ''}`}
+          step={nextStep(activeRoom, activity)}
+          busy={startingNext}
+          onAction={(action) => void runNextAction(action)}
+        />
         <SafetyBanners
           room={activeRoom}
           onNotify={notify}

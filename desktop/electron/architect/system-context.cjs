@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const { CLI_CATALOG, getCliSpec } = require('../cli/catalog.cjs');
 const { sanitizeMermaidDiagram } = require('../m4/review-ops.cjs');
 const sharedContext = require('../orchestration/shared-context.cjs');
+const { nextTicketId } = require('../orchestration/milestone-engine.cjs');
 const { resolveAllowedToolsForAgent } = require('../orchestration/agent-manifest.cjs');
 
 const ALLOWED_WINGS = Object.freeze([
@@ -173,10 +174,14 @@ function buildNateroSystemContext({
     }
   }
 
+  // Some CLIs (Antigravity) do not list MCP tools by name; without this line they report the tool as missing.
+  const viaMcp = '- No tool called `blueprint_propose` in your tool list? It is still attached: use `call_mcp_tool` with ServerName `natero`, ToolName `blueprint_propose` and Arguments `{ "blueprint": ... }`.';
+
   const modeRules = autoApply
     ? [
       '## Execution Mode: Auto-Apply Opt-In Enabled',
       '- **FIRST** call `blueprint_propose(blueprint)` so the user can review your architecture diagram & summary in Natero.',
+      viaMcp,
       '- Only invoke mutating MCP tools (`agents_create`, `agents_update`) when the user explicitly confirms.',
     ]
     : [
@@ -185,6 +190,7 @@ function buildNateroSystemContext({
       '- Read-only inspection tools (`agents_list`, `memory_list`, `tasks_list`, `blueprint_preview`, **`blueprint_propose`**) are allowed.',
       '- After understanding the user request, **IMMEDIATELY submit your proposal to Natero\'s UI using this exact priority order**:',
       '  1. **PREFERRED (Instant UI Trigger):** Call the native MCP tool **`blueprint_propose({ blueprint: { ...schemaVersion: 1... } })`**. This does NOT write any agents — it pops open Natero\'s **Proposal Review Gate** (Executive Summary + interactive Architecture Diagram) instantaneously.',
+      viaMcp,
       ...(proposalFilePath
         ? [`  2. **FALLBACK (File Drop):** If \`blueprint_propose\` is unavailable, write the pure JSON blueprint to \`${proposalFilePath}\`.`]
         : ['  2. **FALLBACK:** Emit exactly one fenced ```` ```natero-blueprint ```` JSON block.']),
@@ -1054,6 +1060,7 @@ function applyBlueprintToRoom(room, blueprint, options = {}) {
       : null;
     nextTasks.push({
       id: makeId(),
+      ticket_id: nextTicketId({ ...room, tasks: nextTasks }).ticketId,
       title: t.title,
       description: t.description || '',
       status: 'todo',

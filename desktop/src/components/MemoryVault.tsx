@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useGuide } from '../utils/useGuide';
 import {
   Brain,
   Check,
@@ -57,7 +58,7 @@ export const MemoryVault: React.FC<Props> = ({
     tags: string;
   } | null>(null);
 
-  const [showMemGuide, setShowMemGuide] = useState(true);
+  const [showMemGuide, closeShowMemGuide] = useGuide('knowledge');
   const [vault, setVault] = useState<{ vaultPath: string | null; noteCount: number; linkCount: number } | null>(null);
   const [graphQuery, setGraphQuery] = useState('');
   const [hits, setHits] = useState<Array<{ name: string; kind: string; summary: string; links: string[] }> | null>(null);
@@ -245,7 +246,7 @@ export const MemoryVault: React.FC<Props> = ({
               <strong>Karpathy Context-as-RAM (3-Tier Knowledge):</strong> <b>Tier 1 (Shared)</b> &amp; <b>Tier 2 (Private)</b> auto-inject into agent boot prompts (keep concise!). Everything is also linked in the project's Obsidian vault, so agents open only the note they need.
             </span>
           </div>
-          <button type="button" className="natero-orient-close" onClick={() => setShowMemGuide(false)}>
+          <button type="button" className="natero-orient-close" onClick={closeShowMemGuide}>
             Got it
           </button>
         </div>

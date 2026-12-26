@@ -500,6 +500,9 @@ function syncManifestToCanonicalDirs(workspaceDir, rawManifest, { excludeAgentsD
 
   const writtenFiles = ['.natero/agents.json'];
   const keptFiles = [];
+  // A profile edited by hand carries the same marker as a generated one, so keep what is replaced.
+  const replacedFiles = [];
+  const backupDir = path.join(resolvedWs, '.natero', 'backup', new Date().toISOString().replace(/[:.]/g, '-'));
   for (const entry of manifest.agents) {
     const agentMdRel = path.posix.join('.agents', 'agents', `${entry.id}.md`);
     const skillMdRel = path.posix.join('.agents', 'skills', entry.id, 'SKILL.md');
@@ -525,6 +528,10 @@ function syncManifestToCanonicalDirs(workspaceDir, rawManifest, { excludeAgentsD
         keptFiles.push(rel);
         continue;
       }
+      if (fs.existsSync(full) && fs.readFileSync(full, 'utf8') !== content) {
+        atomicWrite(path.join(backupDir, rel), fs.readFileSync(full, 'utf8'));
+        replacedFiles.push(rel);
+      }
       atomicWrite(full, content);
       writtenFiles.push(rel);
     }
@@ -543,6 +550,8 @@ function syncManifestToCanonicalDirs(workspaceDir, rawManifest, { excludeAgentsD
     agentCount: manifest.agents.length,
     writtenFiles,
     keptFiles,
+    replacedFiles,
+    backupDir: replacedFiles.length ? path.relative(resolvedWs, backupDir) : null,
     excludedAgentsDir: Boolean(excludeAgentsDir),
   });
 }
