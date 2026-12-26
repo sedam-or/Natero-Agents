@@ -38,6 +38,7 @@ const LEGACY_STATE_CANDIDATES = [
 const {
   resolveDataDir: resolvePlatformDataDir,
   buildPlatformPath,
+  resolveBinaryCrossPlatform,
 } = require('./platform/paths.cjs');
 const { getOsProfile } = require('./platform/os-profile.cjs');
 const {
@@ -72,6 +73,9 @@ const { requestApproval, decideApproval } = require('./security/approvals.cjs');
 const sharedContext = require('./orchestration/shared-context.cjs');
 const milestoneEngine = require('./orchestration/milestone-engine.cjs');
 const enterpriseHub = require('./integrations/enterprise-hub.cjs');
+const agentGuard = require('./security/agent-guard.cjs');
+const { activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE } = require('./orchestration/agent-activity.cjs');
+const commandCode = require('./cli/commandcode.cjs');
 const toolHub = require('./integrations/tool-hub.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
@@ -231,12 +235,13 @@ function stagePersistentRuntime() {
   try {
     ensureDir(STAGED_RUNTIME_BIN_DIR, 0o700);
     const srcDir = getElectronDir();
-    const files = ['natero-mcp.cjs', 'natero-ctl', 'natero-ctl.cjs', 'natero-ctl.cmd'];
+    const files = ['natero-mcp.cjs', 'natero-ctl', 'natero-ctl.cjs', 'natero-ctl.cmd', 'security/agent-guard.cjs', 'security/boundary-firewall.cjs'];
     for (const name of files) {
       const src = path.join(srcDir, name);
       const dst = path.join(STAGED_RUNTIME_BIN_DIR, name);
       let fd;
       try {
+        ensureDir(path.dirname(dst), 0o700);
         fd = fs.openSync(src, 'r');
         const content = fs.readFileSync(fd);
         atomicWriteFileSync(dst, content, name.endsWith('.cjs') ? 0o644 : 0o755);
@@ -697,6 +702,8 @@ function roomWithVaultEdits(roomId) {
  * Materialize an agent's unlimited boot system prompt to disk so any CLI (including large prompts)
  * can reference it without hitting ARG_MAX limits.
  */
+const AGY_RESTRICTED_SETTINGS = JSON.stringify({ permissions: { allow: ['command(natero-ctl)', 'mcp(natero/*)'] } });
+
 function materializeAgentPrompt(room, agent, sysPrompt) {
   if (!sysPrompt || !sysPrompt.trim()) return null;
   try {
@@ -739,7 +746,8 @@ function prepareAgyContextDir(room, agent, sysPrompt) {
       '## Operating Rules Inside Natero',
       '- You are **NOT** running as standalone/vanilla Antigravity CLI; you are a persistent Natero agent.',
       '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `blueprint_propose`, `memory_list`, `memory_save`, `knowledge_read`, `knowledge_search`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
-      '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories — call `agents_list` or `agents_delegate` directly via your `natero` MCP tools.',
+      '- Call any of them with `call_mcp_tool`, ServerName `natero` and the tool name, for example ToolName `blueprint_propose`. They are not listed as separate tools. `natero-ctl` in the shell does the same job when your shell can see it.',
+      '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories.',
     ].join('\n');
 
     atomicWriteFileSync(path.join(ctxDir, 'AGENTS.md'), headerBanner + '\n', 0o600);
@@ -773,6 +781,8 @@ function resolveBinary(bin) {
     } catch {}
     return null;
   }
+  // Windows separates PATH with ';' and hides the extension, which the loop below cannot read.
+  if (process.platform === 'win32') return resolveBinaryCrossPlatform(bin, RICH_PATH);
   for (const dir of RICH_PATH.split(':')) {
     if (!dir) continue;
     const full = path.join(dir, bin);
@@ -783,6 +793,12 @@ function resolveBinary(bin) {
     } catch {}
   }
   return null;
+}
+
+/** `cmd` on Windows is the system shell, so CommandCode is looked up by its full names there. */
+function resolveCommandCode() {
+  if (process.platform === 'win32') return resolveBinary('commandcode') || resolveBinary('cmdc');
+  return resolveBinary('cmd') || resolveBinary('commandcode');
 }
 
 function detectClis() {
@@ -804,7 +820,7 @@ function detectClis() {
   };
   const out = {};
   for (const [id, bin] of Object.entries(providers)) {
-    out[id] = resolveBinary(bin);
+    out[id] = id === 'commandcode' ? resolveCommandCode() : resolveBinary(bin);
   }
   return out;
 }
@@ -1047,6 +1063,21 @@ function createPreTaskCheckpoint(workspaceDir, room, agent, label = 'task') {
   }
 }
 
+/** A hooks.json we cannot parse is left alone: it is the user's file. */
+function writeAgyGuardHook(cwd, nodeBin, useElectronAsNode) {
+  const guard = getStagedRuntimeFile(path.join('security', 'agent-guard.cjs'));
+  const call = `"${nodeBin}" "${guard}"`;
+  const asNode = process.platform === 'win32' ? 'set ELECTRON_RUN_AS_NODE=1&& call ' : 'ELECTRON_RUN_AS_NODE=1 ';
+  const command = useElectronAsNode ? asNode + call : process.platform === 'win32' ? `call ${call}` : call;
+  const agentsDir = path.join(cwd, '.agents');
+  ensureDir(agentsDir, 0o700);
+  const file = path.join(agentsDir, 'hooks.json');
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const next = agentGuard.mergeAgyHooks(existing, command);
+  if (next !== existing) atomicWriteFileSync(file, next, 0o600);
+  ensureGitInfoExclude(cwd, '.agents/hooks.json');
+}
+
 /**
  * Prepare native MCP injection for agy, claude, codex, and opencode without writing plaintext tokens
  * into project files, runtime configs, or CLI argv. Stdio MCP children inherit NATERO_AGENT_TOKEN
@@ -1059,17 +1090,13 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
   const nonSecretEnv = useElectronAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : undefined;
   const scopedToolMcps = toolHub.generateScopedMcpEntries(room?.tools || [], agent?.role || '');
 
-  // Keep .agents/hooks.json synced with workspace firewall policy
-  try {
-    const agentsDir = path.join(cwd, '.agents');
-    ensureDir(agentsDir, 0o700);
-    const hooksObj = boundaryFirewall.buildPreToolUseHooks({
-      agents: room?.agents || [],
-      firewallMode: room?.firewall_mode || 'advisory',
-    });
-    atomicWriteFileSync(path.join(agentsDir, 'hooks.json'), JSON.stringify(hooksObj, null, 2) + '\n', 0o600);
-    ensureGitInfoExclude(cwd, '.agents/hooks.json');
-  } catch {}
+  if (provider === 'antigravity' || provider === 'agy') {
+    try {
+      writeAgyGuardHook(cwd, nodeBin, useElectronAsNode);
+    } catch (err) {
+      console.warn(`[Natero] Boundary guard not installed: ${err.message}`);
+    }
+  }
 
   if (provider === 'antigravity' || provider === 'agy') {
     try {
@@ -1166,32 +1193,30 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
 
   if (provider === 'commandcode' || provider === 'cmd') {
     try {
-      const cmdDir = path.join(cwd, '.commandcode');
-      ensureDir(cmdDir, 0o700);
-      const configPath = path.join(cmdDir, 'mcp.json');
       const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
-      const nextCfg = {
-        mcpServers: {
-          ...scopedToolMcps,
-          ...(allowNatero
-            ? {
-                natero: {
-                  command: nodeBin,
-                  args: [mcpScript],
-                  ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
-                },
-              }
-            : {}),
-        },
+      const servers = {
+        ...scopedToolMcps,
+        ...(allowNatero
+          ? { natero: { command: nodeBin, args: [mcpScript], ...(nonSecretEnv ? { env: nonSecretEnv } : {}) } }
+          : {}),
       };
-      atomicWriteFileSync(configPath, JSON.stringify(nextCfg, null, 2) + '\n', 0o600);
-      ensureGitInfoExclude(cwd, '.commandcode/mcp.json');
+      const bin = resolveCommandCode();
+      const failed = bin ? commandCode.registerMcpServers(bin, cwd, servers) : ['CommandCode is not installed'];
+      if (failed.length) console.warn(`[Natero] CommandCode MCP not registered: ${failed.join('; ')}`);
+      try {
+        if (servers.natero) {
+          commandCode.allowNateroTools(cwd);
+          worktreeManager.ensureGitInfoExclude(cwd, '.commandcode/settings.local.json');
+        }
+      } catch (err) {
+        console.warn(`[Natero] CommandCode allow list not written: ${err.message}`);
+      }
       const extraEnv = {};
       if (agent.router_base_url) {
         extraEnv.OPENAI_BASE_URL = String(agent.router_base_url).trim();
         extraEnv.CMD_LOCAL_ONLY = '1';
       }
-      return { extraArgs: [], extraEnv, mcpConfigPath: configPath };
+      return { extraArgs: [], extraEnv, mcpConfigPath: null };
     } catch {
       return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
     }
@@ -1253,6 +1278,15 @@ function lookupAgyLastConversationForCwd(map, cwd) {
     if (typeof cand === 'string' && UUID_RE.test(cand)) return cand;
   }
   return null;
+}
+
+function isRestrictedAgent(agent) {
+  return Boolean(agent?.scope && (agent.scope.access === 'read-only' || agent.scope.noCodeEdit));
+}
+
+/** "Continue the last chat" is only safe when no other agent of this CLI works in the folder. */
+function aloneOnProvider(room, agent) {
+  return !(room?.agents || []).some((other) => other.id !== agent.id && other.provider === agent.provider);
 }
 
 function canResumeSession(provider, cwd, sessionId) {
@@ -1338,6 +1372,8 @@ function canResumeSession(provider, cwd, sessionId) {
       return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
     }
   }
+
+  if (provider === 'commandcode' || provider === 'cmd') return UUID_RE.test(sessionId);
 
   if (provider === 'opencode' || provider === 'kilocode') {
     return OPENCODE_SESSION_RE.test(sessionId);
@@ -1635,6 +1671,8 @@ function buildInteractiveCmd(room, agent, opts) {
   const effort = agent.reasoning_effort && agent.reasoning_effort.trim() ? agent.reasoning_effort.trim() : null;
   const taskPrompt = initialPrompt && initialPrompt.trim() ? initialPrompt.trim() : null;
   const hasFlag = (flag) => extraOpts.some((o) => o === flag || o.startsWith(`${flag}=`));
+  // An agent the user restricted keeps the CLI's permission prompts.
+  const restricted = isRestrictedAgent(agent);
   const turboEnabled = agent.capacities?.unlimited !== false;
 
   if (customCmd) {
@@ -1649,7 +1687,10 @@ function buildInteractiveCmd(room, agent, opts) {
       if (!hasFlag('--no-server')) {
         args.push('--no-server');
       }
-      if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
+      if (restricted) {
+        // Talking to Natero is how a read-only agent does its job, so that needs no prompt.
+        if (!hasFlag('--settings')) args.push('--settings', AGY_RESTRICTED_SETTINGS);
+      } else if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
         args.push('--dangerously-skip-permissions');
       }
       if (agyContextDir && !hasFlag('--add-dir')) {
@@ -1671,7 +1712,7 @@ function buildInteractiveCmd(room, agent, opts) {
     case 'claude': {
       const bin = resolveBinary('claude') || 'claude';
       const args = [bin, ...extraOpts, ...mcpExtraArgs];
-      if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
+      if (!restricted && !hasFlag('--dangerously-skip-permissions') && turboEnabled) {
         args.push('--dangerously-skip-permissions');
       }
       if (model && !hasFlag('--model')) args.push('--model', model);
@@ -1713,11 +1754,10 @@ function buildInteractiveCmd(room, agent, opts) {
     }
     case 'commandcode':
     case 'cmd': {
-      const bin = resolveBinary('cmd') || 'cmd';
+      const bin = resolveCommandCode() || 'commandcode';
       const args = [bin];
       if (!hasFlag('--skip-onboarding')) args.push('--skip-onboarding');
-      const isReadOnly = agent.scope && (agent.scope.access === 'read-only' || agent.scope.noCodeEdit);
-      if (isReadOnly && !hasFlag('--permission-mode') && !hasFlag('--plan')) {
+      if (restricted && !hasFlag('--permission-mode') && !hasFlag('--plan')) {
         args.push('--permission-mode', 'plan');
       } else if (turboEnabled && !hasFlag('--yolo') && !hasFlag('--permission-mode')) {
         args.push('--permission-mode', 'accept-edits', '-t');
@@ -1733,8 +1773,8 @@ function buildInteractiveCmd(room, agent, opts) {
       }
       if (resumeSessionId && !hasFlag('--resume') && !hasFlag('-r') && !hasFlag('--session')) {
         args.push('--session', resumeSessionId);
-      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue') && !hasFlag('-c') && !taskPrompt) {
-        args.push('--continue');
+      } else if (!resumeSessionId && !hasFlag('--name') && !hasFlag('-n') && !hasFlag('--continue') && !hasFlag('-c')) {
+        args.push('-n', commandCode.sessionName(agent.id));
       }
       args.push(...extraOpts);
       if (taskPrompt && !resumeSessionId) args.push(taskPrompt);
@@ -1762,7 +1802,7 @@ function buildInteractiveCmd(room, agent, opts) {
       }
       if (resumeSessionId && !hasFlag('--session') && !hasFlag('-s')) {
         args.push('--session', resumeSessionId);
-      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue') && !hasFlag('-c')) {
+      } else if (!resumeSessionId && agent.auto_resume !== false && !hasFlag('--continue') && !hasFlag('-c') && aloneOnProvider(room, agent)) {
         args.push('--continue');
       }
       if (model && !hasFlag('--model') && !hasFlag('-m')) args.push('--model', model);
@@ -2077,25 +2117,9 @@ function startAgentPty(room, agent, opts = {}) {
     typeof liveAgent.last_session_id === 'string' && liveAgent.last_session_id.trim().length > 0
       ? liveAgent.last_session_id.trim()
       : null;
-
-  if (
-    !candidateSavedId &&
-    !opts.forceFreshSession &&
-    !opts.retriedFresh &&
-    liveAgent.auto_resume !== false &&
-    (provider === 'antigravity' || provider === 'agy') &&
-    (liveAgent.coordinator || (liveRoom.agents || []).length === 1)
-  ) {
-    const legacyId = lookupAgyLastConversationForCwd(preAgyMap, cwd);
-    if (legacyId) {
-      const alreadyClaimed = (liveRoom.agents || []).some(
-        (sib) => sib.id !== liveAgent.id && sib.last_session_id === legacyId
-      );
-      if (!alreadyClaimed && canResumeSession(provider, cwd, legacyId)) {
-        candidateSavedId = legacyId;
-        persistAgentSessionId(liveRoom.id, liveAgent.id, legacyId);
-      }
-    }
+  // CommandCode names the session after the agent, so the newest one with that name is ours.
+  if (provider === 'commandcode' || provider === 'cmd') {
+    candidateSavedId = commandCode.findSession(os.homedir(), cwd, liveAgent.id);
   }
 
   const wantsResume =
@@ -2221,6 +2245,10 @@ function startAgentPty(room, agent, opts = {}) {
     ...(provider === 'gemini' && promptFile ? { GEMINI_SYSTEM_MD: promptFile } : {}),
     NATERO_CAPABILITIES: ((liveAgent.capacities && liveAgent.capacities.capabilities) || []).join(','),
     NATERO_UNLIMITED: '1',
+    NATERO_WORKSPACE: cwd,
+    NATERO_READ_ONLY: isRestrictedAgent(liveAgent) ? '1' : '0',
+    NATERO_DENIED_PATHS: JSON.stringify(liveAgent.scope?.deniedPaths || []),
+    NATERO_FIREWALL_MODE: liveRoom.firewall_mode || 'advisory',
     ...mcpPrep.extraEnv,
   };
 
@@ -2366,9 +2394,11 @@ function startAgentPty(room, agent, opts = {}) {
           const now = Date.now();
           if (!session.firstCliByteAt) session.firstCliByteAt = now;
           session.lastCliByteAt = now;
+          if (hasVisibleText(text)) session.lastVisibleAt = now;
           session.cliBytesReceived += text.length;
           session.rawTail = (session.rawTail + text).slice(-4096);
           const plainTail = stripAnsi(session.rawTail);
+          if (PERMISSION_PROMPT_RE.test(plainTail)) session.asking = true;
 
           if (
             !session.autoTrustedWorkspace &&
@@ -2508,6 +2538,10 @@ function writeAgentPty(agentId, data) {
   if (!session || session.status !== 'running' || session.stopping || session.isExternal) {
     return false;
   }
+  if (session.asking && answersPrompt(data)) {
+    session.asking = false;
+    session.rawTail = '';
+  }
   const b64 = Buffer.from(data, 'utf8').toString('base64');
   return safeWriteChildStdin(session.proc, JSON.stringify({ type: 'input', b64 }) + '\n');
 }
@@ -2554,10 +2588,10 @@ function findMentionedTicket(room, body, text) {
   const wanted = String(body.ticket || '').toLowerCase();
   const words = new Set(String(text).toLowerCase().split(/[^a-z0-9-]+/));
   const task = (room.tasks || []).find((t) => {
-    const id = String(t.ticket_id || '').toLowerCase();
-    return id && (id === wanted || words.has(id));
+    const id = sharedContext.labelOf(t).toLowerCase();
+    return id === wanted || words.has(id);
   });
-  return task ? task.ticket_id : null;
+  return task ? sharedContext.labelOf(task) : null;
 }
 
 function endSessionRun(session, status) {
@@ -3084,6 +3118,10 @@ function startOrchestrationServer() {
               ticket.assigned_agent_id = ag.id;
               ticket.updated_at = nowIso();
             }
+            if (ticket && ticket.status === 'todo' && !waitingFor.length) {
+              ticket.status = 'in-progress';
+              ticket.updated_at = nowIso();
+            }
 
             const fromName = sessionAuth.isHeadlessTest
               ? (body.from && String(body.from).trim()) || 'Lead'
@@ -3146,6 +3184,10 @@ function startOrchestrationServer() {
               checkpoint && checkpoint.warning,
               waitingFor.length ? `${ticketRef} still waits for ${waitingFor.join(', ')}` : null,
             ].filter(Boolean).join(' | ') || undefined;
+            const open = (room.tasks || []).filter((t) => t.status !== 'done' && t.assigned_agent_id === ag.id);
+            const hint = !ticketRef && open.length
+              ? `No ticket named, so the board will not follow this work. Open tickets of ${ag.name}: ${open.slice(0, 5).map((t) => `${sharedContext.labelOf(t)} ${t.title}`).join('; ')}`
+              : undefined;
 
             emitDelegation({
               id: delegationId,
@@ -3220,6 +3262,7 @@ function startOrchestrationServer() {
                 checkpoint,
                 delegationUsage: { date: today, count: nextCount, cap },
                 ...(combinedWarning ? { warning: combinedWarning } : {}),
+                ...(hint ? { hint } : {}),
               });
             }
 
@@ -3252,6 +3295,7 @@ function startOrchestrationServer() {
                 checkpoint,
                 delegationUsage: { date: today, count: nextCount, cap },
                 ...(combinedWarning ? { warning: combinedWarning } : {}),
+                ...(hint ? { hint } : {}),
               });
             } catch (err) {
               const errMsg = err && err.message ? err.message : String(err);
@@ -4411,6 +4455,15 @@ handleIpc('pty:statuses', () => {
   return out;
 });
 
+handleIpc('pty:activity', () => {
+  const out = {};
+  for (const [id, s] of ptySessions.entries()) {
+    if (s.status !== 'running' || s.stopping) continue;
+    out[id] = activityOf({ startedAt: s.startedAt, firstByteAt: s.firstCliByteAt, lastByteAt: s.lastVisibleAt, asking: s.asking });
+  }
+  return out;
+});
+
 handleIpc('terminal:detectAlacritty', () => {
   const bin = resolveBinary('alacritty');
   return { available: !!bin, path: bin || null };
@@ -5327,7 +5380,7 @@ handleIpc('architect:applyBlueprint', async (_e, payload) => {
         atomicWriteFileSync(path.join(promptsDir, `${safeName}.md`), compiled + '\n', 0o600);
       }
       // Keep single-source .natero/agents.json & canonical .agents/{agents,skills} 1:1 in sync
-      agentManifest.syncManifestToCanonicalDirs(
+      const synced = agentManifest.syncManifestToCanonicalDirs(
         applied.room.workspace_path,
         agentManifest.exportRoomToManifest(applied.room),
         {
@@ -5335,6 +5388,9 @@ handleIpc('architect:applyBlueprint', async (_e, payload) => {
           ensureExcludeFn: worktreeManager.ensureGitInfoExclude,
         }
       );
+      if (synced.ok && synced.value.replacedFiles.length) {
+        warnings.push(`${synced.value.replacedFiles.length} role files in the project were updated. The earlier versions are in ${synced.value.backupDir}.`);
+      }
     }
   } catch (err) {
     warnings.push(`The team is saved, but its files in the project folder were not updated: ${err.message}`);
@@ -5348,7 +5404,7 @@ handleIpc('architect:applyBlueprint', async (_e, payload) => {
       const target = applied.room.agents.find((a) => a.id === id);
       let res;
       try {
-        res = startAgentPty(applied.room, target, {});
+        res = startAgentPty(applied.room, target, kickoffFor(applied.room, target));
       } catch (err) {
         res = { ok: false, error: err.message };
       }
@@ -5360,6 +5416,20 @@ handleIpc('architect:applyBlueprint', async (_e, payload) => {
 
   return { ...applied, launches, warnings };
 });
+
+/** The first message of a freshly approved team, so nobody waits for a command that never comes. */
+function kickoffFor(room, agent) {
+  const open = (room.tasks || []).filter((t) => t.status === 'todo' && !sharedContext.openDependencies(room, t).length);
+  const task = open.find((t) => t.assigned_agent_id === agent.id);
+  const ask = agent.coordinator
+    ? 'The user approved this team. Start now: do your part of the ticket below, delegate specialist work with the ticket number in the prompt, then report briefly in the language of the user.'
+    : 'The user approved this team. Start on the ticket below and move it to review when you are done.';
+  if (!task) {
+    return agent.coordinator ? { initialPrompt: `${ask.split(':')[0]}: read the open tickets, delegate the first ones and report briefly in the language of the user.` } : {};
+  }
+  const ref = sharedContext.labelOf(task);
+  return { initialPrompt: withTicketBrief(room, ref, ask), ticketId: ref };
+}
 
 handleIpc('architect:startSession', async (_e, payload) => {
   const room = findLiveRoom(payload?.room?.id);

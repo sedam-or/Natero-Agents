@@ -112,14 +112,6 @@ export const NateroMascot: React.FC<Props> = ({
     onInteract?.(next);
   };
 
-  const selectMood = (next: MascotMood, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setInternalMood(next);
-    setQuoteIdx((q) => q + 1);
-    setBurstKey((k) => k + 1);
-    onInteract?.(next);
-  };
-
   const renderAnimatedSvg = (size: number) => (
     <svg
       width={size}
@@ -347,23 +339,6 @@ export const NateroMascot: React.FC<Props> = ({
 
         <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
           Less Building, More Shipping. Each agent keeps its own chat-session history, injected MCP tools, custom prompt, and memory — pick a project to resume right where you left off.
-        </div>
-
-        <div className="mascot-mood-bar" onClick={(e) => e.stopPropagation()}>
-          <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-            Mood:
-          </span>
-          {MOOD_LIST.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={`mascot-mood-chip ${activeMood === m.id ? 'active' : ''}`}
-              onClick={(e) => selectMood(m.id, e)}
-            >
-              <span>{m.emoji}</span>
-              <span>{m.label}</span>
-            </button>
-          ))}
         </div>
       </div>
     </section>

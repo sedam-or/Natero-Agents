@@ -1,5 +1,6 @@
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import React, { useMemo, useState } from 'react';
+import { useGuide } from '../utils/useGuide';
 import {
   ArrowRight,
   Brain,
@@ -252,7 +253,7 @@ export const AgentStudio: React.FC<Props> = ({
   const providerMeta = PROVIDER_PRESETS.find((p) => p.id === agent.provider);
   const bestAiCli = bestDetectedAiProvider(detectedClis);
   const autoResumeOn = agent.auto_resume !== false;
-  const [showStudioGuide, setShowStudioGuide] = useState(true);
+  const [showStudioGuide, closeShowStudioGuide] = useGuide('studio');
   const [proxyProbeMsg, setProxyProbeMsg] = useState<string | null>(null);
 
   const bootTokens = Math.ceil(effectivePreview.length / 4);
@@ -292,7 +293,7 @@ export const AgentStudio: React.FC<Props> = ({
               <strong>Agent Studio Guide (Full Agnostic Control):</strong> Configure Persona, System Prompt ({bootTokens.toLocaleString()} tok), Division Bulkhead, CLI Engine (incl. <strong>CommandCode CLI</strong>), and <strong>OmniRoute/9Router Auto-Switch Failover</strong>. Changes save live; restart any active CLI session to load updated boot prompts.
             </span>
           </div>
-          <button type="button" className="natero-orient-close" onClick={() => setShowStudioGuide(false)}>
+          <button type="button" className="natero-orient-close" onClick={closeShowStudioGuide}>
             Hide Guide
           </button>
         </div>

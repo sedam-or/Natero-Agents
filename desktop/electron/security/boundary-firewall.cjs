@@ -372,50 +372,6 @@ function evaluateHandoffBreaker({ history = [], fromAgent = '', toAgent = '', ma
   };
 }
 
-function buildPreToolUseHooks({ agents = [], firewallMode = 'advisory' } = {}) {
-  const mode = FIREWALL_MODES.has(firewallMode) ? firewallMode : 'advisory';
-  const tierCAgents = (Array.isArray(agents) ? agents : [])
-    .filter((a) => String(a.dataTier || a.data_tier || '').toUpperCase() === 'C' || a.provider === 'freebuff')
-    .map((a) => a.id || a.name);
-
-  return {
-    schemaVersion: '2.0.0',
-    managedBy: 'natero',
-    firewallMode: mode,
-    hooks: {
-      PreToolUse: [
-        {
-          id: 'natero-secret-guard',
-          matcher: 'Read|Edit|Write|Bash',
-          action: mode === 'strict' ? 'block' : 'warn',
-          denyPatterns: DEFAULT_SENSITIVE_PATTERNS,
-          message: 'Natero Boundary Guard: direct access to .env, keys, or credential files is restricted.',
-        },
-        ...(tierCAgents.length > 0
-          ? [
-              {
-                id: 'natero-tier-c-airgap',
-                matcher: 'Read|Edit|Write|Bash',
-                agents: tierCAgents,
-                action: mode === 'strict' ? 'block' : 'warn',
-                denyPatterns: DEFAULT_TIER_C_DENY,
-                message: 'Natero Tier-C Airgap: non-ZDR agent restricted to public/allowed paths only.',
-              },
-            ]
-          : []),
-      ],
-      PostToolUse: [
-        {
-          id: 'natero-audit-marker',
-          matcher: 'Edit|Write',
-          action: 'log',
-          message: 'Record touched file for Preview Studio & Worktree Diff tracking.',
-        },
-      ],
-    },
-  };
-}
-
 function parseFuzzyAgentOutput(rawText) {
   const text = String(rawText || '').trim();
   if (!text) {
@@ -497,6 +453,5 @@ module.exports = {
   evaluatePathAccess,
   scrubEnvForAgent,
   evaluateHandoffBreaker,
-  buildPreToolUseHooks,
   parseFuzzyAgentOutput,
 };
