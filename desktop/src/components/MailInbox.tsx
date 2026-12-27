@@ -60,7 +60,7 @@ export const MailInbox: React.FC<Props> = ({
   onCaptureCeoReport,
   onOpenConsoleForAgent,
 }) => {
-  const [from, setFrom] = useState(selectedAgent?.name || 'Boss');
+  const [from, setFrom] = useState('Boss');
   const [to, setTo] = useState('inbox');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -137,7 +137,7 @@ export const MailInbox: React.FC<Props> = ({
             <div className="field">
               <label>From</label>
               <select className="select" value={from} onChange={(e) => setFrom(e.target.value)}>
-                <option value="Boss">Boss (Human)</option>
+                <option value="Boss">You</option>
                 {room.agents.map((a) => (
                   <option key={a.id} value={a.name}>
                     {a.name}
@@ -183,7 +183,7 @@ export const MailInbox: React.FC<Props> = ({
               className="btn btn-primary"
               disabled={!subject.trim() || !body.trim()}
               onClick={handleSend}
-              data-tip="Send Mail|Deliver structured message to the selected agent or room inbox"
+              data-tip="Send Mail|An agent gets it now and is started if it is not running, which uses your CLI quota. Mail to inbox is only saved here."
             >
               <Send size={13} /> Send Mail
             </button>
@@ -306,7 +306,7 @@ export const MailInbox: React.FC<Props> = ({
                       </span>
                       <strong style={{ fontSize: 13 }}>{rep.title}</strong>
                     </div>
-                    <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                    <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                       {formatRelativeTime(rep.created_at)}
                     </span>
                   </div>
@@ -323,7 +323,7 @@ export const MailInbox: React.FC<Props> = ({
                     </ul>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                       {rep.disk_path ? rep.disk_path : `id:${rep.id}`}
                     </span>
                     <button
@@ -365,7 +365,7 @@ export const MailInbox: React.FC<Props> = ({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: 12.8 }}>{m.subject}</strong>
+                        <strong style={{ fontSize: 13 }}>{m.subject}</strong>
                         {m.status === 'waked' && <span className="mini-chip live">Waked · Read</span>}
                         {m.status === 'accepted' && <span className="mini-chip live">Accepted</span>}
                         {m.status === 'rejected' && <span className="mini-chip warn">Rejected · Revision Sent</span>}
@@ -377,7 +377,7 @@ export const MailInbox: React.FC<Props> = ({
                         )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                           {formatRelativeTime(m.created_at)}
                         </span>
                         <button
@@ -412,7 +412,7 @@ export const MailInbox: React.FC<Props> = ({
                     <div className="mono" style={{ fontSize: 11, color: 'var(--accent-hi)' }}>
                       {m.from} → {m.to}
                     </div>
-                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 12.4 }}>{m.body}</div>
+                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 12.5 }}>{m.body}</div>
                     {m.decision_note && (
                       <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', fontStyle: 'italic' }}>
                         Decision note: {m.decision_note}

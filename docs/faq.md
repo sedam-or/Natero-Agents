@@ -1,4 +1,4 @@
-# ❓ Frequently Asked Questions (FAQ)
+# Frequently Asked Questions (FAQ)
 
 **Navigation:** [Docs Home](./index.md) · [← Troubleshooting](./troubleshooting.md)
 
@@ -24,11 +24,19 @@ Official binary releases focus on **Linux x64 (`.AppImage`)** and **Windows 11/1
 
 ### Which AI CLIs work with Natero?
 
-Natero auto-detects local CLIs in your `PATH`, including Antigravity CLI (`agy`), Claude Code (`claude`), Codex (`codex`), OpenCode (`opencode`), Gemini CLI (`gemini`), Kiro (`kiro-cli`), Aider (`aider`), GitHub Copilot CLI (`copilot`), Goose (`goose`), Qwen (`qwen`), plus native OS shells (`bash`/`zsh`/`fish` on Linux, `pwsh`/`powershell`/`wsl`/`cmd` on Windows).
+Natero finds the CLIs in your `PATH`, including CommandCode (`cmd`), Antigravity CLI (`agy`), Claude Code (`claude`), Codex (`codex`), OpenCode (`opencode`), Gemini CLI (`gemini`), Kiro (`kiro-cli`), Aider (`aider`), GitHub Copilot CLI (`copilot`), Goose (`goose`), Qwen (`qwen`), plus native OS shells (`bash`/`zsh`/`fish` on Linux, `pwsh`/`powershell`/`wsl`/`cmd` on Windows).
 
 ### Do I need Python installed on Windows?
 
 No. Windows uses the zero-Python **`natero-ctl.cmd`** client over Named Pipes and native PowerShell / ConPTY (when `node-pty` is available) or piped PowerShell fallback.
+
+### Are the agents allowed to do anything?
+
+Agents that may write files start with the permission prompts of their CLI switched off, except on CommandCode, where risky commands always ask. Read-only agents keep the prompts. You can change both for each agent in **Studio**. Work happens in the ticket's own copy of the project, and your branch changes only when you choose **Merge**.
+
+### Is there a macOS version?
+
+No.
 
 ## Maintenance & Privacy
 

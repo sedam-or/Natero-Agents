@@ -1,6 +1,7 @@
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  MoreHorizontal,
   AlertTriangle,
   ArrowRight,
   BookmarkPlus,
@@ -46,8 +47,8 @@ interface Props {
   statusByAgent: Record<string, AgentRunStatus>;
   sessionMetaByAgent: Record<string, AgentSessionMeta>;
   delegationByAgent: Record<string, AgentDelegationEvent>;
-  pendingInitialPrompt: Record<string, string>;
-  onConsumeInitialPrompt: (agentId: string) => void;
+  undelivered: Record<string, { text: string; error: string }>;
+  onSendMessage: (agent: Agent, text: string) => Promise<boolean>;
   onSelectAgent: (id: string) => void;
   onOpenWizard: () => void;
   onOpenStudio: () => void;
@@ -68,8 +69,8 @@ export const ConsoleWorkspace: React.FC<Props> = ({
   statusByAgent,
   sessionMetaByAgent,
   delegationByAgent,
-  pendingInitialPrompt,
-  onConsumeInitialPrompt,
+  undelivered,
+  onSendMessage,
   onSelectAgent,
   onOpenWizard,
   onOpenStudio,
@@ -80,6 +81,20 @@ export const ConsoleWorkspace: React.FC<Props> = ({
 }) => {
   const [gridMode, setGridMode] = useState(false);
   const [showQuickBar, setShowQuickBar] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [menuOpen]);
   const [quickInput, setQuickInput] = useState('');
   const [dismissedShellBanner, setDismissedShellBanner] = useState<Record<string, boolean>>({});
   const [alacrittyAvailable, setAlacrittyAvailable] = useState(false);
@@ -100,10 +115,10 @@ export const ConsoleWorkspace: React.FC<Props> = ({
           No agents in {room.name} yet
         </div>
         <div style={{ maxWidth: 380 }}>
-          Assemble your unlimited team and choose which local CLI each agent runs.
+          Use “Set up team” above to have it proposed for you, or choose the roles and CLIs yourself.
         </div>
-        <button type="button" className="btn btn-primary" onClick={onOpenWizard}>
-          Choose Roles &amp; Launch CLI
+        <button type="button" className="btn" onClick={onOpenWizard}>
+          Pick roles manually
         </button>
       </div>
     );
@@ -158,18 +173,7 @@ export const ConsoleWorkspace: React.FC<Props> = ({
     const text = quickInput.trim();
     if (!text) return;
     setQuickInput('');
-    if (activeStatus !== 'running') {
-      await window.nateroAPI.ptyStart({
-        room,
-        agent: selectedAgent,
-        initialPrompt: text,
-      });
-    } else {
-      await window.nateroAPI.ptyWrite({
-        agentId: selectedAgent.id,
-        data: `${text}\r`,
-      });
-    }
+    await onSendMessage(selectedAgent, text);
   };
 
   const handleCopyBuffer = async () => {
@@ -281,62 +285,22 @@ export const ConsoleWorkspace: React.FC<Props> = ({
 
         <div className="console-toolbar-actions">
           {activeStatus === 'running' ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => handleStartOrRestart(selectedAgent, true, true)}
-                title="Start a brand-new conversation (skips auto-resume)"
-              >
-                <MessageSquarePlus size={12} /> New Chat
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => handleStartOrRestart(selectedAgent, true, false)}
-                title="Restart interactive CLI session"
-              >
-                <RotateCw size={12} /> Restart
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                onClick={() => handleStop(selectedAgent)}
-                title="Stop CLI process"
-              >
-                <Square size={11} /> Stop
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => handleStartOrRestart(selectedAgent, true, false)}
-              >
-                <Play size={12} /> Start CLI
-              </button>
-              {selectedAgent.last_session_id && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => handleStartOrRestart(selectedAgent, true, true)}
-                  title="Start a fresh conversation instead of resuming"
-                >
-                  <MessageSquarePlus size={12} /> New Chat
-                </button>
-              )}
-            </>
-          )}
-
-          {room.agents.length > 1 && (
             <button
               type="button"
-              className={`btn btn-sm ${gridMode ? 'btn-primary' : ''}`}
-              onClick={() => setGridMode((g) => !g)}
-              title="Toggle split multi-terminal grid"
+              className="btn btn-sm btn-danger"
+              onClick={() => handleStop(selectedAgent)}
+              title="Stop CLI process"
             >
-              <LayoutGrid size={12} /> {gridMode ? 'Single' : `Grid (${room.agents.length})`}
+              <Square size={11} /> Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => handleStartOrRestart(selectedAgent, true, false)}
+              title={selectedAgent.last_session_id ? 'Continue the last conversation' : 'Start this agent'}
+            >
+              <Play size={12} /> Start CLI
             </button>
           )}
 
@@ -349,40 +313,57 @@ export const ConsoleWorkspace: React.FC<Props> = ({
             <MessageSquare size={12} /> Prompt
           </button>
 
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onOpenStudio}
-            title="Customize agent in Agent Studio"
-          >
-            <Sliders size={14} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={handleCopyBuffer}
-            title="Copy terminal output"
-          >
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={handleMemorize}
-            title="Save terminal output tail to agent memory"
-          >
-            <BookmarkPlus size={14} />
-          </button>
-          {alacrittyAvailable && (
+          {gridMode && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setGridMode(false)}>
+              <LayoutGrid size={12} /> Single view
+            </button>
+          )}
+
+          <div className="topbar-more-wrap" ref={menuRef}>
             <button
               type="button"
               className="btn btn-sm"
-              onClick={handleOpenAlacritty}
-              title={`Open ${selectedAgent.name} in external transparent Alacritty 0.17 (${theme})`}
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-label="More terminal actions"
+              title="More terminal actions"
             >
-              <ExternalLink size={12} /> Alacritty
+              <MoreHorizontal size={14} />
             </button>
-          )}
+            {menuOpen && (
+              <div className="topbar-more-menu" role="menu" onClick={() => setMenuOpen(false)}>
+                {activeStatus === 'running' && (
+                  <button type="button" role="menuitem" className="topbar-more-item" onClick={() => handleStartOrRestart(selectedAgent, true, false)}>
+                    <RotateCw size={13} /> Restart CLI
+                  </button>
+                )}
+                {(activeStatus === 'running' || selectedAgent.last_session_id) && (
+                  <button type="button" role="menuitem" className="topbar-more-item" onClick={() => handleStartOrRestart(selectedAgent, true, true)}>
+                    <MessageSquarePlus size={13} /> New chat
+                  </button>
+                )}
+                {room.agents.length > 1 && !gridMode && (
+                  <button type="button" role="menuitem" className="topbar-more-item" onClick={() => setGridMode(true)}>
+                    <LayoutGrid size={13} /> Show all {room.agents.length} terminals
+                  </button>
+                )}
+                <button type="button" role="menuitem" className="topbar-more-item" onClick={onOpenStudio}>
+                  <Sliders size={13} /> Agent settings
+                </button>
+                <button type="button" role="menuitem" className="topbar-more-item" onClick={handleCopyBuffer}>
+                  <Copy size={13} /> Copy output
+                </button>
+                <button type="button" role="menuitem" className="topbar-more-item" onClick={handleMemorize}>
+                  <BookmarkPlus size={13} /> Save output to memory
+                </button>
+                {alacrittyAvailable && (
+                  <button type="button" role="menuitem" className="topbar-more-item" onClick={handleOpenAlacritty}>
+                    <ExternalLink size={13} /> Open in Alacritty
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -442,6 +423,25 @@ export const ConsoleWorkspace: React.FC<Props> = ({
               Retry
             </button>
           </div>
+        </div>
+      )}
+
+      {undelivered[selectedAgent.id] && (
+        <div className="terminal-error-banner" role="alert">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+            <span style={{ wordBreak: 'break-word' }}>
+              <strong>Not delivered:</strong> “{undelivered[selectedAgent.id].text.slice(0, 160)}” ({undelivered[selectedAgent.id].error})
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            style={{ flexShrink: 0 }}
+            onClick={() => void onSendMessage(selectedAgent, undelivered[selectedAgent.id].text)}
+          >
+            Send again
+          </button>
         </div>
       )}
 
@@ -553,8 +553,6 @@ export const ConsoleWorkspace: React.FC<Props> = ({
                 status={st}
                 theme={theme}
                 autoStart={isFocused || st === 'running'}
-                initialPrompt={pendingInitialPrompt[ag.id]}
-                onConsumedInitialPrompt={() => onConsumeInitialPrompt(ag.id)}
               />
             </div>
           );

@@ -575,7 +575,7 @@ function validateSecretRef(secretRef) {
     return {
       ok: false,
       code: 'RAW_SECRET_FORBIDDEN',
-      error: 'Never paste raw API tokens; use a Zero-Read Secret Broker ref (env://VAR, op://..., infisical://..., doppler://..., vault://..., aws-sm://...)',
+      error: 'Do not paste the token itself. Put it in an environment variable and enter its name, for example env://JIRA_API_TOKEN',
     };
   }
   if (!/^(?:infisical|doppler|op|aws-sm|vault|bws|openbao|akeyless|env|keyring):\/\/?[A-Za-z0-9._:/-]+$/i.test(ref)) {

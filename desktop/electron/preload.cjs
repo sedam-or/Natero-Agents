@@ -4,9 +4,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const api = {
   loadState: () => ipcRenderer.invoke('state:load'),
-  saveState: (state) => ipcRenderer.invoke('state:save', state),
+  saveState: (payload) => ipcRenderer.invoke('state:save', payload),
+  stateRecovery: () => ipcRenderer.invoke('state:recovery'),
+  restoreState: (backupId) => ipcRenderer.invoke('state:restore', backupId),
   statePath: () => ipcRenderer.invoke('state:path'),
   detectClis: () => ipcRenderer.invoke('cli:detect'),
+  listModels: (provider) => ipcRenderer.invoke('cli:models', provider),
   getGitBranch: (dir) => ipcRenderer.invoke('git:branch', dir),
   materializeMemory: (room) => ipcRenderer.invoke('memory:materialize', room),
   pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pickFolder', defaultPath),
@@ -19,6 +22,7 @@ const api = {
   ptyStop: (agentId) => ipcRenderer.invoke('pty:stop', agentId),
   ptyBuffer: (agentId) => ipcRenderer.invoke('pty:buffer', agentId),
   ptyStatuses: () => ipcRenderer.invoke('pty:statuses'),
+  ptyActivity: () => ipcRenderer.invoke('pty:activity'),
   detectAlacritty: () => ipcRenderer.invoke('terminal:detectAlacritty'),
   openAlacritty: (payload) => ipcRenderer.invoke('terminal:openAlacritty', payload),
   browserSetVisible: (visible) => ipcRenderer.invoke('browser:setVisible', visible),
@@ -95,6 +99,7 @@ const api = {
     searchProject: (payload) => ipcRenderer.invoke('m4:searchProject', payload),
     diagnoseWindowsOnboarding: (payload) => ipcRenderer.invoke('m4:diagnoseWindowsOnboarding', payload),
   },
+  sendAgentMessage: (payload) => ipcRenderer.invoke('agents:message', payload),
   architect: {
     buildContext: (payload) => ipcRenderer.invoke('architect:buildContext', payload),
     parseBlueprint: (payload) => ipcRenderer.invoke('architect:parseBlueprint', payload),
@@ -108,6 +113,24 @@ const api = {
       return () => ipcRenderer.removeListener('architect:proposal', handler);
     },
   },
+  memory: {
+    decide: (payload) => ipcRenderer.invoke('memory:decide', payload),
+  },
+  tasks: {
+    update: (payload) => ipcRenderer.invoke('tasks:update', payload),
+  },
+  approvals: {
+    decide: (payload) => ipcRenderer.invoke('approvals:decide', payload),
+  },
+  runs: {
+    interrupted: (roomId) => ipcRenderer.invoke('runs:interrupted', roomId),
+    resume: (payload) => ipcRenderer.invoke('runs:resume', payload),
+    dismiss: (payload) => ipcRenderer.invoke('runs:dismiss', payload),
+  },
+  roles: {
+    scan: (roomId) => ipcRenderer.invoke('roles:scan', roomId),
+    apply: (payload) => ipcRenderer.invoke('roles:apply', payload),
+  },
   orchestration: {
     handoff: (payload) => ipcRenderer.invoke('orchestration:handoff', payload),
     manifestSync: (payload) => ipcRenderer.invoke('orchestration:manifestSync', payload),
@@ -115,6 +138,9 @@ const api = {
     worktreeEnsure: (payload) => ipcRenderer.invoke('orchestration:worktreeEnsure', payload),
     worktreeList: (payload) => ipcRenderer.invoke('orchestration:worktreeList', payload),
     worktreeReap: (payload) => ipcRenderer.invoke('orchestration:worktreeReap', payload),
+    unmergedTickets: (roomId) => ipcRenderer.invoke('orchestration:unmergedTickets', roomId),
+    ticketChanges: (payload) => ipcRenderer.invoke('orchestration:ticketChanges', payload),
+    mergeTickets: (payload) => ipcRenderer.invoke('orchestration:mergeTickets', payload),
     worktreeRemove: (payload) => ipcRenderer.invoke('orchestration:worktreeRemove', payload),
   },
   milestones: {
@@ -147,6 +173,7 @@ const api = {
   },
   preview: {
     discover: (payload) => ipcRenderer.invoke('preview:discover', payload),
+    openPage: (payload) => ipcRenderer.invoke('preview:openPage', payload),
     readFile: (payload) => ipcRenderer.invoke('preview:readFile', payload),
     getGitHead: (payload) => ipcRenderer.invoke('preview:getGitHead', payload),
     sendRevision: (payload) => ipcRenderer.invoke('preview:sendRevision', payload),
@@ -164,11 +191,20 @@ const api = {
     getStatus: (roomId) => ipcRenderer.invoke('failover:status', roomId),
     probeProxy: (baseUrl) => ipcRenderer.invoke('failover:probeProxy', baseUrl),
     resetCooldown: (routeKey) => ipcRenderer.invoke('failover:resetCooldown', routeKey),
-    triggerWarmHandoff: (roomId, agentId) => ipcRenderer.invoke('failover:triggerWarmHandoff', { roomId, agentId }),
+    switchCli: (roomId, agentId) => ipcRenderer.invoke('failover:switchCli', { roomId, agentId }),
+    onNotice: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('failover:notice', handler);
+      return () => ipcRenderer.removeListener('failover:notice', handler);
+    },
   },
   insights: {
     getDashboard: (roomId, rangeDays) => ipcRenderer.invoke('insights:getDashboard', { roomId, rangeDays }),
-    syncSources: (roomId) => ipcRenderer.invoke('insights:syncSources', roomId),
+    onChanged: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('insights:changed', handler);
+      return () => ipcRenderer.removeListener('insights:changed', handler);
+    },
     proposeMutation: (payload) => ipcRenderer.invoke('insights:proposeMutation', payload),
     confirmMutation: (payload) => ipcRenderer.invoke('insights:confirmMutation', payload),
   },
@@ -177,10 +213,9 @@ const api = {
   },
   knowledge: {
     getVaultStatus: (roomId) => ipcRenderer.invoke('knowledge:getVaultStatus', roomId),
-    linkVault: (payload) => ipcRenderer.invoke('knowledge:linkVault', payload),
-    syncVault: (roomId) => ipcRenderer.invoke('knowledge:syncVault', roomId),
+    openVault: (roomId) => ipcRenderer.invoke('knowledge:openVault', roomId),
     exportCanvas: (roomId) => ipcRenderer.invoke('knowledge:exportCanvas', roomId),
-    searchHybrid: (payload) => ipcRenderer.invoke('knowledge:searchHybrid', payload),
+    search: (payload) => ipcRenderer.invoke('knowledge:search', payload),
   },
   doctor: {
     run: (roomId, scope) => ipcRenderer.invoke('doctor:run', { roomId, scope }),

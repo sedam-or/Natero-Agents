@@ -1,52 +1,48 @@
-# 🎓 Tutorial: Your First Multi-Agent Project
+# Your first project
 
-Learn how to launch a multi-agent workspace, delegate tasks automatically from a Coordinator agent, and resume conversations without losing context.
+You will have a small team build one page, review it, and merge it. This takes about 15 minutes, most of it waiting, and uses the quota of your CLIs.
 
-**Navigation:** [🏠 Docs Home](../index.md) · [← ⚡ Getting Started](../getting-started.md) · **Next:** [🧩 Multi-Agent Workflows →](../guides/multi-agent-workflows.md)
+**Navigation:** [Docs Home](../index.md) · [Getting started](../getting-started.md) · [Working with a team](../guides/multi-agent-workflows.md)
 
-![Natero Live Multi-Agent Terminal](../assets/natero-workspace-light.png)
+## Before you start
 
-## What You Will Build
+- Natero is installed, and you are signed in to at least one AI CLI.
+- You have a folder with a Git repository that has at least one commit. For a new folder:
 
-A local workspace with **three coordinated agents**:
+  ```bash
+  mkdir harbor-books && cd harbor-books
+  echo "# Harbor Books: a small bookshop that hosts readings" > README.md
+  git init && git add . && git commit -m "Start"
+  ```
 
-1. **Lead (Coordinator)** — Plans tasks and delegates work to specialist agents.
-2. **Developer** — Implements code changes in the repository.
-3. **QA Engineer** — Runs checks, reviews diffs, and reports regressions.
+## 1. Open the folder
 
-## Step 1: Open a Repository
+Choose **Open Project Folder** (`Ctrl+O`). The status line says that the project has no team yet.
 
-1. Launch **Natero**.
-2. Click **Open Project Folder** (`Ctrl+O`) and select any local folder or Git repository.
-3. Natero stores project metadata locally inside your user data directory (`~/.local/share/natero` on Linux, `%APPDATA%\natero` on Windows). Your source code never leaves your machine.
+## 2. Describe the work
 
-## Step 2: Configure Your Agents
+Choose **Set up team**, select a CLI, and write what you want. For example:
 
-1. Open the **Studio** tab (`Ctrl+2`).
-2. Click **+ Add** in the sidebar to add an agent if needed.
-3. For each agent, set:
-   - **Role** (e.g., `coordinator`, `developer`, `qa`).
-   - **Provider / CLI** (pick any installed CLI from the dropdown, or native OS `shell`).
-   - **System Prompt** (concise instructions describing responsibilities and boundaries).
-   - **Memory Mode** (`read-write` for active collaboration or `read-only` for reviewers).
-   - **Auto-Resume** (enabled by default so reopening the project restores the exact prior session ID).
+> Propose a team for an events page: a lead that coordinates, a frontend engineer who writes `site/`, a content editor who writes `site/events.json`, and a tester who writes `tests/`. Three small tickets. The page waits for the data, and the tests wait for the page.
 
-## Step 3: Launch & Delegate Live
+![The proposal](../assets/natero-v230-proposal.webp)
 
-1. Switch to **Live CLI** (`Ctrl+1`).
-2. Select **Lead** and click **Start CLI**.
-3. Every agent spawned inside Natero receives:
-   - Native **`natero` MCP tools** (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `memory_*`, `tasks_*`, `mail_*`).
-   - The **`natero-ctl`** shell fallback pre-wired in `PATH`.
-4. Ask Lead to delegate a concrete task (for example: *"Ask QA to inspect our latest test output and summarize any flaky checks"*).
-5. Watch the target agent boot automatically in its own terminal tab and execute the composed prompt immediately.
+Read what each agent may touch. Then choose **Approve & Launch**.
 
-## Step 4: Test Session Auto-Resume
+## 3. Follow the status line
 
-1. Close the project or quit Natero cleanly.
-2. Reopen Natero and select the same project.
-3. Active agents automatically reconnect to their persisted session IDs rather than starting blank conversations.
+The board opens under **Cockpit → Milestones & Kanban**. The first ticket moves to **In Progress**. If an agent asks for permission, choose **Answer** and reply in its terminal.
 
----
+## 4. Review the first ticket
 
-**Navigation:** [Docs Home](../index.md) · [← Getting Started](../getting-started.md) · **Next:** [Multi-Agent Workflows →](../guides/multi-agent-workflows.md)
+When a ticket is ready, choose **Review**. Open **Show the changes**, then **Approve** it or send it back with a note. The next ticket starts with the files of the first one.
+
+## 5. Merge and look at it
+
+When the tickets are done, choose **Merge**. The files are now in your project folder and nothing has been pushed. Open **Hub → Preview Studio** to see the page.
+
+![The page in Preview Studio](../assets/natero-v230-preview.webp)
+
+## If you close Natero in between
+
+Open the project again. Tickets that were interrupted are listed with what was already finished. Choose **Continue** to go on.

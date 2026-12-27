@@ -106,7 +106,6 @@ export function M2ControlPanel({ onClose }: Props) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Shield size={18} color="var(--accent)" />
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Security &amp; CLI Hub</h2>
-            <span className="mini-chip">v0.2.0 · M2</span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close Security & CLI Hub">
             <X size={16} />
@@ -118,13 +117,13 @@ export function M2ControlPanel({ onClose }: Props) {
             <Terminal size={13} /> CLI Hub ({clis.length})
           </button>
           <button type="button" role="tab" aria-selected={tab === 'policy'} className={`tab-btn ${tab === 'policy' ? 'active' : ''}`} onClick={() => setTab('policy')}>
-            <Shield size={13} /> Turbo Policy
+            <Shield size={13} /> Command rules
           </button>
           <button type="button" role="tab" aria-selected={tab === 'brokers'} className={`tab-btn ${tab === 'brokers' ? 'active' : ''}`} onClick={() => setTab('brokers')}>
-            <KeyRound size={13} /> Secret Brokers ({brokers.length})
+            <KeyRound size={13} /> Secret stores ({brokers.length})
           </button>
           <button type="button" role="tab" aria-selected={tab === 'safety'} className={`tab-btn ${tab === 'safety' ? 'active' : ''}`} onClick={() => setTab('safety')}>
-            <Database size={13} /> Safety Lab
+            <Database size={13} /> Safety tests
           </button>
         </div>
 
@@ -227,7 +226,7 @@ export function M2ControlPanel({ onClose }: Props) {
               <div className="m2-banner ok">
                 <KeyRound size={14} />
                 <div>
-                  <strong>Zero-Read Secret Broker Architecture</strong>
+                  <strong>How secrets are handled</strong>
                   <div className="m2-subtext">
                     Secrets are injected ephemerally into sanitized child environments and masked in stdout/stderr/MCP/logs (raw, URL-encoded, Base64, token regexes). Never written to disk.
                   </div>

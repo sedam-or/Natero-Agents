@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useGuide } from '../utils/useGuide';
 import {
   Activity,
   FileCode2,
@@ -33,7 +34,6 @@ interface Props {
   statusByAgent: Record<string, AgentRunStatus>;
   renderLiveCli: () => React.ReactNode;
   onNotify: (msg: string) => void;
-  onOpenStudioFailover?: () => void;
 }
 
 function isEngineeringAgent(a: Agent): boolean {
@@ -48,15 +48,13 @@ export const EngineeringPane: React.FC<Props> = ({
   statusByAgent,
   renderLiveCli,
   onNotify,
-  onOpenStudioFailover,
 }) => {
   const [subTab, setSubTab] = useState<EngSubTab>('cli');
   const [sdlc, setSdlc] = useState<SdlcSnapshot | null>(null);
   const [worktrees, setWorktrees] = useState<Array<{ id?: string; ticketId?: string; agentId?: string; branchName: string; worktreePath: string; status: string }>>([]);
   const [showWorktreeModal, setShowWorktreeModal] = useState(false);
-  const [failoverSummary, setFailoverSummary] = useState<{ proxyAlive: boolean; openCount: number; nodeVer?: string } | null>(null);
   const [loadingSdlc, setLoadingSdlc] = useState(false);
-  const [showExplain, setShowExplain] = useState(true);
+  const [showExplain, closeShowExplain] = useGuide('engineering');
 
   const engAgents = useMemo(() => room.agents.filter(isEngineeringAgent), [room.agents]);
   const engAgentIds = useMemo(() => new Set(engAgents.map((a) => a.id)), [engAgents]);
@@ -90,18 +88,6 @@ export const EngineeringPane: React.FC<Props> = ({
           setWorktrees((wres.leases || []).filter((l: any) => l.status !== 'removed'));
         }
       }
-      const fApi = (window.nateroAPI as any)?.failover;
-      if (fApi?.getStatus) {
-        const fres = await fApi.getStatus(room.id);
-        if (fres?.ok) {
-          const openCount = (fres.routes || []).filter((r: any) => r.state === 'OPEN_COOLDOWN' || r.state === 'EXHAUSTED_ALL').length;
-          setFailoverSummary({
-            proxyAlive: Boolean(fres.proxyAlive),
-            openCount,
-            nodeVer: fres.nodeRuntime?.version,
-          });
-        }
-      }
     } finally {
       setLoadingSdlc(false);
     }
@@ -118,10 +104,10 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="natero-orient-left">
             <ShieldCheck size={14} />
             <span>
-              <strong>Engineering SDLC Bulkhead:</strong> Strictly isolated from Business/Ads/GTM context so coding agents suffer zero context rot. Control Live CLIs, Git branches, 24h worktrees, draft changelogs, and technical handoffs here.
+              Coding work lives here: live terminals, branches and handoffs. Business and marketing stay in Cockpit, so coding agents are not distracted by them.
             </span>
           </div>
-          <button type="button" className="natero-orient-close" onClick={() => setShowExplain(false)}>
+          <button type="button" className="natero-orient-close" onClick={closeShowExplain}>
             Got it
           </button>
         </div>
@@ -145,44 +131,24 @@ export const EngineeringPane: React.FC<Props> = ({
         </div>
 
         <div className="eng-status-right">
-          <button
-            type="button"
-            className="eng-failover-pill"
-            onClick={() => onOpenStudioFailover?.()}
-            title="Inspect OmniRoute / 9Router Auto-Switch Failover policy in Studio"
-          >
-            <Zap size={12} />
-            <span>
-              {failoverSummary?.proxyAlive ? 'OmniRoute Active' : 'Direct CLI'}
-              {failoverSummary && failoverSummary.openCount > 0 ? ` · ${failoverSummary.openCount} cooldown` : ' · Ready'}
-            </span>
-          </button>
           {selectedAgent && statusByAgent[selectedAgent.id] === 'running' && (
             <ActionButton
               variant="secondary"
               size="sm"
-              loadingLabel="Handing off…"
-              successLabel="Handed Off"
+              loadingLabel="Switching…"
+              successLabel="Switched"
               icon={<Activity size={12} />}
               onAction={async () => {
-                const fApi = (window.nateroAPI as any)?.failover;
-                if (!fApi?.triggerWarmHandoff) {
-                  onNotify('Warm handoff bridge initializing…');
-                  return { ok: false, error: 'Warm handoff bridge unavailable' };
-                }
-                const res = await fApi.triggerWarmHandoff(room.id, selectedAgent.id);
-                if (res?.ok) {
-                  onNotify(`Warm handoff executed (${res.toProvider || 'next healthy CLI'})`);
-                  return { ok: true, receiptTitle: 'Warm Handoff Executed', receiptDetail: String(res.toProvider || 'next healthy CLI') };
-                }
-                onNotify(res?.error || 'No alternate healthy CLI available for warm handoff');
-                return { ok: false, error: res?.error || 'No alternate healthy CLI available' };
+                const res = await window.nateroAPI.failover!.switchCli(room.id, selectedAgent.id);
+                onNotify(res.ok ? `${selectedAgent.name} continues on ${res.toProvider}` : res.error || 'Could not switch the CLI');
+                return { ok: res.ok, error: res.error };
               }}
+              title="Continue this agent's work on the next CLI in its list"
             >
-              Warm Handoff
+              Switch CLI
             </ActionButton>
           )}
-          <button type="button" className="btn btn-sm" onClick={loadSdlc} disabled={loadingSdlc}>
+          <button type="button" className="btn btn-sm" onClick={loadSdlc} disabled={loadingSdlc} aria-label="Refresh" title="Refresh">
             <RefreshCw size={12} />
           </button>
         </div>
@@ -195,10 +161,10 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="panel-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <div>
-                <h4 style={{ margin: 0 }}>Git Repository Topology</h4>
+                <h4 style={{ margin: 0 }}>Branches</h4>
                 <span className="opc-chart-sub">
                   {sdlc?.isGitRepo
-                    ? `Branch: ${sdlc.branch || 'detached'} · Ahead ${sdlc.ahead} / Behind ${sdlc.behind} · ${sdlc.dirtyCount} uncommitted change(s)`
+                    ? `On ${sdlc.branch || 'no branch'} · ${sdlc.ahead} to push, ${sdlc.behind} to pull · ${sdlc.dirtyCount} files not committed`
                     : 'This folder is not a Git repository yet.'}
                 </span>
               </div>
@@ -219,17 +185,17 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="panel-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <div>
-                <h4 style={{ margin: 0 }}>Isolated Git Worktrees ({worktrees.length})</h4>
+                <h4 style={{ margin: 0 }}>Ticket folders ({worktrees.length})</h4>
                 <span className="opc-chart-sub">
-                  Parallel IC branches isolated under <code>.worktrees/&lt;ticket-id&gt;</code> (registered in <code>.git/info/exclude</code>, 24h TTL).
+                  Each ticket has its own copy of the project in <code>.worktrees/</code>, so agents do not overwrite each other.
                 </span>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => setShowWorktreeModal(true)}>
-                Manage Worktrees
+                Manage
               </button>
             </div>
             {worktrees.length === 0 ? (
-              <p className="opc-chart-sub">No active worktree leases. Dispatch a ticket with worktree isolation from Cockpit → Milestones &amp; Kanban.</p>
+              <p className="opc-chart-sub">None yet. One appears when an agent starts on a ticket.</p>
             ) : (
               <div className="eng-commit-list">
                 {worktrees.map((wt) => (
@@ -258,7 +224,7 @@ export const EngineeringPane: React.FC<Props> = ({
       {subTab === 'changelog' && (
         <div className="eng-two-col">
           <div className="panel-card">
-            <h4 style={{ margin: '0 0 10px' }}>Recent Commits ({(sdlc?.commits || []).length})</h4>
+            <h4 style={{ margin: '0 0 10px' }}>Recent commits ({(sdlc?.commits || []).length})</h4>
             {(sdlc?.commits || []).length === 0 ? (
               <p className="opc-chart-sub">No commits detected in this workspace yet.</p>
             ) : (
@@ -276,7 +242,7 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="panel-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FileCode2 size={14} /> Auto-Grouped Draft Changelog
+                <FileCode2 size={14} /> Draft changelog
               </h4>
               <button
                 type="button"
@@ -299,9 +265,9 @@ export const EngineeringPane: React.FC<Props> = ({
       {subTab === 'handoffs' && (
         <div className="eng-two-col">
           <div className="panel-card">
-            <h4 style={{ margin: '0 0 10px' }}>Engineering Ticket Lineage ({engTasks.length})</h4>
+            <h4 style={{ margin: '0 0 10px' }}>Tickets ({engTasks.length})</h4>
             {engTasks.length === 0 ? (
-              <p className="opc-chart-sub">No engineering tickets assigned yet. Decompose a Milestone in Cockpit → Milestones &amp; Kanban.</p>
+              <p className="opc-chart-sub">No coding tickets yet. Create one in Cockpit, under Milestones &amp; Kanban.</p>
             ) : (
               <div className="eng-commit-list">
                 {engTasks.map((t) => (
@@ -318,9 +284,9 @@ export const EngineeringPane: React.FC<Props> = ({
             )}
           </div>
           <div className="panel-card">
-            <h4 style={{ margin: '0 0 10px' }}>Technical Mail &amp; Handoff Log ({engMail.length})</h4>
+            <h4 style={{ margin: '0 0 10px' }}>Handoffs and messages ({engMail.length})</h4>
             {engMail.length === 0 ? (
-              <p className="opc-chart-sub">Zero technical handoff messages yet. Non-technical business/GTM messages are automatically filtered out.</p>
+              <p className="opc-chart-sub">No messages between coding agents yet.</p>
             ) : (
               <div className="eng-commit-list">
                 {engMail.map((m) => (

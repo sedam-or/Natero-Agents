@@ -251,8 +251,8 @@ export const VirtualOfficePane: React.FC<Props> = ({
       <div className="office-pane__viewport">
         {webglFallback ? (
           <div className="office-fallback">
-            <h4>2D Spatial Fallback (WebGL Unavailable)</h4>
-            <p>Your GPU/driver reported WebGL context unavailable. Live agent status remains synchronized below:</p>
+            <h4>The 3D view is not available</h4>
+            <p>This computer's graphics driver does not offer WebGL. Your agents are listed here instead.</p>
             <div className="office-fallback__grid">
               {officeAgents.map((a) => (
                 <button

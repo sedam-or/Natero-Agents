@@ -411,6 +411,131 @@ function reapExpiredWorktrees(repoPath, { nowMs = Date.now(), dryRun = false } =
   return ok({ removed, protectedDirty, awaitingMerge, dryRun: Boolean(dryRun) });
 }
 
+const git = (cwd, args, timeout = 20_000) =>
+  execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout });
+const gitProblem = (e) => String(e.stderr || e.message || e).trim().split(/\r?\n/).slice(0, 4).join(' ');
+
+/** Natero's and the CLIs' own files, and anything that may hold a secret, never go into a ticket's commit. */
+const NOT_WORK = ['.natero', '.agents', '.commandcode', '.env', '.env.*', '*.pem', '*.key'];
+const WORK_ONLY = ['--', '.', ...NOT_WORK.flatMap((p) => [`:(exclude,glob)${p}`, `:(exclude,glob)${p}/**`, `:(exclude,glob)**/${p}`])];
+
+/** Changed files of a ticket that are not committed yet. */
+function pendingWork(worktreePath) {
+  return git(worktreePath, ['status', '--porcelain', '--untracked-files=all', ...WORK_ONLY])
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((l) => l.slice(3));
+}
+
+function findLease(repoPath, ticketId) {
+  return loadLeases(repoPath).find((l) => l.ticketId === ticketId && l.status !== 'removed' && fs.existsSync(l.worktreePath)) || null;
+}
+
+/** Commits what an agent left uncommitted, on the ticket's own branch, so others can build on it. */
+function commitTicketWork(repoPath, { ticketId, title = '' }) {
+  const lease = findLease(repoPath, ticketId);
+  if (!lease) return ok({ committed: false });
+  try {
+    if (!pendingWork(lease.worktreePath).length) return ok({ committed: false });
+    git(lease.worktreePath, ['add', '-A', ...WORK_ONLY]);
+    git(lease.worktreePath, ['commit', '-m', `${ticketId}: ${String(title).replace(/\s+/g, ' ').trim().slice(0, 100) || 'work of this ticket'}`], 60_000);
+    return ok({ committed: true });
+  } catch (e) {
+    return err('COMMIT_FAILED', gitProblem(e));
+  }
+}
+
+const isAncestor = (cwd, branch) => {
+  try {
+    git(cwd, ['merge-base', '--is-ancestor', branch, 'HEAD']);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function mergeInto(cwd, branch, message) {
+  if (isAncestor(cwd, branch)) return ok({ merged: false });
+  try {
+    git(cwd, ['merge', '--no-ff', '-m', message, branch], 60_000);
+    return ok({ merged: true });
+  } catch (e) {
+    let files = [];
+    try {
+      files = git(cwd, ['diff', '--name-only', '--diff-filter=U']).split(/\r?\n/).filter(Boolean);
+      if (files.length) git(cwd, ['merge', '--abort']);
+    } catch {
+      // Git refused before it changed anything, so there is nothing to undo.
+    }
+    return err(files.length ? 'MERGE_CONFLICT' : 'MERGE_REFUSED', files.length ? `Both sides changed ${files.join(', ')}.` : gitProblem(e), { files });
+  }
+}
+
+/** Brings the results of the tickets this one builds on into its worktree. */
+function pullDependencies(repoPath, { ticketId, dependsOn = [] }) {
+  const lease = findLease(repoPath, ticketId);
+  const result = { added: [], failed: [] };
+  if (!lease) return result;
+  for (const dep of dependsOn) {
+    const from = findLease(repoPath, dep);
+    if (!from) continue;
+    // The user may have moved it to done by hand, before anything was committed.
+    commitTicketWork(repoPath, { ticketId: dep });
+    const res = mergeInto(lease.worktreePath, from.branchName, `Bring in ${dep} for ${ticketId}`);
+    if (!res.ok) result.failed.push({ ticketId: dep, branch: from.branchName, error: res.error.message });
+    else if (res.value.merged) result.added.push(dep);
+  }
+  return result;
+}
+
+/** Puts a finished ticket into the branch that is checked out in the project folder. The worktree stays. */
+function mergeTicketIntoProject(repoPath, { ticketId, title = '' }) {
+  const repoCheck = checkGitRepoReady(repoPath);
+  if (!repoCheck.ok) return repoCheck;
+  const lease = findLease(repoCheck.value, ticketId);
+  if (!lease) return err('WORKTREE_NOT_FOUND', `${ticketId} has no separate copy of the project.`);
+  const committed = commitTicketWork(repoCheck.value, { ticketId, title });
+  if (!committed.ok) return committed;
+  const files = git(repoCheck.value, ['diff', '--name-only', `HEAD...${lease.branchName}`]).split(/\r?\n/).filter(Boolean);
+  const res = mergeInto(repoCheck.value, lease.branchName, `${ticketId}: ${title || 'merge ticket'}`);
+  return res.ok ? ok({ ticketId, merged: res.value.merged, files }) : res;
+}
+
+/** What a ticket itself changed, for the user's review. Files it only received from earlier tickets are left out. */
+function ticketChanges(repoPath, { ticketId, title = '', maxChars = 60_000 }) {
+  const repoCheck = checkGitRepoReady(repoPath);
+  if (!repoCheck.ok) return repoCheck;
+  const lease = findLease(repoCheck.value, ticketId);
+  if (!lease) return ok({ files: [], diff: '', truncated: false, folder: null });
+  const committed = commitTicketWork(repoCheck.value, { ticketId, title });
+  if (!committed.ok) return committed;
+  try {
+    const own = ['log', '--first-parent', '--no-merges', '--reverse', '--format='];
+    const range = `HEAD..${lease.branchName}`;
+    const files = [...new Set(git(repoCheck.value, [...own, '--name-only', range]).split(/\r?\n/).filter(Boolean))];
+    const diff = files.length ? git(repoCheck.value, [...own, '-p', '--unified=3', range]).trim() : '';
+    return ok({ files, diff: diff.slice(0, maxChars), truncated: diff.length > maxChars, folder: lease.worktreePath });
+  } catch (e) {
+    return err('CHANGES_UNREADABLE', gitProblem(e));
+  }
+}
+
+/** Tickets whose work is not in the project folder yet. */
+function unmergedTickets(repoPath) {
+  const repoCheck = checkGitRepoReady(repoPath);
+  if (!repoCheck.ok) return [];
+  return loadLeases(repoCheck.value)
+    .filter((l) => l.status !== 'removed' && fs.existsSync(l.worktreePath))
+    .filter((l) => {
+      try {
+        return !isAncestor(repoCheck.value, l.branchName) || pendingWork(l.worktreePath).length > 0;
+      } catch {
+        return false;
+      }
+    })
+    .map((l) => l.ticketId);
+}
+
 function removeWorktreeForTask(repoPath, { ticketId, force = false } = {}) {
   const tid = String(ticketId || '').trim();
   if (!TICKET_ID_RE.test(tid)) {
@@ -463,6 +588,11 @@ function removeWorktreeForTask(repoPath, { ticketId, force = false } = {}) {
 
 module.exports = {
   DEFAULT_TTL_HOURS,
+  commitTicketWork,
+  pullDependencies,
+  mergeTicketIntoProject,
+  ticketChanges,
+  unmergedTickets,
   ensureGitInfoExclude,
   checkGitRepoReady,
   ensureWorktreeForTask,
