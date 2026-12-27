@@ -167,7 +167,7 @@ test('real window: approval, sudden death, resume, role import, all tabs, damage
   const credentials = async (name) => {
     const out = path.join(dir, name);
     const cmd = isWindows
-      ? `(echo %NATERO_AGENT_TOKEN%& echo %NATERO_CTL_SOCKET%)>"${out}.tmp" & move /y "${out}.tmp" "${out}"\r`
+      ? `cmd /c "(echo %NATERO_AGENT_TOKEN%& echo %NATERO_CTL_SOCKET%)>${out}.tmp& move /y ${out}.tmp ${out}"\r`
       : `printf '%s\\n%s\\n' "$NATERO_AGENT_TOKEN" "$NATERO_CTL_SOCKET" > ${out}.tmp && mv ${out}.tmp ${out}\n`;
     return until('agent shell', async () => {
       if (!fs.existsSync(out)) {
