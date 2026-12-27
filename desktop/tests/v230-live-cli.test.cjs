@@ -278,6 +278,9 @@ test('a ticket gets the files of the tickets it builds on, and its result can be
     assert.equal(fs.readFileSync(path.join(two, 'spec.md'), 'utf8'), 'spec\n');
     fs.writeFileSync(path.join(two, 'app.js'), 'app\n');
     assert.deepEqual(wt.unmergedTickets(dir), ['T-1', 'T-2']);
+    const review = wt.ticketChanges(dir, { ticketId: 'T-2', title: 'App' }).value;
+    assert.deepEqual(review.files, ['app.js'], 'a review shows the ticket\'s own files, not what it was given');
+    assert.match(review.diff, /^\+app$/m);
     assert.deepEqual(wt.mergeTicketIntoProject(dir, { ticketId: 'T-1', title: 'Spec' }).value.files, ['spec.md']);
     assert.equal(wt.mergeTicketIntoProject(dir, { ticketId: 'T-2', title: 'App' }).ok, true);
     assert.deepEqual(wt.unmergedTickets(dir), []);

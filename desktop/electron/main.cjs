@@ -529,7 +529,7 @@ function listInterruptedRuns(room) {
       const live = ptySessions.get(run.agentId);
       if (live && live.runId === run.runId && live.status === 'running') return false;
       const task = (room.tasks || []).find((t) => t.ticket_id === run.ticketId || t.id === run.ticketId);
-      return Boolean(task) && task.status !== 'done' && (room.agents || []).some((a) => a.id === run.agentId);
+      return Boolean(task) && !['review', 'done'].includes(task.status) && (room.agents || []).some((a) => a.id === run.agentId);
     })
     .map((run) => ({
       runId: run.runId,
@@ -5717,6 +5717,14 @@ handleIpc('orchestration:worktreeReap', (_e, payload) => {
 handleIpc('orchestration:unmergedTickets', (_e, roomId) => {
   const room = findLiveRoom(roomId);
   return room?.workspace_path ? worktreeManager.unmergedTickets(room.workspace_path) : [];
+});
+
+handleIpc('orchestration:ticketChanges', (_e, payload) => {
+  const room = findLiveRoom(payload?.roomId);
+  const task = room ? sharedContext.findTask(room, payload.taskId) : null;
+  if (!task || !room.workspace_path) return { ok: false, error: 'Ticket not found.' };
+  const res = worktreeManager.ticketChanges(room.workspace_path, { ticketId: sharedContext.labelOf(task), title: task.title });
+  return res.ok ? { ok: true, ...res.value } : { ok: false, error: res.error.message };
 });
 
 handleIpc('orchestration:mergeTickets', (_e, payload) => {

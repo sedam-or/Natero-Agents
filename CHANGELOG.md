@@ -7,6 +7,7 @@ Agents share what they know, their work arrives in your project, and nothing you
 ### Added
 
 - **Finished work reaches your project:** When a ticket is done, the status line offers **Merge**. Natero commits what the agent left open, merges the ticket's branch into the branch you have open, and pushes nothing. If both sides changed the same file, your project stays as it was and you see which file it is.
+- **Review in one place:** **Review** opens the ticket with the files it changed and the difference. Approve it, or send it back with a note that reaches its agent.
 - **Tickets get the files they build on:** When an earlier ticket is done, its files are brought into the folder of the ticket that waits for it. `.env` files, keys and Natero's own files are never committed.
 - **Order in a proposal:** The Setup Architect can say which tickets wait for others, so testing starts after the code exists.
 - **Models from your CLI:** Model fields list what Antigravity, CommandCode or OpenCode offers on your account. Unknown names are refused with suggestions instead of failing when the agent starts.

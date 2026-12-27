@@ -3974,7 +3974,7 @@ body,
 .backlog-meta-strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 14px; }
 .backlog-meta-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .backlog-inline-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
-.ticket-top-badges { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.ticket-top-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
 .ticket-id-pill {
   display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono, monospace);
   font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
@@ -4016,6 +4016,13 @@ body,
 .ho-files { display: flex; flex-wrap: wrap; gap: 5px; }
 .ho-sub { font-size: 11.5px; color: var(--text-secondary); }
 .ho-sub ul, .ho-sub ol { margin: 3px 0 0 18px; }
+.ticket-review { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface-solid); font-size: 12.5px; flex-shrink: 0; }
+.ticket-review summary { cursor: pointer; color: var(--text-secondary); }
+.ticket-review .ho-diff { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; max-height: 280px; }
+.ticket-review-answer { display: flex; gap: 8px; }
+.ticket-review-answer .input { flex: 1; }
+.diff-add { color: var(--success); }
+.diff-del { color: var(--danger); }
 .ho-diff { margin: 0; padding: 9px 11px; max-height: 180px; overflow: auto; border-radius: 8px; background: var(--bg-base); border: 1px solid var(--border); font-size: 11px; line-height: 1.4; }
 .ho-compose { padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-surface-solid); display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .mcp-scope-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
@@ -5458,6 +5465,8 @@ body,
   padding: 10px 14px;
   flex-wrap: wrap;
 }
+.panel-card.kanban-clean-bar { flex-direction: row; }
+.ticket-top-badges .mini-chip { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .kanban-clean-left,
 .kanban-clean-right {
   display: flex;

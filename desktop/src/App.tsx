@@ -158,6 +158,7 @@ export default function App() {
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
   const [qaOpen, setQaOpen] = useState(false);
   const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
+  const [reviewTicketId, setReviewTicketId] = useState<string | null>(null);
   const [inboxFocusTab, setInboxFocusTab] = useState<InboxTab>('all');
   const [doctorOpen, setDoctorOpen] = useState(false);
   const [doctorReport, setDoctorReport] = useState<any>(null);
@@ -1062,7 +1063,10 @@ export default function App() {
 
   const runNextAction = async (action: NextAction) => {
     if (action.kind === 'setup') return setArchitectOpen(true);
-    if (action.kind === 'open-board') return setActiveTab('command');
+    if (action.kind === 'open-board') {
+      setReviewTicketId(action.ticketId);
+      return setActiveTab('command');
+    }
     if (action.kind === 'merge') {
       setStartingNext(true);
       const res = await window.nateroAPI.orchestration!.mergeTickets({ roomId: activeRoom!.id, ticketIds: action.ticketIds }).finally(() => setStartingNext(false));
@@ -1700,6 +1704,7 @@ export default function App() {
               activeBranch={activeBranch}
               statusByAgent={statusByAgent}
               delegationByAgent={delegationByAgent}
+              openBoardFor={reviewTicketId}
               selectedMilestoneFilter={backlogMilestoneFilter}
               onSelectMilestoneFilter={setBacklogMilestoneFilter}
               onOpenToolsHub={() => setActiveTab('tools')}
@@ -1727,6 +1732,12 @@ export default function App() {
               renderKanban={() => (
                 <BacklogBoard
                   room={activeRoom}
+                  openTicketId={reviewTicketId}
+                  onTicketOpened={() => setReviewTicketId(null)}
+                  onSendBack={async (task, agent, note) => {
+                    const tid = task.ticket_id || task.id.slice(0, 8);
+                    await handleWakeAgentWithPrompt(agent, `The user reviewed ${tid} (${task.title}) and wants a change: ${note}\nMake the change on this ticket, then move it to review again.`, { ticketId: tid });
+                  }}
                   milestoneFilterId={backlogMilestoneFilter}
                   onSelectMilestoneFilter={setBacklogMilestoneFilter}
                   onJumpToCommandCenter={() => setActiveTab('command')}
@@ -1783,7 +1794,7 @@ export default function App() {
                           : t
                       ),
                     }));
-                    notify('Escalated task to Cockpit Decision Input Queue');
+                    notify('Marked. It is listed in the Cockpit under decisions.');
                   }}
                   onUpdateTask={(taskId, title, description, assignedAgentId) => {
                     updateActiveRoom((r) => ({

@@ -479,6 +479,8 @@ function pullDependencies(repoPath, { ticketId, dependsOn = [] }) {
   for (const dep of dependsOn) {
     const from = findLease(repoPath, dep);
     if (!from) continue;
+    // The user may have moved it to done by hand, before anything was committed.
+    commitTicketWork(repoPath, { ticketId: dep });
     const res = mergeInto(lease.worktreePath, from.branchName, `Bring in ${dep} for ${ticketId}`);
     if (!res.ok) result.failed.push({ ticketId: dep, branch: from.branchName, error: res.error.message });
     else if (res.value.merged) result.added.push(dep);
@@ -497,6 +499,25 @@ function mergeTicketIntoProject(repoPath, { ticketId, title = '' }) {
   const files = git(repoCheck.value, ['diff', '--name-only', `HEAD...${lease.branchName}`]).split(/\r?\n/).filter(Boolean);
   const res = mergeInto(repoCheck.value, lease.branchName, `${ticketId}: ${title || 'merge ticket'}`);
   return res.ok ? ok({ ticketId, merged: res.value.merged, files }) : res;
+}
+
+/** What a ticket itself changed, for the user's review. Files it only received from earlier tickets are left out. */
+function ticketChanges(repoPath, { ticketId, title = '', maxChars = 60_000 }) {
+  const repoCheck = checkGitRepoReady(repoPath);
+  if (!repoCheck.ok) return repoCheck;
+  const lease = findLease(repoCheck.value, ticketId);
+  if (!lease) return ok({ files: [], diff: '', truncated: false, folder: null });
+  const committed = commitTicketWork(repoCheck.value, { ticketId, title });
+  if (!committed.ok) return committed;
+  try {
+    const own = ['log', '--first-parent', '--no-merges', '--reverse', '--format='];
+    const range = `HEAD..${lease.branchName}`;
+    const files = [...new Set(git(repoCheck.value, [...own, '--name-only', range]).split(/\r?\n/).filter(Boolean))];
+    const diff = files.length ? git(repoCheck.value, [...own, '-p', '--unified=3', range]).trim() : '';
+    return ok({ files, diff: diff.slice(0, maxChars), truncated: diff.length > maxChars, folder: lease.worktreePath });
+  } catch (e) {
+    return err('CHANGES_UNREADABLE', gitProblem(e));
+  }
 }
 
 /** Tickets whose work is not in the project folder yet. */
@@ -570,6 +591,7 @@ module.exports = {
   commitTicketWork,
   pullDependencies,
   mergeTicketIntoProject,
+  ticketChanges,
   unmergedTickets,
   ensureGitInfoExclude,
   checkGitRepoReady,

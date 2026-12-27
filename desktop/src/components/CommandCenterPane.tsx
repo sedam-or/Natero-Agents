@@ -45,6 +45,8 @@ interface Props {
   activeBranch: string | null;
   statusByAgent: Record<string, AgentRunStatus>;
   delegationByAgent: Record<string, AgentDelegationEvent>;
+  /** A ticket that the board should show, set by the status line. */
+  openBoardFor?: string | null;
   selectedMilestoneFilter?: string | null;
   onSelectMilestoneFilter?: (milestoneId: string | null) => void;
   renderKanban?: () => React.ReactNode;
@@ -111,6 +113,7 @@ export const CommandCenterPane: React.FC<Props> = ({
   activeBranch,
   statusByAgent,
   delegationByAgent,
+  openBoardFor = null,
   selectedMilestoneFilter = null,
   onSelectMilestoneFilter,
   renderKanban,
@@ -127,6 +130,9 @@ export const CommandCenterPane: React.FC<Props> = ({
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<CommandSubTab>('overview');
+  useEffect(() => {
+    if (openBoardFor) setSubTab('kanban');
+  }, [openBoardFor]);
   const [createOpen, setCreateOpen] = useState(false);
   const [msCode, setMsCode] = useState('');
   const [msTitle, setMsTitle] = useState('');
@@ -839,7 +845,8 @@ export const CommandCenterPane: React.FC<Props> = ({
             </button>
           </div>
 
-          <div className="milestone-ribbon" role="list" aria-label="Macro Milestones">
+          {milestones.length > 0 && (
+          <div className="milestone-ribbon" role="list" aria-label="Milestones">
             <button
               type="button"
               className={`ms-ribbon-card ${!selectedMilestoneFilter ? 'active' : ''}`}
@@ -872,6 +879,7 @@ export const CommandCenterPane: React.FC<Props> = ({
               );
             })}
           </div>
+          )}
 
           {selectedMilestoneFilter && (() => {
             const activeMs = milestones.find((m) => m.id === selectedMilestoneFilter);

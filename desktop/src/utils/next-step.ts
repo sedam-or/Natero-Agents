@@ -6,7 +6,7 @@ export type NextAction =
   | { kind: 'setup'; label: string }
   | { kind: 'open-agent'; label: string; agentId: string }
   | { kind: 'start-ticket'; label: string; agentId: string; ticketId: string }
-  | { kind: 'open-board'; label: string }
+  | { kind: 'open-board'; label: string; ticketId: string }
   | { kind: 'merge'; label: string; ticketIds: string[] }
   | { kind: 'switch-cli'; label: string; agentId: string };
 
@@ -90,8 +90,8 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>, un
     return {
       tone: 'attention',
       headline: review.length === 1 ? `${ref(review[0])} is ready for your review` : `${review.length} tickets are ready for your review`,
-      detail: 'Check the result, then mark it done or send it back.',
-      action: { kind: 'open-board', label: 'Review' },
+      detail: 'See what changed, then approve it or send it back.',
+      action: { kind: 'open-board', label: 'Review', ticketId: review[0].id },
     };
   }
 

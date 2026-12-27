@@ -762,6 +762,7 @@ export interface NateroAPI {
       error?: string;
     }>;
     unmergedTickets: (roomId: string) => Promise<string[]>;
+    ticketChanges: (payload: { roomId: string; taskId: string }) => Promise<{ ok: boolean; files?: string[]; diff?: string; truncated?: boolean; error?: string }>;
     mergeTickets: (payload: { roomId: string; ticketIds: string[] }) => Promise<{ ok: boolean; merged: string[]; files?: string[]; error?: string }>;
     worktreeRemove: (payload: {
       workspacePath: string;
