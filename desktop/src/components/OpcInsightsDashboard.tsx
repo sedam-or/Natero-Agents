@@ -318,7 +318,7 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             )}
           </div>
           <div className="opc-kpi-row">
-            <strong className="opc-kpi-val tabular">{hasPaidData ? fmtRatio(ue?.mer) : 'Connect MCP'}</strong>
+            <strong className={`opc-kpi-val tabular ${hasPaidData ? '' : 'none'}`}>{hasPaidData ? fmtRatio(ue?.mer) : 'No data yet'}</strong>
           </div>
           <span className="opc-kpi-foot">
             {hasPaidData ? `Rev ${fmtCurrency(ue?.totalRevenue)} / Spend ${fmtCurrency(ue?.totalSpend)}` : 'Revenue divided by ad spend'}
@@ -330,7 +330,7 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             <span className="opc-kpi-label">Cost per new customer</span>
           </div>
           <div className="opc-kpi-row">
-            <strong className="opc-kpi-val tabular">{hasPaidData ? fmtCurrency(ue?.cac) : 'Connect MCP'}</strong>
+            <strong className={`opc-kpi-val tabular ${hasPaidData ? '' : 'none'}`}>{hasPaidData ? fmtCurrency(ue?.cac) : 'No data yet'}</strong>
           </div>
           <span className="opc-kpi-foot">
             {hasPaidData && ue?.paybackMonths ? `Payback ${ue.paybackMonths.toFixed(1)} mo · LTV:CAC ${fmtRatio(ue.ltvToCac)}` : 'Needs ad spend and new customers'}

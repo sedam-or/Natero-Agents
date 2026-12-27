@@ -58,7 +58,7 @@ export interface PreviewStudioPaneProps {
     viewport?: string;
     targetAgent: string;
   }) => Promise<{ ok: boolean; error?: string }>;
-  onApproveDeliverable?: (deliverable: PreviewDeliverable) => Promise<{ ok: boolean; error?: string }>;
+  onApproveDeliverable?: (deliverable: PreviewDeliverable, targetAgent: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const VIEWPORTS = [
@@ -110,6 +110,7 @@ export function PreviewStudioPane({
   // Web controls
   const [viewportId, setViewportId] = useState<(typeof VIEWPORTS)[number]['id']>('desktop');
   const [iframeKey, setIframeKey] = useState<number>(0);
+  const [pageUrl, setPageUrl] = useState<string>('');
 
   // Direct Review bar
   const [targetAgent, setTargetAgent] = useState<string>(agents[0]?.name || 'Lead');
@@ -158,6 +159,7 @@ export function PreviewStudioPane({
     setMediaError('');
     setMediaDataUrl('');
     setMediaText('');
+    setPageUrl('');
     setSvgSafety(null);
     setCompareBeforeUrl('');
     setCompareActive(false);
@@ -182,6 +184,16 @@ export function PreviewStudioPane({
     if (!api?.preview?.readFile) return;
 
     const root = selected.worktreePath || workspacePath;
+    if (selected.kind === 'web') {
+      let current = true;
+      window.nateroAPI.preview!.openPage({ workspaceRoot: root, relPath: selected.relPath }).then(
+        (res) => current && (res.ok ? setPageUrl(res.url!) : setMediaError(res.error || 'Could not open this page')),
+        (err) => current && setMediaError(String(err?.message || err))
+      );
+      return () => {
+        current = false;
+      };
+    }
     api.preview
       .readFile({ workspaceRoot: root, relPath: selected.relPath })
       .then((res) => {
@@ -266,7 +278,7 @@ export function PreviewStudioPane({
 
         {liveUrls.length > 0 && (
           <div className="preview-studio__live-group">
-            <div className="micro-label">Live Dev Servers (from Agent PTYs)</div>
+            <div className="micro-label">Running dev servers</div>
             {liveUrls.map((lu) => (
               <button
                 key={lu.url}
@@ -280,7 +292,7 @@ export function PreviewStudioPane({
                 <Globe size={13} className="text-ok" />
                 <div className="preview-item__info">
                   <span className="preview-item__name mono">{lu.url}</span>
-                  <span className="preview-item__meta">Port {lu.port} · Live</span>
+                  <span className="preview-item__meta">Port {lu.port}</span>
                 </div>
               </button>
             ))}
@@ -290,7 +302,7 @@ export function PreviewStudioPane({
         <div className="preview-studio__list">
           {filtered.length === 0 ? (
             <div className="preview-empty-list">
-              No photo, video, or HTML deliverables detected yet. Click <strong>Scan</strong> after agents create assets.
+              No images, videos or pages yet. They appear here when agents create them.
             </div>
           ) : (
             filtered.map((item) => (
@@ -467,7 +479,7 @@ export function PreviewStudioPane({
             </div>
           ) : !selected ? (
             <div className="preview-placeholder">
-              Inspect screenshots, brand SVGs, rendered motion videos, or live agent websites right here—and send timestamped revisions straight to Agent Mail.
+              Choose an image, a video or a page. You can approve it or ask the agent for changes.
             </div>
           ) : selected.kind === 'photo' ? (
             showSvgSource ? (
@@ -513,9 +525,9 @@ export function PreviewStudioPane({
             <div className="preview-web-frame" style={{ width: Math.min(currentViewport.width, 1440) }}>
               <iframe
                 key={iframeKey}
-                srcDoc={mediaText}
+                src={pageUrl || undefined}
                 title={selected.name}
-                sandbox="allow-scripts allow-forms"
+                sandbox="allow-scripts allow-same-origin allow-forms"
                 className="preview-iframe"
               />
             </div>
@@ -541,7 +553,7 @@ export function PreviewStudioPane({
             <input
               type="text"
               className="input"
-              placeholder="Write revision feedback (e.g. tighten spacing, fix contrast, adjust transition @00:03.20)…"
+              placeholder="What should change?"
               value={revisionNote}
               onChange={(e) => setRevisionNote(e.target.value)}
             />
@@ -552,7 +564,7 @@ export function PreviewStudioPane({
                 icon={<Check size={13} />}
                 successLabel="Approved"
                 onAction={async () => {
-                  const res = await onApproveDeliverable(selected);
+                  const res = await onApproveDeliverable(selected, targetAgent);
                   return {
                     ok: Boolean(res?.ok),
                     receiptTitle: `Approved ${selected.name}`,
@@ -568,7 +580,7 @@ export function PreviewStudioPane({
               variant="primary"
               size="sm"
               icon={<Send size={13} />}
-              successLabel="Sent to Mail"
+              successLabel="Sent"
               onAction={async () => {
                 if (!revisionNote.trim()) {
                   return { ok: false, error: 'Add a short revision note before sending.' };

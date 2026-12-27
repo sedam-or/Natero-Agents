@@ -314,3 +314,36 @@ test('delegated work belongs to the receiver\'s ticket, not to one it only menti
   assert.equal(of('T-04', 'f', 'T-03'), 'T-03');
   assert.equal(of('nothing named', 'f'), null);
 });
+
+test('preview: a page is shown with its own files, and nothing else is reachable', async () => {
+  const http = require('node:http');
+  const { openPreview, closePreview } = require('../electron/preview/static-server.cjs');
+  const { discoverDeliverables } = require('../electron/preview/artifact-watcher.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-preview-'));
+  const get = (url, headers = {}) =>
+    new Promise((resolve, reject) => http.get(url, { headers }, (res) => { let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve([res.statusCode, b])); }).on('error', reject));
+  try {
+    fs.mkdirSync(path.join(dir, 'app'));
+    fs.writeFileSync(path.join(dir, 'secret.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'app', '.env.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'app', 'key.pem'), 'x');
+    fs.writeFileSync(path.join(dir, 'app', 'index.html'), '<h1>Hi</h1>');
+    fs.writeFileSync(path.join(dir, 'app', 'a.css'), 'h1{}');
+    fs.symlinkSync(path.join(dir, 'secret.json'), path.join(dir, 'app', 'link.json'));
+    const page = await openPreview({ workspaceRoot: dir, relPath: 'app/index.html' });
+    assert.deepEqual(await get(page.url), [200, '<h1>Hi</h1>']);
+    const base = new URL('/', page.url).href;
+    assert.deepEqual(await get(`${base}a.css`), [200, 'h1{}']);
+    for (const bad of ['..%2fsecret.json', '.env.json', 'key.pem', 'link.json', 'none.css']) assert.equal((await get(base + bad))[0], 404, bad);
+    assert.equal((await get(page.url, { host: 'evil.example' }))[0], 403);
+    assert.equal((await openPreview({ workspaceRoot: dir, relPath: '../x.html' })).ok, false);
+    const port = new URL(page.url).port;
+    const found = async () => (await discoverDeliverables({ workspaceRoot: dir, ptyBuffers: { a: `on http://127.0.0.1:${port}/ now` } })).liveUrls.length;
+    assert.equal(await found(), 1);
+    closePreview();
+    assert.equal(await found(), 0, 'an address that does not answer is not live');
+  } finally {
+    closePreview();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

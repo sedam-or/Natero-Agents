@@ -148,7 +148,7 @@ export const EngineeringPane: React.FC<Props> = ({
               Switch CLI
             </ActionButton>
           )}
-          <button type="button" className="btn btn-sm" onClick={loadSdlc} disabled={loadingSdlc}>
+          <button type="button" className="btn btn-sm" onClick={loadSdlc} disabled={loadingSdlc} aria-label="Refresh" title="Refresh">
             <RefreshCw size={12} />
           </button>
         </div>
@@ -161,10 +161,10 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="panel-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <div>
-                <h4 style={{ margin: 0 }}>Git Repository Topology</h4>
+                <h4 style={{ margin: 0 }}>Branches</h4>
                 <span className="opc-chart-sub">
                   {sdlc?.isGitRepo
-                    ? `Branch: ${sdlc.branch || 'detached'} · Ahead ${sdlc.ahead} / Behind ${sdlc.behind} · ${sdlc.dirtyCount} uncommitted change(s)`
+                    ? `On ${sdlc.branch || 'no branch'} · ${sdlc.ahead} to push, ${sdlc.behind} to pull · ${sdlc.dirtyCount} files not committed`
                     : 'This folder is not a Git repository yet.'}
                 </span>
               </div>
@@ -185,17 +185,17 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="panel-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <div>
-                <h4 style={{ margin: 0 }}>Isolated Git Worktrees ({worktrees.length})</h4>
+                <h4 style={{ margin: 0 }}>Ticket folders ({worktrees.length})</h4>
                 <span className="opc-chart-sub">
-                  Parallel IC branches isolated under <code>.worktrees/&lt;ticket-id&gt;</code> (registered in <code>.git/info/exclude</code>, 24h TTL).
+                  Each ticket has its own copy of the project in <code>.worktrees/</code>, so agents do not overwrite each other.
                 </span>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => setShowWorktreeModal(true)}>
-                Manage Worktrees
+                Manage
               </button>
             </div>
             {worktrees.length === 0 ? (
-              <p className="opc-chart-sub">No active worktree leases. Dispatch a ticket with worktree isolation from Cockpit → Milestones &amp; Kanban.</p>
+              <p className="opc-chart-sub">None yet. One appears when an agent starts on a ticket.</p>
             ) : (
               <div className="eng-commit-list">
                 {worktrees.map((wt) => (
@@ -224,7 +224,7 @@ export const EngineeringPane: React.FC<Props> = ({
       {subTab === 'changelog' && (
         <div className="eng-two-col">
           <div className="panel-card">
-            <h4 style={{ margin: '0 0 10px' }}>Recent Commits ({(sdlc?.commits || []).length})</h4>
+            <h4 style={{ margin: '0 0 10px' }}>Recent commits ({(sdlc?.commits || []).length})</h4>
             {(sdlc?.commits || []).length === 0 ? (
               <p className="opc-chart-sub">No commits detected in this workspace yet.</p>
             ) : (
@@ -242,7 +242,7 @@ export const EngineeringPane: React.FC<Props> = ({
           <div className="panel-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FileCode2 size={14} /> Auto-Grouped Draft Changelog
+                <FileCode2 size={14} /> Draft changelog
               </h4>
               <button
                 type="button"
@@ -265,9 +265,9 @@ export const EngineeringPane: React.FC<Props> = ({
       {subTab === 'handoffs' && (
         <div className="eng-two-col">
           <div className="panel-card">
-            <h4 style={{ margin: '0 0 10px' }}>Engineering Ticket Lineage ({engTasks.length})</h4>
+            <h4 style={{ margin: '0 0 10px' }}>Tickets ({engTasks.length})</h4>
             {engTasks.length === 0 ? (
-              <p className="opc-chart-sub">No engineering tickets assigned yet. Decompose a Milestone in Cockpit → Milestones &amp; Kanban.</p>
+              <p className="opc-chart-sub">No coding tickets yet. Create one in Cockpit, under Milestones &amp; Kanban.</p>
             ) : (
               <div className="eng-commit-list">
                 {engTasks.map((t) => (
@@ -284,9 +284,9 @@ export const EngineeringPane: React.FC<Props> = ({
             )}
           </div>
           <div className="panel-card">
-            <h4 style={{ margin: '0 0 10px' }}>Technical Mail &amp; Handoff Log ({engMail.length})</h4>
+            <h4 style={{ margin: '0 0 10px' }}>Handoffs and messages ({engMail.length})</h4>
             {engMail.length === 0 ? (
-              <p className="opc-chart-sub">Zero technical handoff messages yet. Non-technical business/GTM messages are automatically filtered out.</p>
+              <p className="opc-chart-sub">No messages between coding agents yet.</p>
             ) : (
               <div className="eng-commit-list">
                 {engMail.map((m) => (

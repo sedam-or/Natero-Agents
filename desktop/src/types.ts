@@ -546,6 +546,10 @@ export interface RoleScan {
 }
 
 export interface NateroAPI {
+  preview?: {
+    openPage: (payload: { workspaceRoot: string; relPath: string }) => Promise<{ ok: boolean; url?: string; error?: string }>;
+    sendRevision: (payload: Record<string, unknown>) => Promise<{ ok: boolean; delivered?: boolean; error?: string }>;
+  };
   loadState: () => Promise<AppState>;
   saveState: (payload: { state: AppState; base: string; view: string }) => Promise<SaveResult>;
   stateRecovery: () => Promise<StateRecoveryInfo>;

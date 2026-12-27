@@ -22,7 +22,6 @@ import {
   Play,
   Plug,
   Plus,
-  Scale,
   Search,
   Shield,
   Sliders,
@@ -59,13 +58,6 @@ import { NateroMascot } from './components/NateroMascot';
 import { InlineBrowserPane } from './components/InlineBrowserPane';
 import { M2ControlPanel } from './components/M2ControlPanel';
 import { M3SetupWizards } from './components/M3SetupWizards';
-import {
-  DisagreementLedgerDrawer,
-  DiversityReviewItem,
-  INITIAL_LEDGER,
-  INITIAL_REVIEWS,
-  LedgerDecisionEntry,
-} from './components/DisagreementLedgerDrawer';
 import { getRoleAvatarUrl } from './utils/roleAvatar';
 import { SetupArchitectPane } from './components/SetupArchitectPane';
 import { QaRunnersDrawer } from './components/QaRunnersDrawer';
@@ -164,10 +156,7 @@ export default function App() {
   const [architectOpen, setArchitectOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
-  const [ledgerOpen, setLedgerOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
-  const [reviews, setReviews] = useState<DiversityReviewItem[]>(INITIAL_REVIEWS);
-  const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
   const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
   const [inboxFocusTab, setInboxFocusTab] = useState<InboxTab>('all');
   const [doctorOpen, setDoctorOpen] = useState(false);
@@ -1350,6 +1339,11 @@ export default function App() {
                   className={`agent-card ${isSelected ? 'selected' : ''} ${
                     isDelegatedWorking ? 'delegated' : ''
                   }`}
+                  tabIndex={0}
+                  aria-current={isSelected || undefined}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click();
+                  }}
                   onClick={() => {
                     setSelectedAgentId(agent.id);
                     if (activeTab !== 'console' && activeTab !== 'studio') {
@@ -1387,39 +1381,20 @@ export default function App() {
                         </span>
                       </div>
                     </div>
-                    {isDelegatedWorking ? (
-                      <span
-                        className="mini-chip delegated"
-                        style={{ flexShrink: 0 }}
-                        title={`Delegated by ${activeDel.fromAgentName}: ${activeDel.summary || activeDel.prompt}`}
-                      >
-                        <span className="delegation-dot" />
-                        {activeDel.status === 'queued' ? 'Waking…' : 'Delegated'}
-                      </span>
-                    ) : (
-                      isRunning && (
-                        <span className={`mini-chip activity ${doing ?? 'starting'}`} style={{ flexShrink: 0 }}>
-                          {ACTIVITY_LABELS[doing ?? 'starting']}
-                        </span>
-                      )
-                    )}
                   </div>
 
                   <div className="agent-card-foot">
                     <div className="agent-card-chips">
                       {isDelegatedWorking ? (
-                        <span className="mini-chip" title={activeDel.summary || activeDel.prompt}>
-                          ← {activeDel.fromAgentName}
+                        <span className="mini-chip delegated" title={activeDel.summary || activeDel.prompt}>
+                          <span className="delegation-dot" />
+                          {activeDel.status === 'queued' ? 'Waking' : 'From'} {activeDel.fromAgentName}
                         </span>
+                      ) : isRunning ? (
+                        <span className={`mini-chip activity ${doing ?? 'starting'}`}>{ACTIVITY_LABELS[doing ?? 'starting']}</span>
                       ) : (
-                        !isRunning && <span className="mini-chip">{st}</span>
+                        <span className="mini-chip">{st === 'idle' ? 'Not running' : st}</span>
                       )}
-                      {agent.memory_notes.length > 0 && (
-                        <span className="mini-chip tabular">{agent.memory_notes.length}m</span>
-                      )}
-                      <span className="mini-chip tabular">
-                        {agent.capacities.capabilities.length} caps
-                      </span>
                     </div>
 
                     <div className="agent-card-actions">
@@ -1583,7 +1558,7 @@ export default function App() {
                 onClick={() => setMoreMenuOpen((v) => !v)}
                 aria-expanded={moreMenuOpen}
                 aria-label="More workspace tools"
-                data-tip="More Tools|Re-Architect Team, Decision Ledger, Security & CLI Hub, Remote Companion"
+                data-tip="More tools|Rebuild the team, check security and CLIs, or open a setup guide"
               >
                 <MoreHorizontal size={13} aria-hidden={true} />
                 <span className="m3-topbar-label">More</span>
@@ -1608,17 +1583,6 @@ export default function App() {
                     }}
                   >
                     <Wand2 size={13} /> Re-Architect Team
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="topbar-more-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setLedgerOpen(true);
-                    }}
-                  >
-                    <Scale size={13} /> Decision Ledger
                   </button>
                   <button
                     type="button"
@@ -2208,10 +2172,9 @@ export default function App() {
                 if (!api?.preview?.sendRevision) return { ok: false, error: 'Preview mail bridge unavailable' };
                 return await api.preview.sendRevision({ roomId: activeRoom.id, ...payload });
               }}
-              onApproveDeliverable={async (deliv) => {
-                notify(`Approved deliverable: ${deliv.name}`);
-                return { ok: true };
-              }}
+              onApproveDeliverable={(deliverable, targetAgent) =>
+                window.nateroAPI.preview!.sendRevision({ roomId: activeRoom.id, deliverable, targetAgent, approved: true })
+              }
             />
           )}
 
@@ -2233,7 +2196,6 @@ export default function App() {
                 !moreMenuOpen &&
                 !m2PanelOpen &&
                 !setupOpen &&
-                !ledgerOpen &&
                 !architectOpen &&
                 !qaOpen
               }
@@ -2249,10 +2211,10 @@ export default function App() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div>
                 <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <Shield size={16} color="var(--accent)" /> Natero Doctor &amp; Self-Healing Diagnostics
+                  <Shield size={16} color="var(--accent)" /> Doctor
                 </h3>
                 <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                  Read-only probes for CLIs, OmniRoute Node (&gt;=22.22.2), MCP staging, Git excludes &amp; memory RAM. Fixes require confirmation.
+                  Checks what Natero needs on this computer and in this project. Nothing changes until you choose Fix.
                 </p>
               </div>
               <button type="button" className="icon-btn" onClick={() => setDoctorOpen(false)}>
@@ -2267,13 +2229,13 @@ export default function App() {
                   <div key={chk.id} className="doctor-check-row">
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <span className={`opc-badge-${chk.status === 'pass' ? 'ok' : 'warn'}`}>
-                          {String(chk.status).toUpperCase()}
+                        <span className={`opc-badge-${chk.status === 'pass' || chk.status === 'info' ? 'ok' : 'warn'}`}>
+                          {({ pass: 'OK', warn: 'Check', fail: 'Fix', info: 'Optional' } as Record<string, string>)[chk.status] || chk.status}
                         </span>
-                        <strong style={{ fontSize: 12.5 }}>{chk.id}</strong>
+                        <strong style={{ fontSize: 12.5 }}>{chk.title || chk.id}</strong>
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                        Observed: <span className="mono">{chk.observed}</span> · Expected: {chk.expected}
+                        Found: {chk.observed}{chk.status !== 'pass' && <> · Needed: {chk.expected}</>}
                       </div>
                     </div>
                     {chk.remediation_id && (
@@ -2282,7 +2244,7 @@ export default function App() {
                         className="btn btn-sm btn-primary"
                         onClick={async () => {
                           const res = await (window.nateroAPI as any)?.doctor?.applyFix?.(activeRoom.id, chk.remediation_id, false);
-                          notify(res?.ok ? `Applied ${chk.remediation_id}` : res?.error || 'Fix failed');
+                          notify(res?.ok ? `Fixed: ${chk.title}` : res?.error || 'Fix failed');
                           const refreshed = await (window.nateroAPI as any)?.doctor?.run?.(activeRoom.id, 'all');
                           if (refreshed) setDoctorReport(refreshed);
                         }}
@@ -2353,64 +2315,6 @@ export default function App() {
           setSetupOpen(false);
           setSetupJourneyId(null);
         }}
-      />
-
-      <DisagreementLedgerDrawer
-        open={ledgerOpen}
-        reviews={reviews}
-        ledger={(activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger}
-        chainValid={((activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger).every((e, i, arr) =>
-          i === 0 ? e.prevHash === 'GENESIS' : e.prevHash === arr[i - 1].hash
-        )}
-        onRequestReReview={(id) => {
-          const m4 = (window.nateroAPI as unknown as { m4?: { evaluateReviewGate?: (p: unknown) => Promise<unknown> } }).m4;
-          const rev = reviews.find((r) => r.id === id);
-          if (rev) {
-            void m4?.evaluateReviewGate?.({
-              authorProvider: rev.authorProvider,
-              reviewerProvider: rev.reviewerProvider,
-              dissentScore: rev.dissentScore,
-            }).catch(() => {});
-          }
-          notify(`Evaluated cross-model review gate for ${id}`);
-        }}
-        onRecordDecision={async (review, verdict) => {
-          const currentLedger = (activeRoom.decision_ledger as LedgerDecisionEntry[] | undefined) || ledger;
-          const m4 = (window.nateroAPI as unknown as {
-            m4?: {
-              appendDecision?: (p: unknown) => Promise<{ ok?: boolean; value?: { hash?: string; prevHash?: string } }>;
-            };
-          }).m4;
-          const prevHash = currentLedger[currentLedger.length - 1]?.hash || 'GENESIS';
-          const res = await m4?.appendDecision?.({
-            ledger: currentLedger,
-            wing: review.wing,
-            verdict,
-            summary: `${review.title}: ${review.reviewerCritique}`,
-            authorProvider: review.authorProvider,
-            reviewerProvider: review.reviewerProvider,
-          }).catch(() => null);
-          const hash = res?.value?.hash || crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-          const entry: LedgerDecisionEntry = {
-            id: `dec-${String(currentLedger.length + 1).padStart(2, '0')}`,
-            wing: review.wing,
-            verdict,
-            summary: `${review.title}: ${review.reviewerCritique}`,
-            authorProvider: review.authorProvider,
-            reviewerProvider: review.reviewerProvider,
-            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') + 'Z',
-            prevHash: res?.value?.prevHash || prevHash,
-            hash,
-          };
-          updateActiveRoom((r) => ({
-            ...r,
-            decision_ledger: [...((r.decision_ledger as LedgerDecisionEntry[] | undefined) || currentLedger), entry],
-          }));
-          setLedger((prev) => [...prev, entry]);
-          setReviews((prev) => prev.filter((r) => r.id !== review.id));
-          notify(`Recorded SHA-256 ${verdict} decision in ledger (${hash.slice(0, 10)})`);
-        }}
-        onClose={() => setLedgerOpen(false)}
       />
 
       <QaRunnersDrawer

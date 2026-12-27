@@ -410,7 +410,7 @@ export const AgentStudio: React.FC<Props> = ({
                 <Cpu size={15} color="var(--accent)" />
                 Division, working style and backup CLIs
               </div>
-              <span className="mini-chip tabular">Boot RAM: ~{bootTokens.toLocaleString()} tok</span>
+              <span className="mini-chip tabular">Starts with ~{bootTokens.toLocaleString()} tokens</span>
             </div>
             <div className="studio-failover-grid">
               <div className="field">
@@ -525,9 +525,9 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="panel-title-row">
               <div className="panel-title">
                 <Terminal size={15} color="var(--accent)" />
-                CLI Runtime Engine
+                CLI
               </div>
-              <span className="micro-label">
+              <span className="mono opc-chart-sub">
                 {detectedClis[agent.provider] || providerMeta?.binary || agent.provider}
               </span>
             </div>
@@ -590,7 +590,7 @@ export const AgentStudio: React.FC<Props> = ({
                       {installed ? (
                         <span className="cli-ready-tag">
                           <span className="cli-dot" style={{ width: 6, height: 6 }} />
-                          Ready
+                          Installed
                         </span>
                       ) : (
                         <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>missing</span>

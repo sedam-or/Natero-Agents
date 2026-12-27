@@ -115,11 +115,6 @@ export const BacklogBoard: React.FC<Props> = ({
     assignedAgentId: string;
   } | null>(null);
 
-  const activeWorktreesCount = useMemo(
-    () => room.tasks.filter((t) => t.worktree_path && t.worktree_status !== 'removed').length,
-    [room.tasks]
-  );
-
   const milestones = room.milestones || [];
 
   const visibleTasks = useMemo(() => {
@@ -268,7 +263,7 @@ export const BacklogBoard: React.FC<Props> = ({
             onClick={() => setWorktreePanelOpen(true)}
           >
             <GitBranch size={12} color="var(--accent)" />
-            Worktrees ({activeWorktreesCount})
+            Ticket folders
           </button>
           <button
             type="button"
@@ -405,7 +400,7 @@ export const BacklogBoard: React.FC<Props> = ({
       )}
 
       {/* Classic 4-Column Drag-and-Drop Kanban Grid */}
-      <div className="kanban-grid">
+      <div className="kanban">
         {COLUMNS.map((col) => {
           const items = visibleTasks.filter((t) => t.status === col.status);
           return (
@@ -513,9 +508,9 @@ export const BacklogBoard: React.FC<Props> = ({
                               {task.ticket_id || task.id.slice(0, 8)}
                               <Copy size={9} />
                             </button>
-                            <span className={`cycle-pill ${maxed ? 'maxed' : cycles >= maxC - 1 ? 'warn' : ''}`}>
-                              {cycles}/{maxC} cycles
-                            </span>
+                            {cycles > 0 && <span className={`cycle-pill ${maxed ? 'maxed' : cycles >= maxC - 1 ? 'warn' : ''}`}>
+                              {cycles}/{maxC} handoffs
+                            </span>}
                             {task.milestone_id && (() => {
                               const parentMs = milestones.find((m) => m.id === task.milestone_id);
                               if (!parentMs) return null;
@@ -639,18 +634,18 @@ export const BacklogBoard: React.FC<Props> = ({
                               </button>
                             </div>
 
-                            {assigned && (
+                            {assigned && task.status !== 'done' && (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-primary"
                                 onClick={() => onDispatchTask(task, assigned, isIcWrite)}
                                 title={
                                   isIcWrite
-                                    ? 'Provision isolated .worktrees/<ticket-id> (TTL 24h) and launch agent CLI'
-                                    : 'Dispatch read-only task to agent CLI'
+                                    ? `${assigned.name} works on this ticket in its own copy of the project`
+                                    : `${assigned.name} works on this ticket without changing files`
                                 }
                               >
-                                <Play size={11} /> {isIcWrite ? 'Worktree' : 'Dispatch'}
+                                <Play size={11} /> Start
                               </button>
                             )}
                           </div>
@@ -678,7 +673,7 @@ export const BacklogBoard: React.FC<Props> = ({
                     {inspectedTask.cycle_count || inspectedTask.handoff_history?.length || 0}/{inspectedTask.max_cycles || 3} cycles
                   </span>
                 </div>
-                <p>Bounded structured handoff history (auto-captures worktree git diff &amp; blocks circular/unsafe edges).</p>
+                <p>Notes, what it waits for, and who handed it to whom.</p>
               </div>
               <button type="button" className="icon-btn" onClick={() => setInspectTaskId(null)}>
                 <X size={15} />

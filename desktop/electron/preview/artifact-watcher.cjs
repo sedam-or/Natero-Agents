@@ -16,6 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const net = require('net');
 const { execFile } = require('child_process');
 
 const PHOTO_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif', '.avif']);
@@ -317,9 +318,42 @@ function extractLiveDevUrls(ptyBuffersByAgent = {}) {
   return [...seen.values()];
 }
 
+/** An address on screen is only a mention. It is live when something answers on its port. */
+function answers(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port, timeout: 500 });
+    const done = (up) => {
+      socket.destroy();
+      resolve(up);
+    };
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+async function findLiveDevUrls(ptyBuffers) {
+  const urls = extractLiveDevUrls(ptyBuffers);
+  const up = await Promise.all(urls.map((u) => answers(u.port)));
+  return urls.filter((_, i) => up[i]);
+}
+
+/** Files a ticket folder adds or changes compared with the project, committed or not. */
+function changedInWorktree(workspaceRoot, worktreePath) {
+  const git = (cwd, args) =>
+    new Promise((resolve) =>
+      execFile('git', args, { cwd, timeout: 5000, maxBuffer: 512 * 1024, windowsHide: true }, (err, out) => resolve(err ? '' : String(out).trim()))
+    );
+  return Promise.all([runGitStatus(worktreePath), git(workspaceRoot, ['rev-parse', 'HEAD'])]).then(async ([pending, head]) => {
+    const committed = head ? await git(worktreePath, ['diff', '--name-only', '--diff-filter=AM', `${head}...HEAD`]) : '';
+    for (const rel of committed.split(/\r?\n/).filter(Boolean)) if (!pending.has(rel)) pending.set(rel, 'committed');
+    return pending;
+  });
+}
+
 function runGitStatus(cwd) {
   return new Promise((resolve) => {
-    execFile('git', ['status', '--porcelain'], { cwd, timeout: 5000, maxBuffer: 512 * 1024, shell: false, windowsHide: true }, (err, stdout) => {
+    execFile('git', ['status', '--porcelain', '--untracked-files=all'], { cwd, timeout: 5000, maxBuffer: 512 * 1024, shell: false, windowsHide: true }, (err, stdout) => {
       if (err) {
         resolve(new Map());
         return;
@@ -397,7 +431,7 @@ function inferRoleHint(relPath, agents = []) {
 
 async function discoverDeliverables({ workspaceRoot, worktrees = [], agents = [], ptyBuffers = {}, maxItems = 120 } = {}) {
   if (!workspaceRoot) {
-    return { ok: true, deliverables: [], liveUrls: extractLiveDevUrls(ptyBuffers) };
+    return { ok: true, deliverables: [], liveUrls: await findLiveDevUrls(ptyBuffers) };
   }
   const gitMap = await runGitStatus(workspaceRoot);
   const files = scanMediaFiles(workspaceRoot, maxItems);
@@ -431,7 +465,7 @@ async function discoverDeliverables({ workspaceRoot, worktrees = [], agents = []
   // Also scan any active worktrees safely
   for (const wt of Array.isArray(worktrees) ? worktrees : []) {
     if (!wt || !wt.path || wt.path === workspaceRoot) continue;
-    const wtGit = await runGitStatus(wt.path);
+    const wtGit = await changedInWorktree(workspaceRoot, wt.path);
     for (const [rel, code] of wtGit.entries()) {
       const ext = path.extname(rel).toLowerCase();
       const kind = classifyExtension(ext);
@@ -464,7 +498,7 @@ async function discoverDeliverables({ workspaceRoot, worktrees = [], agents = []
   return {
     ok: true,
     deliverables: deliverables.slice(0, maxItems),
-    liveUrls: extractLiveDevUrls(ptyBuffers),
+    liveUrls: await findLiveDevUrls(ptyBuffers),
   };
 }
 
@@ -542,7 +576,7 @@ function getGitHeadFileBase64({ workspaceRoot, relPath } = {}) {
   });
 }
 
-function buildRevisionMailPayload({ deliverable = {}, note = '', timestampSec = null, viewport = '', targetAgent = '', from = 'Founder' } = {}) {
+function buildRevisionMailPayload({ deliverable = {}, note = '', approved = false, timestampSec = null, viewport = '', targetAgent = '', from = 'Founder' } = {}) {
   const rel = deliverable.relPath || deliverable.name || 'deliverable';
   const kind = deliverable.kind || 'artifact';
   const meta = [];
@@ -558,13 +592,13 @@ function buildRevisionMailPayload({ deliverable = {}, note = '', timestampSec = 
   return {
     from,
     to: targetAgent || deliverable.roleHint || 'Lead',
-    subject: `Revision requested (${kind}): ${path.basename(rel)}`,
+    subject: approved ? `Approved: ${path.basename(rel)}` : `Revision requested (${kind}): ${path.basename(rel)}`,
     body: [
       `Deliverable: ${rel}`,
       meta.length > 0 ? meta.join(' · ') : null,
       '',
-      'Requested changes:',
-      String(note || 'Please review and refine this deliverable.').trim(),
+      approved ? 'The user approved this file as it is.' : 'Requested changes:',
+      String(note || (approved ? '' : 'Please review and refine this deliverable.')).trim(),
     ]
       .filter((line) => line !== null)
       .join('\n'),

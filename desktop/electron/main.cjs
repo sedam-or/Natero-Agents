@@ -80,6 +80,7 @@ const commandCode = require('./cli/commandcode.cjs');
 const toolHub = require('./integrations/tool-hub.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
+const { openPreview, closePreview } = require('./preview/static-server.cjs');
 const artifactWatcher = require('./preview/artifact-watcher.cjs');
 const failoverRouter = require('./cli/model-failover-router.cjs');
 const metricsEngine = require('./insights/metrics-engine.cjs');
@@ -5964,7 +5965,7 @@ handleIpc('preview:discover', async (_e, payload) => {
   for (const [aid, sess] of ptySessions.entries()) {
     ptyBufs[aid] = sess.buffer || '';
   }
-  const wts = ws ? worktreeManager.listWorktrees(ws).value || [] : [];
+  const wts = ws ? (worktreeManager.listWorktrees(ws).value || []).filter((w) => w.status !== 'removed' && !w.merged).map((w) => ({ path: w.worktreePath, branch: w.branchName, agentName: (room?.agents || []).find((a) => a.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === w.agentId)?.name })) : [];
   return await artifactWatcher.discoverDeliverables({
     workspaceRoot: ws,
     worktrees: wts,
@@ -5972,6 +5973,8 @@ handleIpc('preview:discover', async (_e, payload) => {
     ptyBuffers: ptyBufs,
   });
 });
+
+handleIpc('preview:openPage', (_e, payload) => openPreview({ workspaceRoot: payload?.workspaceRoot, relPath: payload?.relPath }));
 
 handleIpc('preview:readFile', (_e, payload) => {
   return artifactWatcher.readSafeMediaFile({
@@ -6013,7 +6016,15 @@ handleIpc('preview:sendRevision', (_e, payload) => {
     agentName: mailPayload.to,
     label: mailPayload.subject,
   });
-  return { ok: true, mail: msg };
+  const target = (room.agents || []).find((a) => a.name === msg.to);
+  const session = target && ptySessions.get(target.id);
+  const delivered = session?.status === 'running' && session.provider !== 'shell';
+  if (delivered) {
+    enqueueWarmDelivery(target.id, session, `[Natero] Message from the user. ${msg.subject}\n${msg.body}`, { noEnter: false }).catch((err) =>
+      console.warn(`[Natero] Preview note not delivered to ${target.name}: ${err.message}`)
+    );
+  }
+  return { ok: true, mail: msg, delivered };
 });
 
 // ---- v2.0.0 Boundary Firewall, Honest Risk Analyzer & One-Time Setup Lifecycle IPC ----
@@ -6304,6 +6315,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  closePreview();
   cleanupAllSessions();
 });
 

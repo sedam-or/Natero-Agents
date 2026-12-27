@@ -359,7 +359,7 @@ export const CommandCenterPane: React.FC<Props> = ({
               )}
             </div>
             <div className="cmd-center-sub">
-              One-Person Company Cockpit · Business &amp; Ads MCP Insights · Unified Milestones ↔ Kanban · 3D Office
+              Progress, plans and business numbers of this project
             </div>
           </div>
         </div>
@@ -831,7 +831,7 @@ export const CommandCenterPane: React.FC<Props> = ({
             <div className="natero-orient-left">
               <Kanban size={14} />
               <span>
-                <strong>Unified Milestone ↔ Kanban Lineage:</strong> Select any Macro Milestone below to filter its linked atomic tickets directly in the 4-column drag-and-drop board. Completing tickets automatically rolls up Milestone progress.
+                Choose a milestone to see only its tickets. Its progress follows the tickets that are done.
               </span>
             </div>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => setCreateOpen(true)}>

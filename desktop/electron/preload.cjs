@@ -172,6 +172,7 @@ const api = {
   },
   preview: {
     discover: (payload) => ipcRenderer.invoke('preview:discover', payload),
+    openPage: (payload) => ipcRenderer.invoke('preview:openPage', payload),
     readFile: (payload) => ipcRenderer.invoke('preview:readFile', payload),
     getGitHead: (payload) => ipcRenderer.invoke('preview:getGitHead', payload),
     sendRevision: (payload) => ipcRenderer.invoke('preview:sendRevision', payload),
