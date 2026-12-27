@@ -106,8 +106,9 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>, un
     };
   }
 
+  const allDone = room.tasks.length > 0 && room.tasks.every((t) => t.status === 'done');
   const waiting = inState('waiting');
-  if (waiting.length > 0) {
+  if (waiting.length > 0 && !allDone) {
     const first = waiting.find((a) => a.coordinator) ?? waiting[0];
     return {
       tone: 'idle',
@@ -130,10 +131,9 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>, un
     };
   }
 
-  const done = room.tasks.length > 0 && room.tasks.every((t) => t.status === 'done');
   return {
-    tone: done ? 'done' : 'idle',
-    headline: done ? 'All tickets are done' : 'No tickets yet',
+    tone: allDone ? 'done' : 'idle',
+    headline: allDone ? 'All tickets are done' : 'No tickets yet',
     detail: `Tell ${lead.name} what you want next.`,
     action: { kind: 'open-agent', label: `Talk to ${lead.name}`, agentId: lead.id },
   };

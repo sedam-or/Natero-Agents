@@ -588,12 +588,9 @@ export const AgentStudio: React.FC<Props> = ({
                     >
                       <strong style={{ fontSize: 12 }}>{p.label}</strong>
                       {installed ? (
-                        <span className="cli-ready-tag">
-                          <span className="cli-dot" style={{ width: 6, height: 6 }} />
-                          Installed
-                        </span>
+                        <span className="cli-dot" role="img" aria-label="Installed" title="Installed" style={{ width: 7, height: 7, flexShrink: 0 }} />
                       ) : (
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>missing</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Not found</span>
                       )}
                     </div>
                     <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>

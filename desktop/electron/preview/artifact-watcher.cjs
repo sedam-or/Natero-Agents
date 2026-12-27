@@ -24,6 +24,7 @@ const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v']);
 const WEB_EXTS = new Set(['.html', '.htm']);
 
 const IGNORED_DIRS = new Set([
+  '.worktrees',
   'node_modules',
   '.git',
   'dist-release',

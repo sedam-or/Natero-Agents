@@ -3953,7 +3953,7 @@ body,
 .arch-revise-row .input { flex: 1; }
 .arch-consequence { flex: 1 1 100%; margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
 .arch-gate-actions {
-  position: sticky; bottom: -12px; display: flex; justify-content: flex-end; flex-wrap: wrap;
+  position: sticky; bottom: -12px; z-index: 3; margin-inline: -16px; display: flex; justify-content: flex-end; flex-wrap: wrap;
   gap: 8px; padding: 10px 0 4px; background: var(--bg-base); border-top: 1px solid var(--border);
 }
 .arch-approve-btn { background: #10b981; color: #fff; border: 1px solid #059669; font-weight: 700; }

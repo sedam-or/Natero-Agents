@@ -2164,7 +2164,7 @@ function startAgentPty(room, agent, opts = {}) {
     const folder = ticketId ? ticketFolder(liveRoom, liveAgent, ticketId) : null;
     if (folder) {
       cwd = folder;
-      folderNote = `\n\n# Your folder\nTicket ${ticketId} has its own copy of the project, on its own branch: ${folder}\nWork and commit only there. The user merges it after the review, so never merge into, switch branches in or change files of the project folder itself.`;
+      folderNote = `\n\n# Your folder\nTicket ${ticketId} has its own copy of the project, on its own branch: ${folder}\nWork and commit only there. When you are done, move the ticket to review, not to done: the user approves and merges it. Never merge into, switch branches in or change files of the project folder itself.`;
     }
   }
 
@@ -2675,8 +2675,26 @@ function resizeAgentPty(agentId, cols, rows) {
   );
 }
 
+/** An agent was given this ticket, so the board shows it as being worked on. */
+function markStarted(roomId, ticketId) {
+  try {
+    const state = loadState();
+    const room = (state.rooms || []).find((r) => r.id === roomId);
+    const task = room ? sharedContext.findTask(room, ticketId) : null;
+    if (!task || task.status !== 'todo' || sharedContext.openDependencies(room, task).length) return;
+    task.status = 'in-progress';
+    task.updated_at = nowIso();
+    room.updated_at = task.updated_at;
+    saveState(state);
+    sendToRenderer('state:changed', state);
+  } catch (err) {
+    console.warn(`[Natero] ${ticketId} could not be marked as started: ${err.message}`);
+  }
+}
+
 function trackRun(session, room, agent, { ticketId, prompt = '', resumeRunId = null }) {
   if (!ticketId) return;
+  markStarted(room.id, ticketId);
   try {
     if (resumeRunId && runLog.resume(room.id, resumeRunId)) {
       session.runId = resumeRunId;

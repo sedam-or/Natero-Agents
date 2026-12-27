@@ -79,11 +79,11 @@ function formatClock(): string {
 
 function sourceLabel(src: string | null): string {
   switch (src) {
-    case 'mcp': return 'MCP blueprint_propose';
-    case 'file': return 'Proposal File';
-    case 'transcript': return 'CLI Transcript';
-    case 'terminal': return 'Terminal Buffer';
-    case 'paste': return 'Manual Paste';
+    case 'mcp': return 'sent by the Architect';
+    case 'file': return 'read from its file';
+    case 'transcript': return 'read from the conversation';
+    case 'terminal': return 'read from the terminal';
+    case 'paste': return 'pasted by you';
     default: return 'Waiting';
   }
 }
@@ -149,7 +149,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
   const [pasteText, setPasteText] = useState('');
   const [pasteValidPreview, setPasteValidPreview] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [lastScanStatus, setLastScanStatus] = useState<string>('Auto-listening via MCP · Transcript · Terminal');
+  const [lastScanStatus, setLastScanStatus] = useState<string>('It appears by itself when the Architect is done.');
   const [applying, setApplying] = useState(false);
   const [proposalVersion, setProposalVersion] = useState(1);
   /** The user asked for a change: the proposal on screen can no longer be approved. */
@@ -177,7 +177,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
     const next = res.blueprint.agents;
     setSelectedProposalAgent((prev) => next.find((a) => a.name === prev?.name) || next[0] || null);
     setPasteMode(false);
-    setLastScanStatus(`Loaded via ${sourceLabel(res.source || 'mcp')} at ${formatClock()}`);
+    setLastScanStatus(`Received at ${formatClock()}`);
     if (previewPaneRef.current) previewPaneRef.current.scrollTop = 0;
     if (announce) onNotify(announce);
   };

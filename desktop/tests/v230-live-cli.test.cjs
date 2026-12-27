@@ -135,6 +135,7 @@ test('next step: one thing at a time, the blocked one first', async () => {
   assert.equal(nextStep(room([task(1, 'review')]), { lead: 'waiting' }).action.kind, 'open-board');
   assert.equal(nextStep(room([task(1, 'todo')]), { lead: 'waiting' }).action.label, 'Reply');
   assert.equal(nextStep(room([task(1, 'done')]), {}).tone, 'done');
+  assert.equal(nextStep(room([task(1, 'done')]), { lead: 'waiting' }).tone, 'done');
 });
 
 test('role files: what an approval replaces is kept in a backup', () => {
