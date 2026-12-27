@@ -1,5 +1,83 @@
 # Changelog
 
+## [2.3.0] - 2026-12-27
+
+Agents share what they know, their work arrives in your project, and nothing you see is a placeholder. Tested with real teams on Antigravity CLI 1.6.4 and CommandCode 1.100.3, from the first proposal to merged and passing code. The 2.3.0 betas below are part of this release.
+
+### Added
+
+- **Finished work reaches your project:** When a ticket is done, the status line offers **Merge**. Natero commits what the agent left open, merges the ticket's branch into the branch you have open, and pushes nothing. If both sides changed the same file, your project stays as it was and you see which file it is.
+- **Review in one place:** **Review** opens the ticket with the files it changed and the difference. Approve it, or send it back with a note that reaches its agent.
+- **Tickets get the files they build on:** When an earlier ticket is done, its files are brought into the folder of the ticket that waits for it. `.env` files, keys and Natero's own files are never committed.
+- **Order in a proposal:** The Setup Architect can say which tickets wait for others, so testing starts after the code exists.
+- **Models from your CLI:** Model fields list what Antigravity, CommandCode or OpenCode offers on your account. Unknown names are refused with suggestions instead of failing when the agent starts.
+- **Quota handling:** Natero notices when a CLI has run out of quota. You can switch the agent to its next CLI with one click or let it switch by itself. It keeps its ticket and folder.
+- **Business numbers from agents:** `metrics_record` stores what an agent read from a connected source. The Cockpit shows where each number comes from, and "No data yet" when there is none.
+- **Working page preview:** Preview Studio shows a page with its own styles and scripts, also from tickets that are not merged. **Approve** and **Request Revision** reach the agent.
+
+### Changed
+
+- A status line says where you are, what the agents are doing, when one needs your permission, and what to do next. The workspace shows which version you are running.
+- CommandCode agents read, run tests and commit without asking. Pushing always asks, and `.env` and key files stay closed.
+- Fewer buttons and plainer words. The team wizard no longer opens by itself in an empty project.
+- Text is never smaller than 11 px, and terminal colours keep a readable contrast.
+- Agents are placed in the right wing of the architecture diagram, and its labels no longer cover the cards. Cards can be used with the keyboard.
+
+### Fixed
+
+- A message from another agent could answer an open permission question. Messages now wait until you have answered.
+- Work that the lead delegated started in your project folder instead of the ticket's own copy, unless it was the first ticket. Every ticket now has its own folder, and an agent that is still busy moves there when it is done.
+- An agent could mark its own ticket as done, and waiting tickets then started without your review. Only you can approve a ticket now; an agent that says "done" moves it to **Review**.
+- Tickets that agents added could get another prefix than the first tickets of the project.
+- Delegated work was recorded on the first ticket a prompt mentioned, often a finished one. The receiver got the wrong brief, and its real ticket was not offered after a crash.
+- The Kanban board had no column layout and stacked its columns. The Doctor and Security windows had no background.
+- Antigravity did not start when a model id that names its effort was combined with an effort setting.
+- Terminals were three columns too wide, so the ends of lines were cut off.
+- Antigravity could not read Natero's `hooks.json`, so the secret guard never ran; your own hooks are now kept.
+- Read-only agents no longer start with permission prompts switched off, and Antigravity's file writes are refused for them.
+- CommandCode agents had no Natero tools, and shared one conversation. Each now has its own.
+- A new coordinator could resume the Setup Architect's conversation.
+- Approve & Launch now sends the first ticket, tickets are numbered, delegated work moves on the board, and `in_progress` is accepted.
+- Role files replaced by an approval are backed up in `.natero/backup/`.
+- "Running dev servers" lists only addresses that answer. If a view fails, the window offers a reload instead of staying blank.
+
+### Removed
+
+- **Remote & Mobile** and **Decision Ledger** in the More menu. The first created pairing links for a connection that never started, the second was always empty. Decisions are in Hub, under Inbox.
+- "Sync MCPs" in the Cockpit, which reported success without reading anything.
+
+## [2.3.0-beta.2] - 2026-12-25
+
+### Knowledge vault
+
+- Each project has an Obsidian vault in `.natero/vault/` with linked notes for memory, milestones, tickets and agents. It replaces `.natero/memory/*.md`, the linked external vault, the Obsidian REST probe and QMD.
+- New tools `knowledge_read` and `knowledge_search`. `obsidian_search` is gone.
+- Start prompts include at most about 6,000 characters per memory section instead of 24,000; the rest is listed by name.
+- Edits made to memory files are applied after your approval.
+
+Pre-release on `dev`.
+
+### Added
+
+- **Shared context between agents and divisions:** Every agent starts with a current brief: milestones, its ticket, results it builds on, work in its division, and news from other agents since it last looked. Agents read it again at any time with `context_get`. See [Shared Context and Persistence](docs/guides/shared-context.md).
+- **Ticket notes and dependencies:** `tasks_update` shares progress, questions, decisions and results. A ticket cannot start before the tickets it depends on are done, and Natero tells a running owner or the coordinator when it can.
+- **Memory approval and division memory:** Memories proposed by agents wait for your approval. They can be limited to one division, and the same key replaces the earlier version.
+- **Continue after a crash:** Interrupted tickets are shown with what was finished. Repeated actions return the earlier result instead of running twice.
+- **Data recovery screen:** If the project data is damaged, nothing is overwritten and you choose which backup to restore.
+- **Role import:** Read a team from `.agents/skills`, review conflicts, then approve it.
+- **Approval requests in the window:** Sensitive tool actions wait for your answer, which counts once.
+
+### Changed
+
+- Milestone tasks keep their dependencies after approval. Before, they were dropped.
+- Approving a question on a ticket sends the answer to the agent and lets the work go on. Before, it closed the ticket.
+- Agents can only move, hand over or change tickets that are theirs or in their charge, and read only their own mail and private memory. The coordinator sees everything.
+- The team setup changes only what a proposal names, and an approval applies once.
+
+### Fixed
+
+- Changes made in the window and by agents at the same moment are merged instead of overwriting each other.
+
 ## [2.2.0] - 2026-12-24
 
 ### Added

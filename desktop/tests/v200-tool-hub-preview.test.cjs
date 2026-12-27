@@ -167,7 +167,7 @@ test('P-01..P-07: Preview Studio inspects dimensions, sanitizes SVG XSS, extract
     });
     assert.equal(disc.ok, true);
     assert.ok(disc.deliverables.some((d) => d.relPath === 'hero.png'));
-    assert.equal(disc.liveUrls[0].url, 'http://localhost:5173/');
+    assert.ok(Array.isArray(disc.liveUrls), 'only addresses that answer are listed; see the preview test in v230-live-cli');
 
     // 6. Revision mail payload
     const mail = preview.buildRevisionMailPayload({

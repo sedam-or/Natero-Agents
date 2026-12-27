@@ -56,13 +56,13 @@ export const WorktreePanel: React.FC<Props> = ({ open, workspacePath, onNotify, 
     if (!window.nateroAPI.orchestration?.worktreeReap) return;
     const res = await window.nateroAPI.orchestration.worktreeReap({ workspacePath });
     if (!res.ok) {
-      onNotify(res.error || 'Reap failed.');
+      onNotify(res.error || 'Could not remove the merged copies.');
       return;
     }
     const r = res.removed?.length || 0;
     const d = res.protectedDirty?.length || 0;
     const m = res.awaitingMerge?.length || 0;
-    onNotify(`Reap complete: ${r} removed, ${d} dirty protected, ${m} awaiting merge.`);
+    onNotify(`${r} removed. Kept: ${d} with unsaved changes, ${m} not merged yet.`);
     await refresh();
   };
 
@@ -85,14 +85,14 @@ export const WorktreePanel: React.FC<Props> = ({ open, workspacePath, onNotify, 
 
   return (
     <div className="wizard-backdrop" onClick={onClose}>
-      <div className="wt-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Git Worktree Isolation">
+      <div className="wt-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Ticket folders">
         <header className="wt-head">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <GitBranch size={16} color="var(--accent)" />
-              <h3>Per-Task Git Worktrees (Max 24h TTL)</h3>
+              <h3>Ticket folders</h3>
             </div>
-            <p>Isolated IC branches registered in <code>.git/info/exclude</code>. Dirty worktrees are never auto-deleted.</p>
+            <p>Each ticket gets its own copy of the project on its own branch. Copies older than 24 hours are removed only when their work is committed and merged.</p>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="button" className="btn btn-sm" onClick={() => void refresh()} disabled={loading}>
@@ -103,9 +103,9 @@ export const WorktreePanel: React.FC<Props> = ({ open, workspacePath, onNotify, 
               className="btn btn-sm btn-primary"
               onClick={() => void handleReap()}
               disabled={cleanExpiredCount === 0}
-              title="Safely removes expired (>24h) worktrees that are clean & merged"
+              title="Removes copies older than 24 hours whose work is already in your project"
             >
-              Reap Clean Expired ({cleanExpiredCount})
+              Remove merged copies ({cleanExpiredCount})
             </button>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
               <X size={15} />
@@ -124,8 +124,8 @@ export const WorktreePanel: React.FC<Props> = ({ open, workspacePath, onNotify, 
           {!error && leases.length === 0 ? (
             <div className="wt-empty">
               <GitBranch size={26} color="var(--accent)" />
-              <strong>No active task worktrees</strong>
-              <span>Click <em>Dispatch in Worktree</em> on any Backlog ticket to isolate an IC agent.</span>
+              <strong>No ticket folders yet</strong>
+              <span>One appears when an agent starts on a ticket.</span>
             </div>
           ) : (
             <div className="wt-list">
@@ -143,17 +143,17 @@ export const WorktreePanel: React.FC<Props> = ({ open, workspacePath, onNotify, 
                           {l.status} · {formatTtl(l.ttlRemainingMs)}
                         </span>
                         {dirtyCount > 0 ? (
-                          <span className="wt-dirty-pill">{dirtyCount} uncommitted file(s)</span>
+                          <span className="wt-dirty-pill">{dirtyCount} files not committed</span>
                         ) : (
-                          <span className="wt-clean-pill">{l.merged ? 'clean · merged' : 'clean · unmerged'}</span>
+                          <span className="wt-clean-pill">{l.merged ? 'merged' : 'not merged yet'}</span>
                         )}
                       </div>
                       <div className="wt-row-path mono">{l.worktreePath}</div>
                       {confirmForceId === l.ticketId && (
                         <div className="wt-force-confirm">
-                          <span>Uncommitted changes detected ({l.dirtyFiles?.slice(0, 4).join(', ')}). Permanently discard?</span>
+                          <span>These changes exist nowhere else: {l.dirtyFiles?.slice(0, 4).join(', ')}. Delete them for good?</span>
                           <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleRemove(l.ticketId, true)}>
-                            Confirm Force Remove
+                            Delete changes
                           </button>
                           <button type="button" className="btn btn-sm" onClick={() => setConfirmForceId(null)}>
                             Cancel

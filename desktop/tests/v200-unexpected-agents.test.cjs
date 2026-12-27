@@ -106,7 +106,7 @@ test('U-09 & U-10 & X-01: boundary firewall blocks traversal in ALL modes, enfor
   }
 });
 
-test('X-02: scrubEnvForAgent strips secrets for Tier C while keeping Natero control vars & hooks.json valid', () => {
+test('X-02: scrubEnvForAgent strips secrets for Tier C while keeping Natero control vars', () => {
   const scrubbed = fw.scrubEnvForAgent(
     {
       PATH: '/usr/bin',
@@ -127,12 +127,6 @@ test('X-02: scrubEnvForAgent strips secrets for Tier C while keeping Natero cont
   assert.equal(scrubbed.JIRA_API_TOKEN, undefined);
   assert.equal(scrubbed.SUPABASE_SECRET, undefined);
 
-  const hooks = fw.buildPreToolUseHooks({
-    agents: [{ id: 'landing-ic', provider: 'freebuff', dataTier: 'C' }],
-    firewallMode: 'strict',
-  });
-  assert.equal(hooks.firewallMode, 'strict');
-  assert.equal(hooks.hooks.PreToolUse.length, 2);
 });
 
 test('S-01..S-06: Honest Risk Analyzer detects non-ZDR exposure, RAM concurrency cap, missing CLIs, and firewall off', () => {

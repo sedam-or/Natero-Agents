@@ -139,10 +139,16 @@ jobs:
           node -c electron/security/broker-adapters.cjs
           node -c electron/security/prompt-injection.cjs
           node -c electron/security/permission-policy.cjs
+      - name: Run every test file
+        run: npm test
       - name: Run unit tests with coverage gates (lines>=85%, branches>=75%, funcs>=85%)
         run: npm run test:coverage
       - name: Build renderer bundle
         run: npm run build:renderer
+      - name: Drive the real window end to end
+        run: |
+          node node_modules/electron/install.js
+          xvfb-run -a npm run test:e2e
       - name: Enforce renderer bundle size budget
         working-directory: .
         run: node scripts/check-bundle-budget.mjs

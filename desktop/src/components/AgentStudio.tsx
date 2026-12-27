@@ -1,5 +1,7 @@
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import React, { useMemo, useState } from 'react';
+import { ModelInput } from './ModelInput';
+import { useGuide } from '../utils/useGuide';
 import {
   ArrowRight,
   Brain,
@@ -42,6 +44,7 @@ interface Props {
   onToggleExcludeAgentsDir?: (next: boolean) => void;
   onSyncManifest?: () => void;
   onImportManifest?: () => void;
+  onImportRoles?: () => void;
   onUpdate: (updater: (a: Agent) => Agent) => void;
   onOpenConsole: () => void;
   onOpenMemoryVault: () => void;
@@ -49,11 +52,11 @@ interface Props {
 }
 
 const NATERO_TOOL_PRESETS: Record<string, string[]> = {
-  'read-only': ['agents_list', 'memory_list', 'tasks_list', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list', 'blueprint_preview'],
-  'scoped-ic': ['agents_list', 'memory_list', 'memory_save', 'tasks_list', 'tasks_move', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list'],
+  'read-only': ['agents_list', 'context_get', 'memory_list', 'tasks_list', 'tasks_update', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list', 'blueprint_preview'],
+  'scoped-ic': ['agents_list', 'context_get', 'memory_list', 'memory_save', 'tasks_list', 'tasks_move', 'tasks_update', 'tasks_handoff', 'worktree_status', 'mail_send', 'mail_list'],
   coordinator: [
     'agents_list', 'agents_create', 'agents_update', 'agents_delegate', 'agents_send', 'agents_output', 'agents_stop',
-    'memory_list', 'memory_save', 'tasks_list', 'tasks_add', 'tasks_move', 'tasks_handoff', 'worktree_status',
+    'context_get', 'memory_list', 'memory_save', 'tasks_list', 'tasks_add', 'tasks_move', 'tasks_update', 'tasks_handoff', 'worktree_status',
     'mail_send', 'mail_list', 'blueprint_preview', 'blueprint_propose',
   ],
 };
@@ -73,6 +76,7 @@ export const AgentStudio: React.FC<Props> = ({
   onToggleExcludeAgentsDir,
   onSyncManifest,
   onImportManifest,
+  onImportRoles,
   onUpdate,
   onOpenConsole,
   onOpenMemoryVault,
@@ -250,7 +254,7 @@ export const AgentStudio: React.FC<Props> = ({
   const providerMeta = PROVIDER_PRESETS.find((p) => p.id === agent.provider);
   const bestAiCli = bestDetectedAiProvider(detectedClis);
   const autoResumeOn = agent.auto_resume !== false;
-  const [showStudioGuide, setShowStudioGuide] = useState(true);
+  const [showStudioGuide, closeShowStudioGuide] = useGuide('studio');
   const [proxyProbeMsg, setProxyProbeMsg] = useState<string | null>(null);
 
   const bootTokens = Math.ceil(effectivePreview.length / 4);
@@ -287,10 +291,10 @@ export const AgentStudio: React.FC<Props> = ({
           <div className="natero-orient-left">
             <Sparkles size={14} />
             <span>
-              <strong>Agent Studio Guide (Full Agnostic Control):</strong> Configure Persona, System Prompt ({bootTokens.toLocaleString()} tok), Division Bulkhead, CLI Engine (incl. <strong>CommandCode CLI</strong>), and <strong>OmniRoute/9Router Auto-Switch Failover</strong>. Changes save live; restart any active CLI session to load updated boot prompts.
+              Set what this agent does, which CLI and model it runs on, and what it may touch. Changes are saved as you type. A running agent picks them up after a restart.
             </span>
           </div>
-          <button type="button" className="natero-orient-close" onClick={() => setShowStudioGuide(false)}>
+          <button type="button" className="natero-orient-close" onClick={closeShowStudioGuide}>
             Hide Guide
           </button>
         </div>
@@ -346,9 +350,16 @@ export const AgentStudio: React.FC<Props> = ({
           </div>
         </div>
 
-        <button type="button" className="btn btn-primary btn-sm" onClick={onOpenConsole}>
-          <Terminal size={13} /> Open Live CLI
-        </button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {onImportRoles && (
+            <button type="button" className="btn btn-sm" onClick={onImportRoles}>
+              <Upload size={13} /> Import roles from this folder
+            </button>
+          )}
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenConsole}>
+            <Terminal size={13} /> Open Live CLI
+          </button>
+        </div>
       </div>
 
       {/* Organized Sub-tabs */}
@@ -397,13 +408,13 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="panel-title-row">
               <div className="panel-title">
                 <Cpu size={15} color="var(--accent)" />
-                Division Bulkhead, Persona &amp; OmniRoute / 9Router Auto-Switch Failover
+                Division, working style and backup CLIs
               </div>
-              <span className="mini-chip tabular">Boot RAM: ~{bootTokens.toLocaleString()} tok</span>
+              <span className="mini-chip tabular">Starts with ~{bootTokens.toLocaleString()} tokens</span>
             </div>
             <div className="studio-failover-grid">
               <div className="field">
-                <label>Division Bulkhead (Anti-Context-Rot)</label>
+                <label>Division</label>
                 <select
                   className="select"
                   value={agent.division || (agent.coordinator ? 'executive' : 'engineering')}
@@ -415,14 +426,14 @@ export const AgentStudio: React.FC<Props> = ({
                     }))
                   }
                 >
-                  <option value="engineering">Engineering SDLC (Isolated from Business/Ads)</option>
-                  <option value="business">Business / Ads / GTM (Isolated from Code)</option>
-                  <option value="executive">Executive / Coordinator (Cross-Division Summary)</option>
+                  <option value="engineering">Engineering</option>
+                  <option value="business">Business</option>
+                  <option value="executive">Executive (sees both)</option>
                   <option value="custom">Custom Division</option>
                 </select>
               </div>
               <div className="field">
-                <label>Persona &amp; Operating Style</label>
+                <label>Working style</label>
                 <input
                   className="input"
                   placeholder="e.g. Concise, skeptical staff engineer; cite exact file lines"
@@ -437,7 +448,7 @@ export const AgentStudio: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label>OmniRoute / 9Router Local Endpoint</label>
+                <label>Local router address (OmniRoute or 9Router)</label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
                     className="input mono"
@@ -471,16 +482,16 @@ export const AgentStudio: React.FC<Props> = ({
                 {proxyProbeMsg && <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>{proxyProbeMsg}</span>}
               </div>
               <div className="field">
-                <label>Auto-Switch Failover Chain (comma-separated CLIs · Tier-Safe)</label>
+                <label>Backup CLIs, in order</label>
                 <input
                   className="input mono"
-                  placeholder="commandcode, opencode, kilocode, claude, codex"
+                  placeholder="Any installed CLI"
                   value={
                     Array.isArray(agent.failover_combo)
                       ? agent.failover_combo.join(', ')
                       : typeof (agent.failover_combo as unknown) === 'string' && String(agent.failover_combo).trim()
                         ? String(agent.failover_combo)
-                        : 'commandcode, opencode, kilocode, claude'
+                        : ''
                   }
                   onChange={(e) =>
                     onUpdate((a) => ({
@@ -489,14 +500,23 @@ export const AgentStudio: React.FC<Props> = ({
                         .split(',')
                         .map((s) => s.trim().toLowerCase())
                         .filter(Boolean),
-                      auto_failover: true,
                       updated_at: new Date().toISOString(),
                     }))
                   }
                 />
-                <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
-                  Rotates automatically on HTTP 429 / Quota Exhausted (decorrelated jitter). Never downgrades Tier-A private agents to Tier-C Freebuff.
-                </span>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={agent.auto_failover === true}
+                    onChange={(e) =>
+                      onUpdate((a) => ({ ...a, auto_failover: e.target.checked, updated_at: new Date().toISOString() }))
+                    }
+                  />
+                  Switch by itself when the quota runs out
+                </label>
+                <small className="field-hint">
+                  The next CLI gets the last lines of the screen and the project context. It uses its default model. Freebuff is skipped unless the agent only handles public data.
+                </small>
               </div>
             </div>
           </div>
@@ -505,9 +525,9 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="panel-title-row">
               <div className="panel-title">
                 <Terminal size={15} color="var(--accent)" />
-                CLI Runtime Engine
+                CLI
               </div>
-              <span className="micro-label">
+              <span className="mono opc-chart-sub">
                 {detectedClis[agent.provider] || providerMeta?.binary || agent.provider}
               </span>
             </div>
@@ -568,15 +588,12 @@ export const AgentStudio: React.FC<Props> = ({
                     >
                       <strong style={{ fontSize: 12 }}>{p.label}</strong>
                       {installed ? (
-                        <span className="cli-ready-tag">
-                          <span className="cli-dot" style={{ width: 6, height: 6 }} />
-                          Ready
-                        </span>
+                        <span className="cli-dot" role="img" aria-label="Installed" title="Installed" style={{ width: 7, height: 7, flexShrink: 0 }} />
                       ) : (
-                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>missing</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Not found</span>
                       )}
                     </div>
-                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                       {p.binary}
                     </span>
                   </button>
@@ -802,17 +819,12 @@ export const AgentStudio: React.FC<Props> = ({
             </div>
             <div className="form-grid">
               <div className="field">
-                <label>Model Override</label>
-                <input
-                  className="input"
-                  placeholder="e.g. claude-sonnet-4-6, gemini-2.5-pro"
+                <label>Model</label>
+                <ModelInput
+                  provider={agent.provider}
                   value={agent.model || ''}
-                  onChange={(e) =>
-                    onUpdate((a) => ({
-                      ...a,
-                      model: e.target.value.trim() || null,
-                      updated_at: new Date().toISOString(),
-                    }))
+                  onChange={(model) =>
+                    onUpdate((a) => ({ ...a, model: model || null, updated_at: new Date().toISOString() }))
                   }
                 />
               </div>
@@ -1366,7 +1378,7 @@ export const AgentStudio: React.FC<Props> = ({
                         <Trash2 size={12} />
                       </button>
                     </div>
-                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 12.2 }}>{n.content}</div>
+                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{n.content}</div>
                   </div>
                 ))}
               </div>
@@ -1411,10 +1423,10 @@ export const AgentStudio: React.FC<Props> = ({
               <div>
                 <div className="toggle-row-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                   <InfinityIcon size={15} color="var(--accent)" />
-                  Unlimited Mode (Zero Ceilings)
+                  No limits
                 </div>
                 <div className="toggle-sub">
-                  Removes all task concurrency caps, memory note limits, context ceilings, and auto-pause timeouts
+                  Removes the caps below. Except for read-only agents, it also lets Antigravity, Claude Code, Kilo and Aider run commands and edit files without asking you. CommandCode keeps asking for commands outside its allow list.
                 </div>
               </div>
               <button

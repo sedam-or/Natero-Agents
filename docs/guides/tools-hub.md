@@ -1,11 +1,11 @@
-# Tools & Ecosystem Hub Guide (Friendly 3-Step Setup)
+# Tools and connections
 
-Natero `v2.0.0` turns external engineering, design, GitOps, and observability tools into a unified, least-privilege workspace—without manually editing brittle JSON files or exposing raw API keys to AI agents.
+Natero turns external engineering, design, GitOps, and observability tools into a unified, least-privilege workspace—without manually editing brittle JSON files or exposing raw API keys to AI agents.
 
 ## How the 3-Step Setup Works
 
-1. **Step 1 — Pick & Auto-Check Prerequisites:** Open the **Tools** tab (`Ctrl+6`) and pick any tool. Natero checks whether local helpers (`uvx`, `npx`, `gh`, `argocd`, `node`) exist in your `PATH`. If missing, it shows a single copyable install command and transitions cleanly to `setup_required`.
-2. **Step 2 — Connect Safely via Zero-Read Secret Broker:** Paste your endpoint URL and a **Secret Broker reference** (`env://VAR`, `op://...`, `infisical://...`, `vault://...`)—never a raw token. Click **Test Live Connection** to execute a real HTTP/MCP/CLI handshake probe (`connected_healthy`, `auth_expired`, `rate_limited`, or `degraded_retry`).
+1. **Step 1 — Pick & Auto-Check Prerequisites:** Open **Hub → Tools & Ads MCP** and pick any tool. Natero checks whether local helpers (`uvx`, `npx`, `gh`, `argocd`, `node`) exist in your `PATH`. If missing, it shows a single copyable install command and transitions cleanly to `setup_required`.
+2. **Step 2 — Connect Safely via Zero-Read Secret Broker:** Paste your endpoint URL and a **Secret Broker reference** (`env://VAR`)—never a raw token. Click **Test Live Connection** to execute a real HTTP/MCP/CLI handshake probe (`connected_healthy`, `auth_expired`, `rate_limited`, or `degraded_retry`).
 3. **Step 3 — Bind Roles & Guardrails:** Check which agent roles receive this tool, choose **Read-Only Default** or **Write-Gated (Human Approval)**, and click **Save & Sync to Agents**.
 
 ## Supported Ecosystem Catalog & Daily Workflows

@@ -281,9 +281,9 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
     <div className="tools-hub">
       <div className="tools-hub__header">
         <div>
-          <h2 className="tools-hub__title">Tools &amp; Ecosystem Hub</h2>
+          <h2 className="tools-hub__title">Tools &amp; connections</h2>
           <p className="tools-hub__sub">
-            Connect Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana, or any MCP server in 3 guided steps. Zero raw tokens stored.
+            Connect Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana, or any MCP server in three steps. Natero stores the name of your token, never the token itself.
           </p>
         </div>
         <div className="tools-hub__header-right">
@@ -459,7 +459,7 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
               <div className="tool-step__head">
                 <span className="tool-step__num">2</span>
                 <div>
-                  <h4>Connect Safely (Zero-Read Secret Broker &amp; Live Handshake)</h4>
+                  <h4>Connect and test</h4>
                   <p>{selectedTool.setupSteps[1]}</p>
                 </div>
               </div>
@@ -492,12 +492,12 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
 
                 <label className="field">
                   <span className="field__label">
-                    <Lock size={11} /> Secret Broker Ref (never paste raw API keys!)
+                    <Lock size={11} /> Name of the variable that holds your token
                   </span>
                   <input
                     type="text"
                     className="input mono"
-                    placeholder="env://JIRA_API_TOKEN · op://Vault/Item · infisical://..."
+                    placeholder="env://JIRA_API_TOKEN"
                     value={draftSecretRef}
                     onChange={(e) => setDraftSecretRef(e.target.value)}
                   />

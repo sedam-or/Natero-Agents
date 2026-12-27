@@ -55,9 +55,6 @@ interface LocalFleetMetrics {
   completedCount: number;
   activeCount: number;
   blockedCount: number;
-  failoverRoutesCount: number;
-  openCooldownCount: number;
-  healthyCount: number;
 }
 
 interface InsightsSnapshot {
@@ -67,7 +64,7 @@ interface InsightsSnapshot {
   localFleet: LocalFleetMetrics;
   dailySeries?: Array<{ label: string; spend: number; revenue: number; tasksDone: number }>;
   channels?: Array<{ label: string; value: number; color: string }>;
-  sourceStates?: Record<string, { status: string; lastSyncedAt?: string | null }>;
+  sources?: Array<{ source: string; at: string; by: string | null }>;
 }
 
 interface Props {
@@ -87,31 +84,6 @@ function fmtRatio(n: number | null | undefined, suffix = '×'): string {
   return `${n.toFixed(2)}${suffix}`;
 }
 
-/** Zero-dependency Tufte Sparkline SVG */
-const SparklineSvg: React.FC<{ values: number[]; color?: string }> = ({ values, color = 'var(--accent)' }) => {
-  const safe = values.length >= 2 ? values : [0, 0];
-  const max = Math.max(...safe, 1);
-  const min = Math.min(...safe, 0);
-  const span = Math.max(max - min, 1);
-  const w = 110;
-  const h = 28;
-  const pts = safe
-    .map((v, i) => {
-      const x = (i / (safe.length - 1)) * (w - 4) + 2;
-      const y = h - 3 - ((v - min) / span) * (h - 6);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const last = pts.split(' ').pop()?.split(',') || ['0', '0'];
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="opc-sparkline">
-      <polyline fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" points={pts} />
-      <circle cx={Number(last[0])} cy={Number(last[1])} r="2.6" fill={color} />
-    </svg>
-  );
-};
-
-/** Zero-dependency Tufte Grouped Bar Chart SVG */
 const FleetBarChartSvg: React.FC<{ items: Array<{ label: string; value: number; color: string }> }> = ({ items }) => {
   const maxVal = Math.max(...items.map((i) => i.value), 1);
   const w = 420;
@@ -145,7 +117,6 @@ const FleetBarChartSvg: React.FC<{ items: Array<{ label: string; value: number; 
   );
 };
 
-/** Zero-dependency Tufte Minimal Donut Chart SVG */
 const MinimalDonutSvg: React.FC<{
   slices: Array<{ label: string; value: number; color: string }>;
   centerLabel: string;
@@ -173,7 +144,7 @@ const MinimalDonutSvg: React.FC<{
                 fill="none"
                 stroke={s.color}
                 strokeWidth="14"
-                strokeDasharray={`${dash} ${circ - dash}`}
+                strokeDasharray={frac === 1 ? undefined : `${Math.max(0, dash - 2)} ${circ - Math.max(0, dash - 2)}`}
                 strokeDashoffset={-offset}
                 transform="rotate(-90 64 64)"
               />
@@ -236,6 +207,11 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
     loadInsights(rangeDays);
   }, [room.id, rangeDays, room.tasks.length, room.agents.length]);
 
+  useEffect(
+    () => (window.nateroAPI as any)?.insights?.onChanged?.((ev: { roomId: string }) => ev.roomId === room.id && loadInsights(rangeDays)),
+    [room.id, rangeDays]
+  );
+
   const localFallback = useMemo<LocalFleetMetrics>(() => {
     const tasksByStatus: Record<string, number> = { todo: 0, 'in-progress': 0, review: 0, done: 0 };
     const tasksByRole: Record<string, number> = {};
@@ -253,9 +229,6 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
       completedCount: tasksByStatus.done || 0,
       activeCount: tasksByStatus['in-progress'] || 0,
       blockedCount,
-      failoverRoutesCount: room.agents.length,
-      openCooldownCount: 0,
-      healthyCount: room.agents.length,
     };
   }, [room.tasks, room.agents]);
 
@@ -296,10 +269,12 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
       <div className="opc-insights-head">
         <div>
           <h3 className="opc-section-title">
-            <BarChart3 size={15} /> OPC Business &amp; Delivery Cockpit
+            <BarChart3 size={15} /> Business and delivery
           </h3>
           <p className="opc-section-sub">
-            Zero-fake-data telemetry: combines local agent delivery with live Meta Ads, Google Ads, GA4, PostHog &amp; Stripe MCP streams.
+            {snapshot?.sources?.length
+              ? `Business numbers from ${snapshot.sources.map((x) => `${x.source} (${x.by ? `read by ${x.by}, ` : ''}${new Date(x.at).toLocaleString()})`).join(', ')}.`
+              : 'Ticket numbers come from this project. Business numbers appear after an agent has read them from a connected source.'}
           </p>
         </div>
         <div className="opc-insights-controls">
@@ -318,73 +293,59 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
           <ActionButton
             variant="secondary"
             size="sm"
-            loadingLabel="Syncing…"
-            successLabel="Synced"
+            loadingLabel="Refreshing…"
+            successLabel="Refreshed"
             icon={<RefreshCw size={12} />}
             onAction={async () => {
-              const api = (window.nateroAPI as any)?.insights;
-              if (api?.syncSources) await api.syncSources(room.id);
               await loadInsights(rangeDays);
-              onNotify('Refreshed Cockpit metrics from local & connected MCP sources');
-              return { ok: true, receiptTitle: 'Cockpit Metrics Synced', receiptDetail: `${rangeDays}D telemetry refreshed` };
+              return { ok: true };
             }}
           >
-            {loading ? 'Syncing…' : 'Sync MCPs'}
+            {loading ? 'Refreshing…' : 'Refresh'}
           </ActionButton>
         </div>
       </div>
 
-      {/* Row 1: 4-Up Tufte Executive KPI Sparkline Strip */}
+      {/* Row 1: KPI strip. Trends appear only when real history exists. */}
       <div className="opc-kpi-grid">
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">Blended MER (Kaushik)</span>
+            <span className="opc-kpi-label">Revenue per ad spend</span>
             {ue?.attributionDriftFlag && (
-              <span className="opc-badge-warn" title="Platform-claimed ROAS exceeds 1.35x Blended MER">
-                Drift Alert
+              <span className="opc-badge-warn" title="The ad platforms claim much more revenue than you actually received">
+                Check attribution
               </span>
             )}
           </div>
           <div className="opc-kpi-row">
-            <strong className="opc-kpi-val tabular">{hasPaidData ? fmtRatio(ue?.mer) : 'Connect MCP'}</strong>
-            <SparklineSvg values={hasPaidData ? [1.8, 2.1, 2.4, ue?.mer || 2.5] : [0, 0, 0, 0]} color="#15803d" />
+            <strong className={`opc-kpi-val tabular ${hasPaidData ? '' : 'none'}`}>{hasPaidData ? fmtRatio(ue?.mer) : 'No data yet'}</strong>
           </div>
           <span className="opc-kpi-foot">
-            {hasPaidData ? `Rev ${fmtCurrency(ue?.totalRevenue)} / Spend ${fmtCurrency(ue?.totalSpend)}` : 'Total Revenue ÷ Total Ad Spend'}
+            {hasPaidData ? `Rev ${fmtCurrency(ue?.totalRevenue)} / Spend ${fmtCurrency(ue?.totalSpend)}` : 'Revenue divided by ad spend'}
           </span>
         </div>
 
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">CAC &amp; Payback</span>
+            <span className="opc-kpi-label">Cost per new customer</span>
           </div>
           <div className="opc-kpi-row">
-            <strong className="opc-kpi-val tabular">{hasPaidData ? fmtCurrency(ue?.cac) : 'Connect MCP'}</strong>
-            <SparklineSvg values={hasPaidData ? [42, 39, 36, ue?.cac || 34] : [0, 0, 0, 0]} color="#2563eb" />
+            <strong className={`opc-kpi-val tabular ${hasPaidData ? '' : 'none'}`}>{hasPaidData ? fmtCurrency(ue?.cac) : 'No data yet'}</strong>
           </div>
           <span className="opc-kpi-foot">
-            {hasPaidData && ue?.paybackMonths ? `Payback ${ue.paybackMonths.toFixed(1)} mo · LTV:CAC ${fmtRatio(ue.ltvToCac)}` : 'Needs Stripe + Meta/Google Ads MCP'}
+            {hasPaidData && ue?.paybackMonths ? `Payback ${ue.paybackMonths.toFixed(1)} mo · LTV:CAC ${fmtRatio(ue.ltvToCac)}` : 'Needs ad spend and new customers'}
           </span>
         </div>
 
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">Kanban Velocity</span>
+            <span className="opc-kpi-label">Tickets done</span>
             <span className="opc-badge-ok">{fleet.completedCount} done</span>
           </div>
           <div className="opc-kpi-row">
             <strong className="opc-kpi-val tabular">
               {room.tasks.length > 0 ? `${Math.round((fleet.completedCount / room.tasks.length) * 100)}%` : '0%'}
             </strong>
-            <SparklineSvg
-              values={[
-                fleet.tasksByStatus.todo || 0,
-                fleet.tasksByStatus['in-progress'] || 0,
-                fleet.tasksByStatus.review || 0,
-                fleet.completedCount,
-              ]}
-              color="#d9411e"
-            />
           </div>
           <span className="opc-kpi-foot">
             {fleet.activeCount} active · {fleet.blockedCount} blocked · {(room.milestones || []).length} milestones
@@ -393,19 +354,15 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
 
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">Failover &amp; MCP Health</span>
-            <span className={fleet.openCooldownCount > 0 ? 'opc-badge-warn' : 'opc-badge-ok'}>
-              {fleet.openCooldownCount > 0 ? `${fleet.openCooldownCount} cooldown` : 'Healthy'}
-            </span>
+            <span className="opc-kpi-label">Business connections</span>
           </div>
           <div className="opc-kpi-row">
             <strong className="opc-kpi-val tabular">
-              {connectedBizTools.length}/5 Biz MCP
+              {connectedBizTools.length} of 5
             </strong>
-            <SparklineSvg values={[1, 2, 3, Math.max(1, connectedBizTools.length)]} color="#0f766e" />
           </div>
           <span className="opc-kpi-foot">
-            {fleet.healthyCount} ready routes · OmniRoute / 9Router armed
+            Meta Ads, Google Ads, GA4, PostHog, Stripe
           </span>
         </div>
       </div>
@@ -415,8 +372,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Execution Pipeline (Kanban Distribution)</h4>
-              <span className="opc-chart-sub">Live count across Todo, Active, Review &amp; Done — updated automatically from Milestone roll-ups</span>
+              <h4>Tickets by status</h4>
+              <span className="opc-chart-sub">Counted from this project's board</span>
             </div>
             <TrendingUp size={15} />
           </div>
@@ -426,8 +383,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Division Bulkhead Split</h4>
-              <span className="opc-chart-sub">Strict isolation between Engineering SDLC &amp; Business/GTM agents prevents context rot</span>
+              <h4>Agents by division</h4>
+              <span className="opc-chart-sub">Coding and business agents do not see each other's context</span>
             </div>
             <ShieldCheck size={15} />
           </div>
@@ -444,8 +401,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Conversion Funnel &amp; Leak Diagnosis (ResearchXL)</h4>
-              <span className="opc-chart-sub">Identifies the #1 stage leaking revenue across GA4, PostHog &amp; Stripe</span>
+              <h4>Conversion funnel</h4>
+              <span className="opc-chart-sub">Shows the stage where most people drop out</span>
             </div>
             <Activity size={15} />
           </div>
@@ -469,14 +426,14 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             </div>
           ) : (
             <div className="opc-empty-guide">
-              <strong>No analytics events ingested yet (Zero Fake Data)</strong>
+              <strong>No visitor numbers yet</strong>
               <ol>
-                <li>Connect <b>Google Analytics 4 MCP</b> (`uvx analytics-mcp`) or <b>PostHog MCP</b> in Hub → Tools.</li>
-                <li>Connect <b>Stripe MCP</b> (restricted read-only key) for verified paid conversions.</li>
-                <li>Click <b>Sync MCPs</b> above to compute exact stage-by-stage drop-off &amp; LeakShare.</li>
+                <li>Connect <b>Google Analytics 4</b> or <b>PostHog</b> in Hub → Tools.</li>
+                <li>Connect <b>Stripe</b> with a read-only key to count payments.</li>
+                <li>Ask an agent, for example: “Read last week's visits, signups and payments and record them.”</li>
               </ol>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenToolsHub('ga4')}>
-                Connect GA4 / PostHog MCP <ArrowRight size={12} />
+                Connect a source <ArrowRight size={12} />
               </button>
             </div>
           )}
@@ -485,8 +442,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Creative Fatigue Watch (Byron Sharp CFI)</h4>
-              <span className="opc-chart-sub">Flags ad sets where CFI &gt; 0.60 or Frequency &gt; 3.5 before CPA spikes</span>
+              <h4>Tired ads</h4>
+              <span className="opc-chart-sub">Ads that people see too often and click less</span>
             </div>
             <Flame size={15} />
           </div>
@@ -497,7 +454,7 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
                   <div>
                     <strong>{item.entity}</strong>
                     <div className="opc-chart-sub">
-                      CFI {(item.cfi * 100).toFixed(0)}% · Freq {item.frequency.toFixed(1)} · CTR decay {(item.ctrDecay * 100).toFixed(0)}%
+                      Seen {item.frequency.toFixed(1)} times per person · clicks down {(item.ctrDecay * 100).toFixed(0)}%
                     </div>
                   </div>
                   {item.needsRefresh ? (
@@ -518,18 +475,18 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             </div>
           ) : (
             <div className="opc-empty-guide">
-              <strong>Connect Paid Acquisition MCPs to Monitor Live Ads</strong>
+              <strong>No ad numbers yet</strong>
               <ol>
-                <li>Enable <b>Meta Ads MCP</b> (Official `mcp.facebook.com/ads` or Pipeboard 11-platform).</li>
-                <li>Enable <b>Google Ads MCP</b> (`googleads/google-ads-mcp` GAQL read-only + Propose→Confirm).</li>
-                <li>All budget mutations stay <b>Propose → Confirm human-gated</b> (120s TTL nonce).</li>
+                <li>Connect <b>Meta Ads</b> in Hub → Tools.</li>
+                <li>Connect <b>Google Ads</b>, which starts with read-only access.</li>
+                <li>Then ask an agent to read the ad sets and record them. Budgets never change without your approval.</li>
               </ol>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenToolsHub('meta_ads')}>
-                  <Sparkles size={12} /> Connect Meta Ads MCP
+                  <Sparkles size={12} /> Connect Meta Ads
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => onOpenToolsHub('google_ads')}>
-                  Connect Google Ads MCP
+                  Connect Google Ads
                 </button>
               </div>
             </div>

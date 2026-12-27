@@ -137,6 +137,7 @@ export const ProjectMenu: React.FC<Props> = ({
               >
                 Natero
               </span>
+              <span className="unlimited-pill">v{__APP_VERSION__}</span>
               <span className="unlimited-pill">Apache-2.0</span>
               {totalLiveClis > 0 && (
                 <span className="mini-chip live tabular">● {totalLiveClis} live CLI</span>
@@ -185,7 +186,7 @@ export const ProjectMenu: React.FC<Props> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>
             <Terminal size={14} color="var(--accent)" />
             <span>Local Agent CLIs</span>
-            <span className="mini-chip live tabular">{installedProviders.length} ready</span>
+            <span className="mini-chip live tabular">{installedProviders.length} found</span>
           </div>
 
           <div className="chip-wrap" style={{ flex: 1, justifyContent: 'flex-end' }}>
@@ -193,7 +194,7 @@ export const ProjectMenu: React.FC<Props> = ({
               <span key={p.id} className="cli-detected-chip" title={detectedClis[p.id] || ''}>
                 <span className="cli-dot" />
                 <strong>{p.label}</strong>
-                <span className="mono" style={{ opacity: 0.65, fontSize: 10.5 }}>
+                <span className="mono" style={{ opacity: 0.65, fontSize: 11 }}>
                   {p.binary}
                 </span>
               </span>
@@ -207,7 +208,7 @@ export const ProjectMenu: React.FC<Props> = ({
                 >
                   <span className="cli-dot off" />
                   <span>{p.label}</span>
-                  <span className="mono" style={{ opacity: 0.65, fontSize: 10.5 }}>
+                  <span className="mono" style={{ opacity: 0.65, fontSize: 11 }}>
                     {p.binary}
                   </span>
                 </span>
@@ -307,7 +308,7 @@ export const ProjectMenu: React.FC<Props> = ({
                     className="project-card"
                     onClick={() => {
                       setConfirmDeleteId(null);
-                      onSelectProject(room.id, room.agents.length === 0);
+                      onSelectProject(room.id);
                     }}
                   >
                     <div className="project-card-top">
@@ -369,7 +370,7 @@ export const ProjectMenu: React.FC<Props> = ({
                           <button
                             type="button"
                             className="btn btn-danger btn-sm"
-                            style={{ padding: '3px 7px', fontSize: 10.5 }}
+                            style={{ padding: '3px 7px', fontSize: 11 }}
                             onClick={() => {
                               setConfirmDeleteId(null);
                               onDeleteProject(room.id);
@@ -420,7 +421,7 @@ export const ProjectMenu: React.FC<Props> = ({
                             />
                             {a.coordinator && <Crown size={10} color="var(--accent)" />}
                             <strong>{a.name}</strong>
-                            <span className="mono" style={{ opacity: 0.65, fontSize: 10 }}>
+                            <span className="mono" style={{ opacity: 0.65, fontSize: 11 }}>
                               {a.provider}
                             </span>
                           </span>
@@ -466,7 +467,7 @@ export const ProjectMenu: React.FC<Props> = ({
                           className="btn btn-sm btn-primary"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onSelectProject(room.id, room.agents.length === 0);
+                            onSelectProject(room.id);
                           }}
                         >
                           Open <ArrowRight size={12} />

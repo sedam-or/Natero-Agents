@@ -25,7 +25,7 @@ const WING_LABELS: Record<string, string> = {
 
 const NODE_W = 228;
 const NODE_H = 88;
-const COL_GAP = 54;
+const COL_GAP = 132;
 const ROW_GAP = 18;
 const LANE_PAD_X = 16;
 const LANE_PAD_TOP = 34;
@@ -117,7 +117,8 @@ export const ArchitectureDiagram: React.FC<Props> = ({
           y2 = to.y + to.h / 2;
           const bulge = 32;
           pathD = `M ${x1} ${y1} C ${x1 + bulge} ${y1}, ${x2 + bulge} ${y2}, ${x2} ${y2}`;
-          lx = x1 + bulge + 4;
+          // Beside the lane, so the text never covers a card.
+          lx = x1 + bulge;
           ly = (y1 + y2) / 2;
         } else if (from.x < to.x) {
           x1 = from.x + from.w;
@@ -140,6 +141,7 @@ export const ArchitectureDiagram: React.FC<Props> = ({
         }
 
         return {
+          beside: sameLane,
           key: `${rel.from}-${rel.to}-${rel.kind}-${idx}`,
           kind: rel.kind,
           label: rel.label || rel.kind,
@@ -149,6 +151,7 @@ export const ArchitectureDiagram: React.FC<Props> = ({
         };
       })
       .filter(Boolean) as Array<{
+      beside: boolean;
       key: string;
       kind: 'delegate' | 'review' | 'escalate';
       label: string;
@@ -157,7 +160,16 @@ export const ArchitectureDiagram: React.FC<Props> = ({
       ly: number;
     }>;
 
-    return { lanes, edges, width, height };
+    // Labels of nearby lines would land on each other, so each one takes the next free row.
+    const placed: Array<{ x: number; y: number }> = [];
+    for (const edge of edges) {
+      const middle = edge.beside ? edge.lx + 55 : edge.lx;
+      while (placed.some((p) => Math.abs(p.x - middle) < 110 && Math.abs(p.y - edge.ly) < 13)) edge.ly += 13;
+      placed.push({ x: middle, y: edge.ly });
+    }
+
+    const labelRoom = Math.max(0, ...edges.filter((e) => e.beside).map((e) => e.lx + 124 - width));
+    return { lanes, edges, width: width + labelRoom, height };
   }, [blueprint]);
 
   const handleCopyMermaid = async () => {
@@ -213,7 +225,7 @@ export const ArchitectureDiagram: React.FC<Props> = ({
             viewBox={`0 0 ${layout.width} ${layout.height}`}
             width={layout.width}
             height={layout.height}
-            role="img"
+            role="group"
             aria-label="Proposed Natero agent architecture diagram"
             className="arch-svg"
           >
@@ -275,12 +287,16 @@ export const ArchitectureDiagram: React.FC<Props> = ({
                   <text
                     x={edge.lx}
                     y={edge.ly}
-                    textAnchor="middle"
-                    fontSize={9}
+                    textAnchor={edge.beside ? 'start' : 'middle'}
+                    fontSize={10}
                     fontWeight={600}
                     fill={stroke}
+                    stroke="var(--bg-surface-solid)"
+                    strokeWidth={4}
+                    paintOrder="stroke"
                   >
-                    {truncate(edge.label, 18)}
+                    <title>{edge.label}</title>
+                    {truncate(edge.label, 20)}
                   </text>
                 </g>
               );
@@ -304,7 +320,15 @@ export const ArchitectureDiagram: React.FC<Props> = ({
                     key={agent.name}
                     className="arch-node"
                     transform={`translate(${x}, ${y})`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${agent.name}, ${agent.role}`}
                     onClick={() => onSelectAgent(agent)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      onSelectAgent(agent);
+                    }}
                     style={{ cursor: 'pointer' }}
                   >
                     <defs>

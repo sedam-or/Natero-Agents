@@ -1,6 +1,6 @@
-# State Machines & Architectural Invariants Reference
+# States and rules
 
-This specification documents every deterministic state machine, transition guard, and failure mode in Natero `v2.2.0`. AI agents and auditors should treat this file as the canonical contract for Natero behavior.
+This specification documents every deterministic state machine, transition guard, and failure mode in Natero. AI agents and auditors should treat this file as the canonical contract for Natero behavior.
 
 ## 1. Setup Architect State Machine (One-Time Onboarding)
 
@@ -42,7 +42,9 @@ Implemented in `desktop/electron/integrations/tool-hub.cjs`.
 Implemented in `desktop/electron/orchestration/milestone-engine.cjs` and unified in **Cockpit → Milestones & Kanban**.
 
 - **Milestone States:** `draft → proposed → active → in_review → completed | archived`
-- **Ticket States:** `todo → in_progress → review → done` (native Drag-and-Drop + MCP `tasks_move` + `tasks_handoff`)
+- **Ticket States:** `todo → in-progress → review → done` (drag and drop, `tasks_move`, `tasks_handoff`). A ticket that is given to an agent moves to `in-progress`. Agents move it to `review`; the user approves it or sends it back.
+- **Dependencies:** A ticket cannot start while a ticket in `depends_on` is open. When the last one is done, its files are merged into the waiting ticket's folder and its owner is told.
+- **Folders:** Agents that write files work only in `.worktrees/<ticket>`. The user's branch changes only through **Merge**, which is undone completely on a conflict.
 - **Roll-Up Invariant:** A Milestone's completion percentage is computed deterministically from its linked child tickets (`ticket.milestone_id === milestone.id`). Deleting a ticket never recycles its monotonic `PFX-S<N>-<seq>` ID.
 - **Handoff Cycle Guard:** Each ticket tracks `cycle_count <= max_cycles` (default `3`) and blocks self-loops (`A → A`) and ping-pong loops (`A ↔ B`).
 
@@ -56,9 +58,13 @@ Implemented in `desktop/electron/engineering/sdlc-inspector.cjs`.
 
 `filterEngineeringItems()` strictly isolates Business/Ads mail and tasks from Engineering views to eliminate cross-division context rot.
 
-## 6. Knowledge Vault & Obsidian Sync (8 States)
+## 6. Knowledge vault
 
-`UNCONFIGURED → VALIDATING_PATH → CONNECTED_FS | CONNECTED_REST → SYNCING → SYNCED | CONFLICT_DETECTED | PATH_BLOCKED | ERROR`.
+The vault in `.natero/vault/` is written from the project data. An edit to a file in `memory/` becomes a proposal and applies after the user's approval. See [Knowledge vault](./knowledge-vault.md).
+
+### Agent activity
+
+`starting → working ↔ waiting`, with `needs-you` while a permission question is open and `quota` when the CLI reports that its limit is reached. Messages are held while an agent is in `needs-you`.
 
 ## 7. Action Confirmation UI State Machine
 

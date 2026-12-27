@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ModelInput } from './ModelInput';
 import {
   Check,
   Copy,
@@ -373,7 +374,7 @@ export const TeamSetupWizard: React.FC<Props> = ({
                           alignItems: 'center',
                           gap: 6,
                           fontWeight: 600,
-                          fontSize: 12.2,
+                          fontSize: 12,
                         }}
                       >
                         <span className="mini-dot" style={{ background: role.color }} />
@@ -561,12 +562,12 @@ export const TeamSetupWizard: React.FC<Props> = ({
                                     Ready
                                   </span>
                                 ) : (
-                                  <span style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
+                                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                                     missing
                                   </span>
                                 )}
                               </div>
-                              <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                                 {p.binary}
                               </span>
                             </button>
@@ -594,12 +595,11 @@ export const TeamSetupWizard: React.FC<Props> = ({
                         />
                       </div>
                       <div className="field">
-                        <label>Model Override (optional)</label>
-                        <input
-                          className="input"
-                          placeholder="Leave blank for CLI default"
+                        <label>Model (optional)</label>
+                        <ModelInput
+                          provider={selectedDraft.provider}
                           value={selectedDraft.model}
-                          onChange={(e) => updateSelected((d) => ({ ...d, model: e.target.value }))}
+                          onChange={(model) => updateSelected((d) => ({ ...d, model }))}
                         />
                       </div>
                       <div className="field">

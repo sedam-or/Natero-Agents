@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,6 +22,10 @@ import { WorktreePanel } from './WorktreePanel';
 interface Props {
   room: Room;
   milestoneFilterId?: string | null;
+  /** Opens this ticket's details, for example when the status line asks for a review. */
+  openTicketId?: string | null;
+  onTicketOpened?: () => void;
+  onSendBack?: (task: TaskItem, agent: Agent, note: string) => void;
   onSelectMilestoneFilter?: (milestoneId: string | null) => void;
   onJumpToCommandCenter?: () => void;
   onUpdateRoomSettings?: (patch: { ticket_prefix?: string; sprint_number?: number; worktree_mode?: 'internal' | 'external' }) => void;
@@ -72,9 +76,74 @@ function formatTtlShort(iso?: string | null): string {
   return `${hrs}h left`;
 }
 
+/** What the ticket changed, and the user's answer to it. */
+function TicketReview({ roomId, task, owner, onApprove, onSendBack }: { roomId: string; task: TaskItem; owner: Agent | null; onApprove: () => void; onSendBack: (note: string) => Promise<void> }) {
+  const [changes, setChanges] = useState<{ files: string[]; diff: string; truncated: boolean } | null>(null);
+  const [problem, setProblem] = useState('');
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    let live = true;
+    window.nateroAPI.orchestration
+      ?.ticketChanges({ roomId, taskId: task.id })
+      .then((res) => {
+        if (!live) return;
+        if (res.ok) setChanges({ files: res.files || [], diff: res.diff || '', truncated: Boolean(res.truncated) });
+        else setProblem(res.error || 'The changes could not be read.');
+      })
+      .catch((e: Error) => live && setProblem(e.message));
+    return () => {
+      live = false;
+    };
+  }, [roomId, task.id, task.updated_at]);
+  return (
+    <section className="ticket-review">
+      <strong>{changes ? (changes.files.length ? `${changes.files.length} ${changes.files.length === 1 ? 'file' : 'files'} not in your project yet` : 'No file changes waiting') : problem ? 'Changes' : 'Reading the changes…'}</strong>
+      {problem && <p role="alert">{problem}</p>}
+      {changes && changes.files.length > 0 && (
+        <>
+          <div className="ticket-deps">
+            {changes.files.map((f) => (
+              <code key={f} className="mini-chip">{f}</code>
+            ))}
+          </div>
+          <details>
+            <summary>Show the changes</summary>
+            <pre className="ho-diff mono">
+              {changes.diff.split('\n').map((line, i) => (
+                <span key={i} className={/^\+(?!\+\+)/.test(line) ? 'diff-add' : /^-(?!--)/.test(line) ? 'diff-del' : undefined}>{line + '\n'}</span>
+              ))}
+            </pre>
+            {changes.truncated && <p>Only the first part is shown. Open the ticket folder to see everything.</p>}
+          </details>
+        </>
+      )}
+      {task.status === 'review' && (
+        <form
+          className="ticket-review-answer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSending(true);
+            void onSendBack(note.trim()).finally(() => setSending(false));
+          }}
+        >
+          <input className="input" aria-label="What should change" placeholder={owner ? `What should ${owner.name} change?` : 'Give the ticket an owner to send it back'} disabled={!owner} value={note} onChange={(e) => setNote(e.target.value)} />
+          <button type="submit" className="btn btn-sm" disabled={!owner || !note.trim() || sending}>Send back</button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={onApprove}>
+            <Check size={12} /> Approve
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export const BacklogBoard: React.FC<Props> = ({
   room,
   milestoneFilterId = null,
+  openTicketId = null,
+  onTicketOpened,
+  onSendBack,
   onSelectMilestoneFilter,
   onJumpToCommandCenter,
   onUpdateRoomSettings,
@@ -100,6 +169,13 @@ export const BacklogBoard: React.FC<Props> = ({
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!openTicketId) return;
+    setInspectTaskId(openTicketId);
+    setHoToAgent((v) => v || room.agents[0]?.name || '');
+    onTicketOpened?.();
+  }, [openTicketId, onTicketOpened, room.agents]);
+
   // Manual Handoff composer inside slide-over
   const [hoToAgent, setHoToAgent] = useState('');
   const [hoSummary, setHoSummary] = useState('');
@@ -115,11 +191,6 @@ export const BacklogBoard: React.FC<Props> = ({
     assignedAgentId: string;
   } | null>(null);
 
-  const activeWorktreesCount = useMemo(
-    () => room.tasks.filter((t) => t.worktree_path && t.worktree_status !== 'removed').length,
-    [room.tasks]
-  );
-
   const milestones = room.milestones || [];
 
   const visibleTasks = useMemo(() => {
@@ -131,6 +202,17 @@ export const BacklogBoard: React.FC<Props> = ({
       return t.assigned_agent_id === filterAgentId;
     });
   }, [room.tasks, filterAgentId, milestoneFilterId, onlyNeedsDecision]);
+
+  const openDependencies = (t: TaskItem) =>
+    (t.depends_on || []).map((id) => room.tasks.find((x) => x.id === id)).filter((x): x is TaskItem => Boolean(x && x.status !== 'done'));
+  const labelOf = (t: TaskItem) => t.ticket_id || t.id.slice(0, 8);
+
+  const [noteText, setNoteText] = useState('');
+  const updateTicket = async (taskId: string, patch: { note?: string; dependsOn?: string[] }) => {
+    const res = await window.nateroAPI.tasks.update({ roomId: room.id, taskId, ...patch });
+    if (!res.ok) onNotify?.(res.error || 'The ticket could not be updated');
+    return res.ok;
+  };
 
   const inspectedTask = useMemo(
     () => room.tasks.find((t) => t.id === inspectTaskId) || null,
@@ -246,7 +328,7 @@ export const BacklogBoard: React.FC<Props> = ({
             className={`btn btn-sm ${onlyNeedsDecision ? 'btn-primary' : ''}`}
             onClick={() => setOnlyNeedsDecision((v) => !v)}
           >
-            <AlertTriangle size={11} /> Decisions
+            <AlertTriangle size={11} /> Needs a decision
           </button>
         </div>
 
@@ -257,14 +339,14 @@ export const BacklogBoard: React.FC<Props> = ({
             onClick={() => setWorktreePanelOpen(true)}
           >
             <GitBranch size={12} color="var(--accent)" />
-            Worktrees ({activeWorktreesCount})
+            Ticket folders
           </button>
           <button
             type="button"
             className={`btn btn-sm ${boardSettingsOpen ? 'btn-primary' : ''}`}
             onClick={() => setBoardSettingsOpen((v) => !v)}
           >
-            ⚙ Board Settings
+            Board settings
           </button>
         </div>
       </div>
@@ -394,7 +476,7 @@ export const BacklogBoard: React.FC<Props> = ({
       )}
 
       {/* Classic 4-Column Drag-and-Drop Kanban Grid */}
-      <div className="kanban-grid">
+      <div className="kanban">
         {COLUMNS.map((col) => {
           const items = visibleTasks.filter((t) => t.status === col.status);
           return (
@@ -502,9 +584,9 @@ export const BacklogBoard: React.FC<Props> = ({
                               {task.ticket_id || task.id.slice(0, 8)}
                               <Copy size={9} />
                             </button>
-                            <span className={`cycle-pill ${maxed ? 'maxed' : cycles >= maxC - 1 ? 'warn' : ''}`}>
-                              {cycles}/{maxC} cycles
-                            </span>
+                            {cycles > 0 && <span className={`cycle-pill ${maxed ? 'maxed' : cycles >= maxC - 1 ? 'warn' : ''}`}>
+                              {cycles}/{maxC} handoffs
+                            </span>}
                             {task.milestone_id && (() => {
                               const parentMs = milestones.find((m) => m.id === task.milestone_id);
                               if (!parentMs) return null;
@@ -520,6 +602,11 @@ export const BacklogBoard: React.FC<Props> = ({
                                 </button>
                               );
                             })()}
+                            {task.status !== 'done' && openDependencies(task).length > 0 && (
+                              <span className="mini-chip" data-tip="Dependencies|These tickets must be done first">
+                                Waits for {openDependencies(task).map(labelOf).join(', ')}
+                              </span>
+                            )}
                             {(task.needs_decision || task.blocked_reason) && (
                               <span className="mini-chip warn">
                                 <AlertTriangle size={9} /> {task.needs_decision ? 'Decision' : 'Blocked'}
@@ -529,25 +616,6 @@ export const BacklogBoard: React.FC<Props> = ({
 
                           <div className="task-card-title">{task.title}</div>
                           {task.description && <div className="task-card-desc">{task.description}</div>}
-                          {onEscalateTaskDecision && task.status !== 'done' && !task.needs_decision && (
-                            <div style={{ marginTop: 4 }}>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                style={{ fontSize: 10.5, padding: '2px 7px' }}
-                                onClick={() =>
-                                  onEscalateTaskDecision(
-                                    task.id,
-                                    `Decision requested for ${task.ticket_id || task.title}`
-                                  )
-                                }
-                                data-tip="Escalate to Command Center|Roll this task up into the Boss Decision Input Queue"
-                              >
-                                <ShieldAlert size={10} /> Escalate Decision
-                              </button>
-                            </div>
-                          )}
-
                           {task.worktree_path && task.worktree_status !== 'removed' && (
                             <div className={`ticket-wt-strip ${task.worktree_status === 'expired-dirty' ? 'dirty' : ''}`}>
                               <GitBranch size={11} />
@@ -560,7 +628,7 @@ export const BacklogBoard: React.FC<Props> = ({
                             {assigned ? (
                               <span className="mini-chip">{assigned.name}</span>
                             ) : (
-                              <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Unassigned</span>
+                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Unassigned</span>
                             )}
                             <button
                               type="button"
@@ -572,7 +640,7 @@ export const BacklogBoard: React.FC<Props> = ({
                                 setHoToAgent(other?.name || room.agents[0]?.name || '');
                               }}
                             >
-                              <GitPullRequest size={11} /> Handoffs ({task.handoff_history?.length || 0})
+                              <GitPullRequest size={11} /> Details ({(task.notes?.length || 0) + (task.handoff_history?.length || 0)})
                             </button>
                           </div>
 
@@ -623,18 +691,23 @@ export const BacklogBoard: React.FC<Props> = ({
                               </button>
                             </div>
 
-                            {assigned && (
+                            {task.status === 'review' && (
+                              <button type="button" className="btn btn-sm btn-primary" onClick={() => setInspectTaskId(task.id)}>
+                                <Check size={11} /> Review
+                              </button>
+                            )}
+                            {assigned && task.status !== 'done' && task.status !== 'review' && (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-primary"
                                 onClick={() => onDispatchTask(task, assigned, isIcWrite)}
                                 title={
                                   isIcWrite
-                                    ? 'Provision isolated .worktrees/<ticket-id> (TTL 24h) and launch agent CLI'
-                                    : 'Dispatch read-only task to agent CLI'
+                                    ? `${assigned.name} works on this ticket in its own copy of the project`
+                                    : `${assigned.name} works on this ticket without changing files`
                                 }
                               >
-                                <Play size={11} /> {isIcWrite ? 'Worktree' : 'Dispatch'}
+                                <Play size={11} /> Start
                               </button>
                             )}
                           </div>
@@ -652,17 +725,14 @@ export const BacklogBoard: React.FC<Props> = ({
       {/* Structured Handoff Inspector Slide-Over */}
       {inspectedTask && (
         <div className="wizard-backdrop" onClick={() => setInspectTaskId(null)}>
-          <div className="ho-inspector" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Structured Handoff Inspector">
+          <div className="ho-inspector" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Ticket details">
             <header className="wt-head">
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <code className="ticket-id-pill">{inspectedTask.ticket_id || inspectedTask.id.slice(0, 8)}</code>
                   <h3>{inspectedTask.title}</h3>
-                  <span className="cycle-pill">
-                    {inspectedTask.cycle_count || inspectedTask.handoff_history?.length || 0}/{inspectedTask.max_cycles || 3} cycles
-                  </span>
                 </div>
-                <p>Bounded structured handoff history (auto-captures worktree git diff &amp; blocks circular/unsafe edges).</p>
+                <p>What changed, what it waits for, notes and handoffs.</p>
               </div>
               <button type="button" className="icon-btn" onClick={() => setInspectTaskId(null)}>
                 <X size={15} />
@@ -670,11 +740,93 @@ export const BacklogBoard: React.FC<Props> = ({
             </header>
 
             <div className="ho-inspector-body">
+              {inspectedTask.status !== 'todo' && (
+                <TicketReview
+                  key={inspectedTask.id}
+                  roomId={room.id}
+                  task={inspectedTask}
+                  owner={room.agents.find((a) => a.id === inspectedTask.assigned_agent_id) || null}
+                  onApprove={() => {
+                    onMoveTask(inspectedTask.id, 'done');
+                    setInspectTaskId(null);
+                    onNotify?.(`${labelOf(inspectedTask)} is done`);
+                  }}
+                  onSendBack={async (note) => {
+                    const owner = room.agents.find((a) => a.id === inspectedTask.assigned_agent_id);
+                    if (!owner || !(await updateTicket(inspectedTask.id, { note }))) return;
+                    onMoveTask(inspectedTask.id, 'in-progress');
+                    setInspectTaskId(null);
+                    onSendBack?.(inspectedTask, owner, note);
+                  }}
+                />
+              )}
+              <div className="ho-sub">
+                <strong>Waits for</strong>
+                <div className="ticket-deps">
+                  {(inspectedTask.depends_on || []).map((id) => {
+                    const dep = room.tasks.find((t) => t.id === id);
+                    if (!dep) return null;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className="mini-chip"
+                        aria-label={`Remove dependency ${labelOf(dep)}`}
+                        onClick={() => void updateTicket(inspectedTask.id, { dependsOn: (inspectedTask.depends_on || []).filter((x) => x !== id) })}
+                      >
+                        {labelOf(dep)} · {dep.status} <X size={10} />
+                      </button>
+                    );
+                  })}
+                  <select
+                    className="select"
+                    aria-label="Add a dependency"
+                    value=""
+                    onChange={(e) => void updateTicket(inspectedTask.id, { dependsOn: [...(inspectedTask.depends_on || []), e.target.value] })}
+                  >
+                    <option value="">Add a ticket…</option>
+                    {room.tasks
+                      .filter((t) => t.id !== inspectedTask.id && !(inspectedTask.depends_on || []).includes(t.id))
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>{labelOf(t)} · {t.title}</option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              <div className="ho-sub">
+                <strong>Notes for the team</strong>
+                {(inspectedTask.notes || []).length === 0 && <p>No notes yet. Agents that work on this ticket or wait for it read what is written here.</p>}
+                <ul>
+                  {(inspectedTask.notes || []).map((n) => (
+                    <li key={n.id}><strong>{n.author}</strong> ({n.kind}): {n.text.replace(/\[\[([^\]]+)\]\]/g, "$1")}</li>
+                  ))}
+                </ul>
+                <form
+                  className="inline-add"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (noteText.trim() && (await updateTicket(inspectedTask.id, { note: noteText.trim() }))) setNoteText('');
+                  }}
+                >
+                  <input className="input" aria-label="Note" placeholder="Write a note" value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+                  <button type="submit" className="btn btn-sm" disabled={!noteText.trim()}>Add note</button>
+                </form>
+              </div>
+              {onEscalateTaskDecision && inspectedTask.status !== 'done' && !inspectedTask.needs_decision && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => onEscalateTaskDecision(inspectedTask.id, `Decision requested for ${labelOf(inspectedTask)}`)}
+                >
+                  <ShieldAlert size={11} /> Mark as needing a decision
+                </button>
+              )}
               {(inspectedTask.handoff_history || []).length === 0 ? (
                 <div className="wt-empty" style={{ padding: 20 }}>
                   <GitPullRequest size={22} color="var(--accent)" />
                   <strong>No handoffs recorded yet</strong>
-                  <span>Agents can call MCP <code>tasks_handoff</code> or submit a structured handoff below.</span>
+                  <span>Handoffs between agents appear here. You can also hand the ticket over yourself below.</span>
                 </div>
               ) : (
                 (inspectedTask.handoff_history || []).map((ho: StructuredHandoffPayload) => (
@@ -696,12 +848,12 @@ export const BacklogBoard: React.FC<Props> = ({
                     )}
                     {ho.residualRisks.length > 0 && (
                       <div className="ho-sub">
-                        <strong>Residual Risks:</strong>
+                        <strong>Known risks</strong>
                         <ul>{ho.residualRisks.map((r, i) => <li key={i}>{r}</li>)}</ul>
                       </div>
                     )}
                     <div className="ho-sub">
-                      <strong>Test Instructions:</strong>
+                      <strong>How to test it</strong>
                       <ol>{ho.testInstructions.map((t, i) => <li key={i}>{t}</li>)}</ol>
                     </div>
                     {ho.gitDiff && (
@@ -713,7 +865,7 @@ export const BacklogBoard: React.FC<Props> = ({
 
               {/* Record Structured Handoff Form */}
               <div className="ho-compose">
-                <strong>Record Structured Handoff</strong>
+                <strong>Hand this ticket to another agent</strong>
                 {hoError && (
                   <div className="architect-error-box">
                     <AlertTriangle size={14} />
@@ -726,7 +878,7 @@ export const BacklogBoard: React.FC<Props> = ({
                           style={{ marginTop: 6 }}
                           onClick={() => void handleSubmitHandoff(true)}
                         >
-                          Approve Human Override (+1 Cycle)
+                          Allow one more handoff
                         </button>
                       )}
                     </div>
@@ -734,7 +886,7 @@ export const BacklogBoard: React.FC<Props> = ({
                 )}
                 <div className="form-grid">
                   <div className="field">
-                    <label>To Agent</label>
+                    <label>To</label>
                     <select className="select" value={hoToAgent} onChange={(e) => setHoToAgent(e.target.value)}>
                       {room.agents.map((a) => (
                         <option key={a.id} value={a.name}>{a.name} ({a.role})</option>
@@ -742,10 +894,10 @@ export const BacklogBoard: React.FC<Props> = ({
                     </select>
                   </div>
                   <div className="field">
-                    <label>Feature Summary</label>
+                    <label>What is done</label>
                     <input
                       className="input"
-                      placeholder="Concise summary of implemented work..."
+                      placeholder="For example: the page and its filter work"
                       value={hoSummary}
                       onChange={(e) => setHoSummary(e.target.value)}
                     />
@@ -753,11 +905,11 @@ export const BacklogBoard: React.FC<Props> = ({
                 </div>
                 <div className="form-grid">
                   <div className="field">
-                    <label>Residual Risks (one per line)</label>
+                    <label>Known risks (one per line)</label>
                     <textarea className="textarea" rows={2} value={hoRisks} onChange={(e) => setHoRisks(e.target.value)} />
                   </div>
                   <div className="field">
-                    <label>Test Instructions (one per line, required)</label>
+                    <label>How to test it (one per line)</label>
                     <textarea
                       className="textarea"
                       rows={2}
@@ -774,7 +926,7 @@ export const BacklogBoard: React.FC<Props> = ({
                     disabled={hoSubmitting}
                     onClick={() => void handleSubmitHandoff(false)}
                   >
-                    <Send size={12} /> Dispatch Structured Handoff
+                    <Send size={12} /> Hand over
                   </button>
                 </div>
               </div>
