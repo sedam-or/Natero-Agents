@@ -468,7 +468,13 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
 
   // Backend finishes: Ads is told in its own terminal and reads the result.
   assert.equal((await api(socket, beToken, '/tasks/update', { ticket: 'DEM-S1-01', note: 'Signup endpoint is live', kind: 'result' })).status, 200);
-  assert.equal((await api(socket, beToken, '/tasks/move', { id: 'DEM-S1-01', status: 'done' })).status, 200);
+  const finished = await api(socket, beToken, '/tasks/move', { id: 'DEM-S1-01', status: 'done' });
+  assert.equal(finished.body.task.status, 'review', 'only the user can approve a ticket');
+  assert.ok(!/DEM-S1-02 can start/.test(fs.readFileSync(heard('Ads'), 'utf8')));
+  await until('review offered', async () => (await app.text()).includes('ready for your review'));
+  await app.click('Review');
+  await until('ticket open', async () => (await app.text()).includes('Send back'));
+  await app.click('Approve');
   await until('Ads is told', () => /DEM-S1-02 can start/.test(fs.readFileSync(heard('Ads'), 'utf8')));
 
   // The news is still there after a sudden stop, once.

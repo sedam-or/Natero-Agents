@@ -44,7 +44,7 @@ test('finished work reaches the division that waits for it, and only those conce
   let room = project();
   room = change(room, (r) => {
     assert.ok(ctx.updateTask(r, r.tasks[0], { note: 'Endpoint /signup is live', kind: 'result' }, byId(r, 'be')).ok);
-    assert.ok(ctx.moveTask(r, r.tasks[0], 'done', byId(r, 'be')).ok);
+    assert.ok(ctx.moveTask(r, r.tasks[0], 'done', null).ok);
   }, { id: 'be', name: 'Backend' });
 
   assert.ok(texts(room, 'ads').some((t) => t.includes('/signup is live')));
@@ -71,10 +71,12 @@ test('a ticket cannot start before its dependencies, or close with open criteria
   assert.equal(ctx.moveTask(room, room.tasks[1], 'done', ads).code, 'CRITERIA_OPEN');
   assert.equal(ctx.updateTask(room, room.tasks[1], { criteria_done: [2] }, ads).ok, false);
   assert.ok(ctx.updateTask(room, room.tasks[1], { criteria_done: [1] }, ads).ok);
-  room.tasks[1].requires_human_gate = true;
-  assert.equal(ctx.moveTask(room, room.tasks[1], 'done', ads).code, 'HUMAN_APPROVAL_REQUIRED');
-  room.tasks[1].requires_human_gate = false;
-  assert.ok(ctx.moveTask(room, room.tasks[1], 'done', ads).ok);
+  const asked = ctx.moveTask(room, room.tasks[1], 'done', ads);
+  assert.ok(asked.ok);
+  assert.match(asked.note, /The user approves it/);
+  assert.equal(room.tasks[1].status, 'review', 'an agent cannot approve work');
+  assert.equal(ctx.moveTask(room, room.tasks[1], 'done', byId(room, 'ceo')).task.status, 'review', 'the coordinator cannot either');
+  assert.equal(ctx.moveTask(room, room.tasks[1], 'done', null).task.status, 'done');
   assert.equal(ctx.moveTask(room, room.tasks[1], 'finished', ads).ok, false);
 });
 
@@ -161,7 +163,7 @@ test('news survives a restart and an older window copy', (t) => {
   const base = `rev:${windowCopy.revision}`;
 
   const s = store.loadState();
-  ctx.moveTask(s.rooms[0], s.rooms[0].tasks[0], 'done', byId(s.rooms[0], 'be'));
+  ctx.moveTask(s.rooms[0], s.rooms[0].tasks[0], 'done', null);
   store.saveState(s, { actor: { id: 'be', name: 'Backend' } });
   assert.ok(seen.some((x) => x.entry.kind === 'ticket.ready'));
   s.rooms[0].name = 'Renamed';
@@ -201,4 +203,10 @@ test('mail and ticket lists show an agent its own part', () => {
   const next = change(room, (r) => r.mail.push({ id: '3', from: 'CEO', to: 'Ads', subject: 'Hello' }));
   assert.deepEqual(texts(next, 'ads'), ['Mail from CEO: Hello']);
   assert.deepEqual(texts(next, 'be'), []);
+});
+
+test('new tickets keep the prefix that the first tickets of a project already have', () => {
+  const { generateTicketId } = require('../electron/orchestration/handoff-engine.cjs');
+  const existingTasks = [{ ticket_id: 'HAR-S1-01' }, { ticket_id: 'HAR-S1-02' }];
+  assert.equal(generateTicketId({ projectName: 'Harbor Books', existingTasks }).ticketId, 'HAR-S1-03');
 });

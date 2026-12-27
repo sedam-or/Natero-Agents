@@ -3677,7 +3677,7 @@ function startOrchestrationServer() {
             const problem = commitFinishedWork(room, t);
             saveState(state, actor);
             sendToRenderer('state:changed', state);
-            return sendJson(200, { ok: true, task: t, ...(problem ? { warning: problem } : {}) });
+            return sendJson(200, { ok: true, task: t, ...(moved.note ? { note: moved.note } : {}), ...(problem ? { warning: problem } : {}) });
           }
 
           if (rest === '/tasks/update' && req.method === 'POST') {

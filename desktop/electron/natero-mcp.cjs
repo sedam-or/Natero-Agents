@@ -290,7 +290,7 @@ const TOOLS = [
   },
   {
     name: 'tasks_move',
-    description: 'Move a backlog ticket to another Kanban status column.',
+    description: 'Move a ticket to another column. Move it to review when your work is finished; the user approves it as done.',
     inputSchema: {
       type: 'object',
       properties: {

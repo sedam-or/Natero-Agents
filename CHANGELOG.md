@@ -27,6 +27,8 @@ Agents share what they know, their work arrives in your project, and nothing you
 
 - A message from another agent could answer an open permission question. Messages now wait until you have answered.
 - Work that the lead delegated started in your project folder instead of the ticket's own copy, unless it was the first ticket. Every ticket now has its own folder, and an agent that is still busy moves there when it is done.
+- An agent could mark its own ticket as done, and waiting tickets then started without your review. Only you can approve a ticket now; an agent that says "done" moves it to **Review**.
+- Tickets that agents added could get another prefix than the first tickets of the project.
 - Delegated work was recorded on the first ticket a prompt mentioned, often a finished one. The receiver got the wrong brief, and its real ticket was not offered after a crash.
 - The Kanban board had no column layout and stacked its columns. The Doctor and Security windows had no background.
 - Antigravity did not start when a model id that names its effort was combined with an effort setting.

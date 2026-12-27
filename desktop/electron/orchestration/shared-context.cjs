@@ -381,8 +381,11 @@ function moveTask(room, task, requested, agent, now = new Date().toISOString()) 
     if (open.length > 0) {
       return fail('CRITERIA_OPEN', `Not done yet: ${open.map((c) => oneLine(c.text, 80)).join('; ')}. Tick them with tasks_update after checking.`, 409);
     }
-    if (agent && task.requires_human_gate) {
-      return fail('HUMAN_APPROVAL_REQUIRED', `${labelOf(task)} is closed by the user. Move it to review.`, 403);
+    // Only the user approves work. An agent that says "done" has finished its part.
+    if (agent) {
+      task.status = 'review';
+      task.updated_at = now;
+      return { ok: true, task, note: `${labelOf(task)} is in review now. The user approves it; tickets that wait for it start after that.` };
     }
   }
   task.status = status;
