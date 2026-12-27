@@ -351,13 +351,13 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
   const locked = () => app.run(`[...document.querySelectorAll('.arch-gate-actions button')].filter((b) => b.disabled).length`);
   await app.run(`(() => { [...document.querySelectorAll('button, [role=button], [class*=card]')].find((x) => x.innerText.includes('First')).click(); return true; })()`);
   await until('project menu', () => app.run(`(() => { window.confirm = () => true; const b = document.querySelector('[aria-label="More workspace tools"]'); if (b) b.click(); return Boolean(b); })()`));
-  await app.click('Re-Architect Team');
+  await app.click('Change the team');
   const two = { blueprint: { schemaVersion: 1, summary: 'Two more', agents: ['Writer', 'Analyst'].map((name) => ({ action: 'create', name, provider: 'claude', role: 'qa' })) } };
   assert.equal((await api(socket, token, '/blueprint/propose', two)).status, 200);
   await until('review', async () => (await app.text()).includes('saves 2 new and 0 changed agents'));
   await app.shot('6-review');
   await app.run(`(() => { [...document.querySelectorAll('.architect-diff-row')][1].click(); return true; })()`);
-  await app.click('Paste JSON');
+  await app.click('Paste');
   await sleep(5000);
   assert.equal(await app.run(`document.querySelector('.architect-diff-row.active').innerText.includes('Analyst')`), true, 'the selection was reset');
   assert.equal(await app.run(`Boolean(document.querySelector('.arch-paste-textarea'))`), true, 'the paste box was closed');
@@ -483,6 +483,53 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
   await app.run(`(() => { const b = [...document.querySelectorAll('.tab-btn')][0]; b.click(); return true; })()`);
   await sleep(700);
   await app.shot('7-board');
+  assert.deepEqual(app.pageErrors, []);
+});
+
+test('real window: delegated tickets are worked on in their own folder, never in the project folder', { skip: !canRun || isWindows, timeout: 90000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-folder-'));
+  const project = path.join(dir, 'p1');
+  const bin = path.join(dir, 'home', '.local', 'bin');
+  const log = (name) => path.join(dir, `${name}.log`);
+  for (const d of [project, bin, path.join(dir, 'data')]) fs.mkdirSync(d, { recursive: true });
+  const git = (...args) => require('node:child_process').execFileSync('git', ['-C', project, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'start');
+  fs.writeFileSync(
+    path.join(bin, 'claude'),
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nlog='${dir}/'"$NATERO_AGENT_NAME"'.log'\nprintf 'cred=%s %s\\ncwd=%s\\n' "$NATERO_AGENT_TOKEN" "$NATERO_CTL_SOCKET" "$PWD" >> "$log"\necho '> ready'\nwhile IFS= read -r line; do printf 'TYPED %s\\n' "$line" >> "$log"; done\n`,
+    { mode: 0o755 }
+  );
+  const agent = (id, name, coordinator) => ({
+    id, name, role: coordinator ? 'coordinator' : 'dev', provider: 'claude', memory_mode: 'read-write', memory_notes: [], cli_options: [], env_vars: {}, coordinator, auto_resume: true,
+    scope: { wing: coordinator ? 'executive' : 'engineering', access: coordinator ? 'read-only' : 'read-write', allowedPaths: [], deniedPaths: [], rules: [] },
+  });
+  const ticket = (n) => ({ id: `t${n}`, ticket_id: `DEM-S1-0${n}`, title: `Ticket ${n}`, description: '', status: 'todo', assigned_agent_id: 'a2', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
+  fs.writeFileSync(
+    path.join(dir, 'data', 'state.json'),
+    JSON.stringify({ version: 1, active_room_id: 'r1', rooms: [{ id: 'r1', name: 'Demo', workspace_path: project, agents: [agent('a1', 'Lead', true), agent('a2', 'Dev', false)], tasks: [ticket(1), ticket(2)], mail: [], shared_memory: [], milestones: [] }] })
+  );
+  const app = await launch(dir, { HOME: path.join(dir, 'home') });
+  t.after(async () => {
+    await app.kill();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+  await until('project list', async () => (await app.text()).includes('Demo'));
+  await app.run(`(() => { const el = [...document.querySelectorAll('button, [role=button], [class*=card]')].find((x) => x.innerText.includes('Demo')); el.click(); return true; })()`);
+  await app.runWith(`(m) => window.nateroAPI.sendAgentMessage(m)`, { roomId: 'r1', agentId: 'a1', text: 'hello' });
+  const [token, socket] = await until('Lead terminal', () => fs.readFileSync(log('Lead'), 'utf8').match(/cred=(\S+) (\S+)/).slice(1));
+  assert.ok(fs.readFileSync(log('Lead'), 'utf8').includes(`cwd=${project}\n`), 'the lead reads the project itself');
+
+  // Not running yet: started in the folder of the ticket.
+  assert.equal((await api(socket, token, '/agents/delegate', { agent: 'Dev', prompt: 'Do DEM-S1-01', ticket: 'DEM-S1-01' })).status, 200);
+  const one = path.join(project, '.worktrees', 'DEM-S1-01');
+  await until('first folder', () => fs.readFileSync(log('Dev'), 'utf8').includes(`cwd=${one}\n`));
+
+  // Already running: restarted in the next folder once it is quiet.
+  const next = await api(socket, token, '/agents/delegate', { agent: 'Dev', prompt: 'Do DEM-S1-02', ticket: 'DEM-S1-02' });
+  assert.equal(next.body.status, 'queued');
+  await until('second folder', () => fs.readFileSync(log('Dev'), 'utf8').includes(`cwd=${path.join(project, '.worktrees', 'DEM-S1-02')}\n`));
+  assert.ok(!fs.readFileSync(log('Dev'), 'utf8').includes(`cwd=${project}\n`));
   assert.deepEqual(app.pageErrors, []);
 });
 

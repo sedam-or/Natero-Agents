@@ -435,7 +435,7 @@ export const M3SetupWizards: React.FC<Props> = ({ open, initialJourneyId, onClos
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Compass size={18} color="var(--accent)" aria-hidden={true} />
             <div>
-              <h2>3-Step Setup Journeys</h2>
+              <h2>Setup guides</h2>
               <p className="tsw-subtitle">All 13 workflows capped at 3 steps · EN/ID · Fail-closed recovery</p>
             </div>
           </div>

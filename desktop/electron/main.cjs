@@ -563,6 +563,61 @@ function bringInDependencies(room, task) {
   ].filter(Boolean).join(' ');
 }
 
+/** Agents that write files do it in the folder of their ticket. The others only read the project. */
+const worksInTickets = (agent) => !agent.coordinator && agent.scope?.access !== 'read-only';
+
+function currentTicketOf(room, agent) {
+  const task = (room.tasks || []).find((t) => t.assigned_agent_id === agent.id && t.status === 'in-progress');
+  return task ? sharedContext.labelOf(task) : null;
+}
+
+/** The ticket's own copy of the project, with the files it builds on. Null when the project cannot have one. */
+function ticketFolder(room, agent, ticketId) {
+  const res = worktreeManager.ensureWorktreeForTask({
+    repoPath: resolveValidWorkspacePath(room),
+    ticketId,
+    agentId: agent.manifest_id || agent.name || agent.id,
+    mode: room.worktree_mode || 'internal',
+  });
+  if (!res.ok) {
+    console.warn(`[Natero] ${ticketId} has no folder of its own: ${res.error.message}`);
+    return null;
+  }
+  bringInDependencies(room, sharedContext.findTask(room, ticketId));
+  return res.value.lease.worktreePath;
+}
+
+const sessionActivity = (s) =>
+  activityOf({ startedAt: s.startedAt, firstByteAt: s.firstCliByteAt, lastByteAt: s.lastVisibleAt, asking: s.asking, quota: s.quota });
+
+/** Whether this running agent sits in another folder than the ticket it is given. */
+function needsOtherFolder(room, agent, session, ticketId) {
+  if (!ticketId || !worksInTickets(agent) || session.provider === 'shell') return false;
+  const folder = ticketFolder(room, agent, ticketId);
+  return Boolean(folder) && folder !== session.cwd;
+}
+
+/**
+ * Gives a running agent its next ticket. A CLI cannot change its folder, so when the ticket lives in
+ * another one, the agent finishes what it is doing and is then restarted there.
+ */
+async function deliverTicketWork(room, agent, ticketId, prompt) {
+  const session = ptySessions.get(agent.id);
+  if (!session || session.status !== 'running') throw new Error(`${agent.name} was stopped before the work reached it.`);
+  if (!needsOtherFolder(room, agent, session, ticketId)) {
+    const res = await enqueueWarmDelivery(agent.id, session, prompt, { noEnter: false });
+    trackRun(session, room, agent, { ticketId, prompt });
+    return res;
+  }
+  while (ptySessions.get(agent.id) === session && session.status === 'running' && sessionActivity(session) !== 'waiting') {
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (ptySessions.get(agent.id) !== session || session.status !== 'running') return deliverTicketWork(room, agent, ticketId, prompt);
+  const started = startAgentPty(room, agent, { forceRestart: true, ticketId, initialPrompt: prompt });
+  if (!started.ok) throw new Error(started.error);
+  return { delivered: true, moved: true };
+}
+
 /** A ticket that leaves the hands of its agent is committed, so the next one and the user get all of it. */
 function commitFinishedWork(room, task) {
   if (!room.workspace_path || !['review', 'done'].includes(task.status)) return '';
@@ -584,7 +639,9 @@ function announceReadyTickets(recorded) {
     const task = sharedContext.findTask(room, entry.ticket);
     const files = task ? bringInDependencies(room, task) : '';
     const next = target === owner ? `${files} Read it with context_get, then continue.`.trim() : `${owner ? `${owner.name} is not running.` : 'It has no owner yet.'} Decide who starts it.`;
-    enqueueWarmDelivery(target.id, ptySessions.get(target.id), `[Natero] ${entry.text}. ${next}`, { noEnter: false }).catch((err) =>
+    const news = `[Natero] ${entry.text}. ${next}`;
+    const told = target === owner && task ? deliverTicketWork(room, target, sharedContext.labelOf(task), news) : enqueueWarmDelivery(target.id, ptySessions.get(target.id), news, { noEnter: false });
+    told.catch((err) =>
       console.warn(`[Natero] Could not announce ${entry.ticket}: ${err.message}`)
     );
   }
@@ -2016,6 +2073,7 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
 async function deliverMessage(room, agent, text, opts = {}) {
   const message = String(text || '').trim();
   const before = ptySessions.get(agent.id);
+  if (before?.status === 'running' && needsOtherFolder(room, agent, before, opts.ticketId)) opts = { ...opts, forceRestart: true };
   const wasRunning = before?.status === 'running' && !opts.forceRestart && !opts.forceFreshSession;
   const started = startAgentPty(room, agent, { ...opts, initialPrompt: message || undefined });
   if (!started.ok || !message) return started;
@@ -2092,25 +2150,21 @@ function startAgentPty(room, agent, opts = {}) {
   }
 
   // Per-task git worktree isolation for IC read-write agents
+  let folderNote = '';
   if (opts.cwdOverride && typeof opts.cwdOverride === 'string') {
     const candidate = path.resolve(opts.cwdOverride);
     try {
       if (fs.statSync(candidate).isDirectory()) cwd = candidate;
     } catch {}
   } else if (
-    opts.ticketId &&
-    !liveAgent.coordinator &&
-    (!liveAgent.scope || liveAgent.scope.access !== 'read-only')
+    worksInTickets(liveAgent)
   ) {
-    const wtRes = worktreeManager.ensureWorktreeForTask({
-      repoPath: cwd,
-      ticketId: opts.ticketId,
-      agentId: liveAgent.manifest_id || liveAgent.name || liveAgent.id,
-      mode: liveRoom.worktree_mode || 'internal',
-    });
-    if (wtRes.ok && wtRes.value?.lease?.worktreePath) {
-      cwd = wtRes.value.lease.worktreePath;
-      bringInDependencies(liveRoom, sharedContext.findTask(liveRoom, opts.ticketId));
+    // Opened without a ticket, an agent returns to the one it is working on.
+    const ticketId = opts.ticketId || currentTicketOf(liveRoom, liveAgent);
+    const folder = ticketId ? ticketFolder(liveRoom, liveAgent, ticketId) : null;
+    if (folder) {
+      cwd = folder;
+      folderNote = `\n\n# Your folder\nTicket ${ticketId} has its own copy of the project, on its own branch: ${folder}\nWork and commit only there. The user merges it after the review, so never merge into, switch branches in or change files of the project folder itself.`;
     }
   }
 
@@ -2118,7 +2172,7 @@ function startAgentPty(room, agent, opts = {}) {
   const rows = Math.max(4, Math.min(500, Number(opts.rows) || 34));
   const provider = opts.providerOverride || liveAgent.provider || 'antigravity';
   roomWithVaultEdits(liveRoom.id);
-  const sysPrompt = buildBootSystemPrompt(liveRoom, liveAgent, opts.ticketId);
+  const sysPrompt = buildBootSystemPrompt(liveRoom, liveAgent, opts.ticketId) + folderNote;
   if (provider !== 'shell' && !liveAgent.minimal_system_prompt) markContextSeen(liveRoom.id, liveAgent.id);
   const promptFile = materializeAgentPrompt(liveRoom, liveAgent, sysPrompt);
 
@@ -2353,6 +2407,7 @@ function startAgentPty(room, agent, opts = {}) {
     ctlToken: agentToken,
     status: 'running',
     roomId: liveRoom.id,
+    cwd,
     provider,
     cmdBin: cmd[0],
     agyLogFile,
@@ -2389,7 +2444,7 @@ function startAgentPty(room, agent, opts = {}) {
   };
 
   trackRun(session, liveRoom, liveAgent, {
-    ticketId: opts.ticketId || opts.trackTicketId,
+    ticketId: opts.ticketId,
     prompt: opts.initialPrompt,
     resumeRunId: opts.resumeRunId,
   });
@@ -3267,7 +3322,7 @@ function startOrchestrationServer() {
                 forceFreshSession: !!body.forceFreshSession,
                 providerOverride: effectiveProvider,
                 checkpoint,
-                trackTicketId: ticketRef,
+                ticketId: ticketRef,
               });
               if (!launched.ok) {
                 emitDelegation({
@@ -3323,8 +3378,11 @@ function startOrchestrationServer() {
             }
 
             try {
-              await enqueueWarmDelivery(ag.id, existing, withTicketBrief(room, ticketRef, prompt), { noEnter: false });
-              trackRun(existing, room, ag, { ticketId: ticketRef, prompt });
+              const moving = needsOtherFolder(room, ag, existing, ticketRef);
+              const delivery = deliverTicketWork(room, ag, ticketRef, withTicketBrief(room, ticketRef, prompt));
+              // It may still be busy with something else, and the sender must not wait for that.
+              if (moving) delivery.catch((err) => console.error(`[Natero] ${ticketRef} did not reach ${ag.name}: ${err.message}`));
+              else await delivery;
               emitDelegation({
                 id: delegationId,
                 roomId: room.id,
@@ -3335,7 +3393,7 @@ function startOrchestrationServer() {
                 prompt,
                 summary,
                 mode,
-                status: 'delivered',
+                status: moving ? 'queued' : 'delivered',
                 timestamp: nowIso(),
                 ...(combinedWarning ? { warning: combinedWarning } : {}),
               });
@@ -3346,7 +3404,7 @@ function startOrchestrationServer() {
                 agentId: ag.id,
                 provider: existing.provider,
                 mode,
-                status: 'delivered',
+                status: moving ? 'queued' : 'delivered',
                 pid: existing.pid,
                 checkpoint,
                 delegationUsage: { date: today, count: nextCount, cap },
@@ -3688,9 +3746,7 @@ function startOrchestrationServer() {
                 if (!started.ok) throw new Error(started.error);
                 if (started.alreadyRunning) {
                   // A running agent does not read initialPrompt, so type the brief into its terminal.
-                  const targetSession = ptySessions.get(targetAg.id);
-                  trackRun(targetSession, room, targetAg, { ticketId: res.value.task.ticket_id, prompt: brief });
-                  enqueueWarmDelivery(targetAg.id, targetSession, brief, { noEnter: false }).catch((err) =>
+                  deliverTicketWork(room, targetAg, res.value.task.ticket_id, brief).catch((err) =>
                     console.error(`[Natero] Handoff brief not delivered to ${targetAg.name}: ${err.message}`)
                   );
                 }
@@ -4535,7 +4591,7 @@ handleIpc('pty:activity', () => {
   const out = {};
   for (const [id, s] of ptySessions.entries()) {
     if (s.status !== 'running' || s.stopping) continue;
-    out[id] = activityOf({ startedAt: s.startedAt, firstByteAt: s.firstCliByteAt, lastByteAt: s.lastVisibleAt, asking: s.asking, quota: s.quota });
+    out[id] = sessionActivity(s);
   }
   return out;
 });
@@ -6093,7 +6149,7 @@ handleIpc('failover:resetCooldown', (_e, routeKey) => {
 function watchQuota(roomId, agentId, session) {
   const check = () => {
     if (ptySessions.get(agentId) !== session || session.status !== 'running' || session.stopping || !session.quota) return;
-    const state = activityOf({ startedAt: session.startedAt, firstByteAt: session.firstCliByteAt, lastByteAt: session.lastVisibleAt, asking: session.asking, quota: session.quota });
+    const state = sessionActivity(session);
     if (state !== 'quota') {
       setTimeout(check, 3000);
       return;

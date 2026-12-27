@@ -1586,7 +1586,7 @@ export default function App() {
                       }
                     }}
                   >
-                    <Wand2 size={13} /> Re-Architect Team
+                    <Wand2 size={13} /> Change the team
                   </button>
                   <button
                     type="button"
@@ -1609,7 +1609,7 @@ export default function App() {
                       setSetupOpen(true);
                     }}
                   >
-                    <Compass size={13} color="var(--brand-cyan)" /> 3-Step Setup Journeys
+                    <Compass size={13} color="var(--brand-cyan)" /> Setup guides
                   </button>
                 </div>
               )}
