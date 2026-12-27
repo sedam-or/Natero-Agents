@@ -178,10 +178,12 @@ test('CommandCode: Natero tools are allowed once, other rules stay', () => {
     fs.writeFileSync(file, JSON.stringify({ permissions: { allow: ['Shell(git status)'], deny: ['Read(.env)'] } }));
     assert.equal(commandCode.allowNateroTools(cwd), true);
     assert.equal(commandCode.allowNateroTools(cwd), false);
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).permissions, {
-      allow: ['Shell(git status)', 'mcp__natero__*'],
-      deny: ['Read(.env)'],
-    });
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')).permissions;
+    assert.equal(saved.allow[0], 'Shell(git status)');
+    assert.ok(saved.allow.includes('mcp__natero__*') && saved.allow.includes('Shell(npm test:*)'));
+    assert.ok(!saved.allow.some((r) => /push|rm|curl/.test(r)));
+    assert.equal(saved.deny[0], 'Read(.env)');
+    assert.ok(saved.deny.includes('Read(**/.env)'));
     fs.writeFileSync(file, '{broken');
     assert.throws(() => commandCode.allowNateroTools(cwd));
   } finally {
@@ -249,4 +251,48 @@ test('business numbers are only what an agent recorded, and a second reading cor
   assert.equal(metrics.computeUnitEconomics(events).totalRevenue, 150);
   assert.equal(metrics.computeUnitEconomics(events).mer, 3);
   assert.deepEqual(metrics.describeSources(events).map((s) => [s.source, s.by]).sort(), [['meta_ads', 'Growth'], ['stripe', 'Growth']]);
+});
+
+test('a ticket gets the files of the tickets it builds on, and its result can be merged into the project', () => {
+  const { execFileSync } = require('node:child_process');
+  const wt = require('../electron/orchestration/worktree-manager.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-merge-'));
+  const g = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  try {
+    g(dir, 'init', '-q');
+    g(dir, 'config', 'user.name', 'T');
+    g(dir, 'config', 'user.email', 't@example.invalid');
+    fs.writeFileSync(path.join(dir, 'README.md'), 'x\n');
+    g(dir, 'add', '-A');
+    g(dir, 'commit', '-qm', 'start');
+    const at = (id) => wt.ensureWorktreeForTask({ repoPath: dir, ticketId: id, agentId: 'a' }).value.lease.worktreePath;
+    const one = at('T-1');
+    const two = at('T-2');
+    fs.writeFileSync(path.join(one, 'spec.md'), 'spec\n');
+    fs.writeFileSync(path.join(one, '.env'), 'SECRET=1\n');
+    fs.mkdirSync(path.join(one, '.natero'));
+    fs.writeFileSync(path.join(one, '.natero', 'x'), 'x');
+    assert.equal(wt.commitTicketWork(dir, { ticketId: 'T-1', title: 'Spec' }).value.committed, true);
+    assert.deepEqual(g(one, 'show', '--name-only', '--format=').trim().split('\n'), ['spec.md'], 'no secrets, none of Natero\'s files');
+    assert.deepEqual(wt.pullDependencies(dir, { ticketId: 'T-2', dependsOn: ['T-1'] }), { added: ['T-1'], failed: [] });
+    assert.equal(fs.readFileSync(path.join(two, 'spec.md'), 'utf8'), 'spec\n');
+    fs.writeFileSync(path.join(two, 'app.js'), 'app\n');
+    assert.deepEqual(wt.unmergedTickets(dir), ['T-1', 'T-2']);
+    assert.deepEqual(wt.mergeTicketIntoProject(dir, { ticketId: 'T-1', title: 'Spec' }).value.files, ['spec.md']);
+    assert.equal(wt.mergeTicketIntoProject(dir, { ticketId: 'T-2', title: 'App' }).ok, true);
+    assert.deepEqual(wt.unmergedTickets(dir), []);
+    assert.equal(fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), 'app\n');
+
+    const three = at('T-3');
+    fs.writeFileSync(path.join(three, 'app.js'), 'theirs\n');
+    fs.writeFileSync(path.join(dir, 'app.js'), 'mine\n');
+    g(dir, 'commit', '-qam', 'mine');
+    const clash = wt.mergeTicketIntoProject(dir, { ticketId: 'T-3', title: 'Clash' });
+    assert.equal(clash.ok, false);
+    assert.match(clash.error.message, /app\.js/);
+    assert.equal(fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), 'mine\n', 'the project is left as it was');
+    assert.equal(g(dir, 'status', '--porcelain', '--untracked-files=no').trim(), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

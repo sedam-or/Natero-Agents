@@ -551,6 +551,24 @@ function saveState(state, actor = null) {
   return stateStore.saveState(state, { actor });
 }
 
+/** Results of earlier tickets, copied into this ticket's own folder. Returns a sentence for its owner. */
+function bringInDependencies(room, task) {
+  if (!task?.depends_on?.length || !room.workspace_path) return '';
+  const labels = task.depends_on.map((id) => sharedContext.findTask(room, id)).filter(Boolean).map((t) => sharedContext.labelOf(t));
+  const res = worktreeManager.pullDependencies(room.workspace_path, { ticketId: sharedContext.labelOf(task), dependsOn: labels });
+  return [
+    res.added.length ? `The files of ${res.added.join(', ')} are now in your folder.` : '',
+    ...res.failed.map((f) => `The files of ${f.ticketId} could not be brought in (${f.error}) Merge branch ${f.branch} yourself.`),
+  ].filter(Boolean).join(' ');
+}
+
+/** A ticket that leaves the hands of its agent is committed, so the next one and the user get all of it. */
+function commitFinishedWork(room, task) {
+  if (!room.workspace_path || !['review', 'done'].includes(task.status)) return '';
+  const res = worktreeManager.commitTicketWork(room.workspace_path, { ticketId: sharedContext.labelOf(task), title: task.title });
+  return res.ok ? '' : `The files of this ticket could not be committed: ${res.error.message} Fix this and commit them yourself.`;
+}
+
 /** Tell a running agent that its ticket can start. If the owner is not running, tell the coordinator. */
 function announceReadyTickets(recorded) {
   for (const { room, entry } of recorded) {
@@ -562,7 +580,9 @@ function announceReadyTickets(recorded) {
       return s && s.status === 'running' && s.provider !== 'shell' && a.id !== entry.actor_id;
     });
     if (!target) continue;
-    const next = target === owner ? 'Read it with context_get, then continue.' : `${owner ? `${owner.name} is not running.` : 'It has no owner yet.'} Decide who starts it.`;
+    const task = sharedContext.findTask(room, entry.ticket);
+    const files = task ? bringInDependencies(room, task) : '';
+    const next = target === owner ? `${files} Read it with context_get, then continue.`.trim() : `${owner ? `${owner.name} is not running.` : 'It has no owner yet.'} Decide who starts it.`;
     enqueueWarmDelivery(target.id, ptySessions.get(target.id), `[Natero] ${entry.text}. ${next}`, { noEnter: false }).catch((err) =>
       console.warn(`[Natero] Could not announce ${entry.ticket}: ${err.message}`)
     );
@@ -1955,6 +1975,10 @@ function waitForSessionTuiReady(agentId, session, timeoutMs = 15000) {
 function enqueueWarmDelivery(agentId, session, text, opts = {}) {
   const run = async () => {
     await waitForSessionTuiReady(agentId, session, opts.timeoutMs || 15000);
+    // Enter would answer a permission question that is open, so the message waits for the user's answer.
+    while (session.asking && ptySessions.get(agentId) === session && session.status === 'running') {
+      await new Promise((r) => setTimeout(r, 400));
+    }
     if (ptySessions.get(agentId) !== session || session.status !== 'running') {
       throw new Error('Target agent stopped before prompt delivery');
     }
@@ -1972,14 +1996,16 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
       if (ptySessions.get(agentId) !== session || session.status !== 'running') {
         throw new Error('Target agent exited before prompt submission');
       }
+      if (session.asking) throw new Error('A permission question opened first. The message is typed but not sent.');
       writeAgentPty(agentId, '\r');
     }
     return { delivered: true };
   };
 
   const next = session.deliveryChain.then(run, run);
-  session.deliveryChain = next.catch(() => {});
-  return next;
+  session.deliveryChain = next.catch((err) => console.warn(`[Natero] Message not delivered: ${err.message}`));
+  // The sender is not kept waiting for a person.
+  return session.asking ? Promise.resolve({ delivered: false, queued: true }) : next;
 }
 
 /**
@@ -2083,6 +2109,7 @@ function startAgentPty(room, agent, opts = {}) {
     });
     if (wtRes.ok && wtRes.value?.lease?.worktreePath) {
       cwd = wtRes.value.lease.worktreePath;
+      bringInDependencies(liveRoom, sharedContext.findTask(liveRoom, opts.ticketId));
     }
   }
 
@@ -3581,9 +3608,10 @@ function startOrchestrationServer() {
             if (!t) return sendJson(404, { error: 'Task not found' });
             const moved = sharedContext.moveTask(room, t, body.status || t.status, caller);
             if (!moved.ok) return refuse(moved);
+            const problem = commitFinishedWork(room, t);
             saveState(state, actor);
             sendToRenderer('state:changed', state);
-            return sendJson(200, { ok: true, task: t });
+            return sendJson(200, { ok: true, task: t, ...(problem ? { warning: problem } : {}) });
           }
 
           if (rest === '/tasks/update' && req.method === 'POST') {
@@ -5689,6 +5717,29 @@ handleIpc('orchestration:worktreeReap', (_e, payload) => {
   return { ok: true, ...res.value };
 });
 
+handleIpc('orchestration:unmergedTickets', (_e, roomId) => {
+  const room = findLiveRoom(roomId);
+  return room?.workspace_path ? worktreeManager.unmergedTickets(room.workspace_path) : [];
+});
+
+handleIpc('orchestration:mergeTickets', (_e, payload) => {
+  const room = findLiveRoom(payload?.roomId);
+  if (!room?.workspace_path) return { ok: false, merged: [], error: 'This project has no folder.' };
+  const merged = [];
+  const files = new Set();
+  for (const ticketId of Array.isArray(payload.ticketIds) ? payload.ticketIds : []) {
+    const res = worktreeManager.mergeTicketIntoProject(room.workspace_path, {
+      ticketId,
+      title: sharedContext.findTask(room, ticketId)?.title,
+    });
+    // Later tickets may build on this one, so the first problem stops the rest.
+    if (!res.ok) return { ok: false, merged, files: [...files], error: `${ticketId}: ${res.error.message}` };
+    merged.push(ticketId);
+    res.value.files.forEach((f) => files.add(f));
+  }
+  return { ok: true, merged, files: [...files] };
+});
+
 handleIpc('orchestration:worktreeRemove', (_e, payload) => {
   const res = worktreeManager.removeWorktreeForTask(payload?.workspacePath || '', {
     ticketId: payload?.ticketId,
@@ -5917,7 +5968,7 @@ handleIpc('preview:discover', async (_e, payload) => {
   for (const [aid, sess] of ptySessions.entries()) {
     ptyBufs[aid] = sess.buffer || '';
   }
-  const wts = ws ? worktreeManager.listManagedWorktrees(ws)?.worktrees || [] : [];
+  const wts = ws ? worktreeManager.listWorktrees(ws).value || [] : [];
   return await artifactWatcher.discoverDeliverables({
     workspaceRoot: ws,
     worktrees: wts,

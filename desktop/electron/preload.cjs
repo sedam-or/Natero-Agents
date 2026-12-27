@@ -138,6 +138,8 @@ const api = {
     worktreeEnsure: (payload) => ipcRenderer.invoke('orchestration:worktreeEnsure', payload),
     worktreeList: (payload) => ipcRenderer.invoke('orchestration:worktreeList', payload),
     worktreeReap: (payload) => ipcRenderer.invoke('orchestration:worktreeReap', payload),
+    unmergedTickets: (roomId) => ipcRenderer.invoke('orchestration:unmergedTickets', roomId),
+    mergeTickets: (payload) => ipcRenderer.invoke('orchestration:mergeTickets', payload),
     worktreeRemove: (payload) => ipcRenderer.invoke('orchestration:worktreeRemove', payload),
   },
   milestones: {

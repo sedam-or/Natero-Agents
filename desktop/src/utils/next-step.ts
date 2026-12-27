@@ -7,6 +7,7 @@ export type NextAction =
   | { kind: 'open-agent'; label: string; agentId: string }
   | { kind: 'start-ticket'; label: string; agentId: string; ticketId: string }
   | { kind: 'open-board'; label: string }
+  | { kind: 'merge'; label: string; ticketIds: string[] }
   | { kind: 'switch-cli'; label: string; agentId: string };
 
 export interface NextStep {
@@ -29,7 +30,7 @@ const ready = (room: Room, task: TaskItem) =>
  * The one thing the user should know or do now. Ordered by urgency: something is blocked
  * on the user, then work in progress, then what to start next.
  */
-export function nextStep(room: Room, activity: Record<string, AgentActivity>): NextStep {
+export function nextStep(room: Room, activity: Record<string, AgentActivity>, unmerged: string[] = []): NextStep {
   const agents = room.agents;
   if (agents.length === 0) {
     return {
@@ -91,6 +92,17 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>): N
       headline: review.length === 1 ? `${ref(review[0])} is ready for your review` : `${review.length} tickets are ready for your review`,
       detail: 'Check the result, then mark it done or send it back.',
       action: { kind: 'open-board', label: 'Review' },
+    };
+  }
+
+  // Approved work still sits in the agents' own copies of the project until it is merged.
+  const finished = room.tasks.filter((t) => t.status === 'done' && unmerged.includes(ref(t))).map(ref);
+  if (finished.length > 0) {
+    return {
+      tone: 'attention',
+      headline: finished.length === 1 ? `${finished[0]} is done but not in your project folder yet` : `${finished.length} finished tickets are not in your project folder yet`,
+      detail: 'Merging copies their files into the branch you have open. Nothing is pushed.',
+      action: { kind: 'merge', label: 'Merge', ticketIds: finished },
     };
   }
 

@@ -1426,10 +1426,10 @@ export const AgentStudio: React.FC<Props> = ({
               <div>
                 <div className="toggle-row-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                   <InfinityIcon size={15} color="var(--accent)" />
-                  Unlimited Mode (Zero Ceilings)
+                  No limits
                 </div>
                 <div className="toggle-sub">
-                  Removes all task concurrency caps, memory note limits, context ceilings, and auto-pause timeouts
+                  Removes the caps below. Except for read-only agents, it also lets Antigravity, Claude Code, Kilo and Aider run commands and edit files without asking you. CommandCode keeps asking for commands outside its allow list.
                 </div>
               </div>
               <button

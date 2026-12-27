@@ -517,3 +517,29 @@ test('real window: an agent whose quota runs out continues on its backup CLI', {
   const args = await until('backup CLI start', () => fs.readFileSync(path.join(dir, 'agy-args'), 'utf8').includes('LAST-LINE') && fs.readFileSync(path.join(dir, 'agy-args'), 'utf8'), 20000);
   assert.match(args, /ran out of quota/);
 });
+
+test('real window: a message never answers an open permission question', { skip: !canRun || isWindows, timeout: 90000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-ask-'));
+  const ws = path.join(dir, 'project');
+  const bin = path.join(dir, 'bin');
+  for (const d of [ws, bin, path.join(dir, 'home'), path.join(dir, 'data')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'cmd'), `#!/bin/sh\n[ "$1" = mcp ] && exit 0\necho "Do you want to proceed?"\nwhile IFS= read -r l; do printf '%s\\n' "$l" >> "${dir}/typed"; done\n`, { mode: 0o755 });
+  const agent = {
+    id: 'a1', name: 'Worker', role: 'backend', provider: 'commandcode', memory_mode: 'read-write', memory_notes: [],
+    capacities: { capabilities: ['mcp'], skills: [], toolkits: [], connections: [] }, cli_options: [], env_vars: {},
+  };
+  fs.writeFileSync(path.join(dir, 'data', 'state.json'), JSON.stringify({ version: 1, active_room_id: 'r1', rooms: [{ id: 'r1', name: 'Ask', workspace_path: ws, agents: [agent], shared_memory: [], tasks: [], mail: [] }] }));
+  const app = await launch(dir, { PATH: `${bin}:${process.env.PATH}`, HOME: path.join(dir, 'home') });
+  t.after(async () => {
+    await app.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await until('window ready', () => app.run('Boolean(window.nateroAPI)'));
+  await app.run(`(async () => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.ptyStart({ room: s.rooms[0], agent: s.rooms[0].agents[0] }); })()`);
+  await until('question', async () => (await app.run('window.nateroAPI.ptyActivity()')).a1 === 'needs-you');
+  void app.run(`window.nateroAPI.sendAgentMessage({ roomId: 'r1', agentId: 'a1', text: 'HELLO' }).then(() => 1)`);
+  await sleep(4000);
+  assert.equal(fs.existsSync(path.join(dir, 'typed')), false, 'nothing was typed while the question was open');
+  await app.run(`window.nateroAPI.ptyWrite({ agentId: 'a1', data: 'y\\r' })`);
+  await until('message after the answer', () => fs.readFileSync(path.join(dir, 'typed'), 'utf8').includes('HELLO'));
+});

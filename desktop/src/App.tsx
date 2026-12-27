@@ -217,6 +217,9 @@ export default function App() {
       window.clearInterval(timer);
     };
   }, [anyRunning]);
+  const [unmerged, setUnmerged] = useState<string[]>([]);
+  const refreshUnmerged = (roomId: string) =>
+    window.nateroAPI.orchestration?.unmergedTickets(roomId).then(setUnmerged, () => setUnmerged([]));
   const delegationToastTimer = useRef<number | null>(null);
   const agentSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -370,6 +373,11 @@ export default function App() {
     if (!state || state.rooms.length === 0) return null;
     return state.rooms.find((r) => r.id === state.active_room_id) || state.rooms[0];
   }, [state]);
+  const doneTickets = activeRoom?.tasks.filter((t) => t.status === 'done').map((t) => t.id).join() || '';
+  useEffect(() => {
+    setUnmerged([]);
+    if (activeRoom?.id && doneTickets) void refreshUnmerged(activeRoom.id);
+  }, [activeRoom?.id, doneTickets]);
 
   useEffect(() => {
     if (!activeRoom?.workspace_path) {
@@ -1069,6 +1077,13 @@ export default function App() {
   const runNextAction = async (action: NextAction) => {
     if (action.kind === 'setup') return setArchitectOpen(true);
     if (action.kind === 'open-board') return setActiveTab('command');
+    if (action.kind === 'merge') {
+      setStartingNext(true);
+      const res = await window.nateroAPI.orchestration!.mergeTickets({ roomId: activeRoom!.id, ticketIds: action.ticketIds }).finally(() => setStartingNext(false));
+      notify(res.ok ? `Merged ${res.merged.join(', ')}: ${res.files?.length || 0} files are now in your project folder` : `Not merged. ${res.error}`);
+      void refreshUnmerged(activeRoom!.id);
+      return;
+    }
     setSelectedAgentId(action.agentId);
     setActiveTab('console');
     if (action.kind === 'switch-cli') {
@@ -1714,7 +1729,7 @@ export default function App() {
 
         <OrientationBar
           place={`${activeRoom.name} › ${TAB_LABELS[activeTab]}${activeTab === 'console' && selectedAgent ? ` › ${selectedAgent.name}` : ''}`}
-          step={nextStep(activeRoom, activity)}
+          step={nextStep(activeRoom, activity, unmerged)}
           busy={startingNext}
           onAction={(action) => void runNextAction(action)}
         />
