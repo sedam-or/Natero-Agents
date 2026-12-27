@@ -1,12 +1,14 @@
 import type { Agent, Room, TaskItem } from '../types';
 
-export type AgentActivity = 'starting' | 'working' | 'waiting' | 'needs-you';
+export type AgentActivity = 'starting' | 'working' | 'waiting' | 'needs-you' | 'quota';
 
 export type NextAction =
   | { kind: 'setup'; label: string }
   | { kind: 'open-agent'; label: string; agentId: string }
   | { kind: 'start-ticket'; label: string; agentId: string; ticketId: string }
-  | { kind: 'open-board'; label: string };
+  | { kind: 'open-board'; label: string; ticketId: string }
+  | { kind: 'merge'; label: string; ticketIds: string[] }
+  | { kind: 'switch-cli'; label: string; agentId: string };
 
 export interface NextStep {
   tone: 'attention' | 'active' | 'idle' | 'done';
@@ -28,7 +30,7 @@ const ready = (room: Room, task: TaskItem) =>
  * The one thing the user should know or do now. Ordered by urgency: something is blocked
  * on the user, then work in progress, then what to start next.
  */
-export function nextStep(room: Room, activity: Record<string, AgentActivity>): NextStep {
+export function nextStep(room: Room, activity: Record<string, AgentActivity>, unmerged: string[] = []): NextStep {
   const agents = room.agents;
   if (agents.length === 0) {
     return {
@@ -48,6 +50,16 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>): N
       headline: `${names(asking)} ${asking.length === 1 ? 'is' : 'are'} asking for permission`,
       detail: 'Work is paused until you answer in the terminal.',
       action: { kind: 'open-agent', label: 'Answer', agentId: asking[0].id },
+    };
+  }
+
+  const spent = inState('quota');
+  if (spent.length > 0) {
+    return {
+      tone: 'attention',
+      headline: `${names(spent)} ran out of quota`,
+      detail: 'Wait for it to reset, or continue the same work on the next CLI in the agent\'s list.',
+      action: { kind: 'switch-cli', label: 'Switch CLI', agentId: spent[0].id },
     };
   }
 
@@ -78,13 +90,25 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>): N
     return {
       tone: 'attention',
       headline: review.length === 1 ? `${ref(review[0])} is ready for your review` : `${review.length} tickets are ready for your review`,
-      detail: 'Check the result, then mark it done or send it back.',
-      action: { kind: 'open-board', label: 'Review' },
+      detail: 'See what changed, then approve it or send it back.',
+      action: { kind: 'open-board', label: 'Review', ticketId: review[0].id },
     };
   }
 
+  // Approved work still sits in the agents' own copies of the project until it is merged.
+  const finished = room.tasks.filter((t) => t.status === 'done' && unmerged.includes(ref(t))).map(ref);
+  if (finished.length > 0) {
+    return {
+      tone: 'attention',
+      headline: finished.length === 1 ? `${finished[0]} is done but not in your project folder yet` : `${finished.length} finished tickets are not in your project folder yet`,
+      detail: 'Merging copies their files into the branch you have open. Nothing is pushed.',
+      action: { kind: 'merge', label: 'Merge', ticketIds: finished },
+    };
+  }
+
+  const allDone = room.tasks.length > 0 && room.tasks.every((t) => t.status === 'done');
   const waiting = inState('waiting');
-  if (waiting.length > 0) {
+  if (waiting.length > 0 && !allDone) {
     const first = waiting.find((a) => a.coordinator) ?? waiting[0];
     return {
       tone: 'idle',
@@ -107,10 +131,9 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>): N
     };
   }
 
-  const done = room.tasks.length > 0 && room.tasks.every((t) => t.status === 'done');
   return {
-    tone: done ? 'done' : 'idle',
-    headline: done ? 'All tickets are done' : 'No tickets yet',
+    tone: allDone ? 'done' : 'idle',
+    headline: allDone ? 'All tickets are done' : 'No tickets yet',
     detail: `Tell ${lead.name} what you want next.`,
     action: { kind: 'open-agent', label: `Talk to ${lead.name}`, agentId: lead.id },
   };

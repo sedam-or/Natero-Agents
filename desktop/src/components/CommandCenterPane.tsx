@@ -45,6 +45,8 @@ interface Props {
   activeBranch: string | null;
   statusByAgent: Record<string, AgentRunStatus>;
   delegationByAgent: Record<string, AgentDelegationEvent>;
+  /** A ticket that the board should show, set by the status line. */
+  openBoardFor?: string | null;
   selectedMilestoneFilter?: string | null;
   onSelectMilestoneFilter?: (milestoneId: string | null) => void;
   renderKanban?: () => React.ReactNode;
@@ -111,6 +113,7 @@ export const CommandCenterPane: React.FC<Props> = ({
   activeBranch,
   statusByAgent,
   delegationByAgent,
+  openBoardFor = null,
   selectedMilestoneFilter = null,
   onSelectMilestoneFilter,
   renderKanban,
@@ -127,6 +130,9 @@ export const CommandCenterPane: React.FC<Props> = ({
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<CommandSubTab>('overview');
+  useEffect(() => {
+    if (openBoardFor) setSubTab('kanban');
+  }, [openBoardFor]);
   const [createOpen, setCreateOpen] = useState(false);
   const [msCode, setMsCode] = useState('');
   const [msTitle, setMsTitle] = useState('');
@@ -359,7 +365,7 @@ export const CommandCenterPane: React.FC<Props> = ({
               )}
             </div>
             <div className="cmd-center-sub">
-              One-Person Company Cockpit · Business &amp; Ads MCP Insights · Unified Milestones ↔ Kanban · 3D Office
+              Progress, plans and business numbers of this project
             </div>
           </div>
         </div>
@@ -684,7 +690,7 @@ export const CommandCenterPane: React.FC<Props> = ({
                             </div>
                           ))}
                           {ms.proposed_tasks!.length > 4 && (
-                            <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                               +{ms.proposed_tasks!.length - 4} more tasks
                             </div>
                           )}
@@ -773,7 +779,7 @@ export const CommandCenterPane: React.FC<Props> = ({
                           <span className={`mini-chip ${rep.verdict === 'approve' ? 'live' : 'warn'}`}>
                             {rep.verdict}
                           </span>
-                          <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                             {formatRelativeTime(rep.created_at)}
                           </span>
                         </div>
@@ -831,7 +837,7 @@ export const CommandCenterPane: React.FC<Props> = ({
             <div className="natero-orient-left">
               <Kanban size={14} />
               <span>
-                <strong>Unified Milestone ↔ Kanban Lineage:</strong> Select any Macro Milestone below to filter its linked atomic tickets directly in the 4-column drag-and-drop board. Completing tickets automatically rolls up Milestone progress.
+                Choose a milestone to see only its tickets. Its progress follows the tickets that are done.
               </span>
             </div>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => setCreateOpen(true)}>
@@ -839,7 +845,8 @@ export const CommandCenterPane: React.FC<Props> = ({
             </button>
           </div>
 
-          <div className="milestone-ribbon" role="list" aria-label="Macro Milestones">
+          {milestones.length > 0 && (
+          <div className="milestone-ribbon" role="list" aria-label="Milestones">
             <button
               type="button"
               className={`ms-ribbon-card ${!selectedMilestoneFilter ? 'active' : ''}`}
@@ -872,6 +879,7 @@ export const CommandCenterPane: React.FC<Props> = ({
               );
             })}
           </div>
+          )}
 
           {selectedMilestoneFilter && (() => {
             const activeMs = milestones.find((m) => m.id === selectedMilestoneFilter);

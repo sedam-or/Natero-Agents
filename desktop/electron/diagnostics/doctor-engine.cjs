@@ -56,9 +56,10 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
     const installedCount = Object.values(detectedClis || {}).filter(Boolean).length;
     checks.push({
       id: 'CHK-CLI-AVAILABLE',
+      title: 'At least one agent CLI is installed',
       category: 'clis',
       status: installedCount > 0 ? 'pass' : 'warn',
-      observed: `${installedCount} AI CLI(s) detected`,
+      observed: `${installedCount} agent CLIs`,
       expected: '>= 1 AI CLI (commandcode, opencode, agy, claude, codex)',
       severity: installedCount > 0 ? 'info' : 'warn',
       remediation_id: installedCount > 0 ? null : 'REM-CMD-MCP-SYNC',
@@ -66,6 +67,7 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
     });
     checks.push({
       id: 'CHK-CLI-COMMANDCODE',
+      title: 'CommandCode is installed',
       category: 'clis',
       status: detectedClis.commandcode ? 'pass' : 'warn',
       observed: detectedClis.commandcode || 'not found',
@@ -80,6 +82,7 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
     const nodeInfo = failoverRouter.resolveCompatibleNodeBin({ minMajor: 22, minMinor: 22, minPatch: 2 });
     checks.push({
       id: 'CHK-OMNIROUTE-NODE',
+      title: 'Node.js is new enough for the optional OmniRoute',
       category: 'router',
       status: nodeInfo.ok ? 'pass' : 'fail',
       observed: nodeInfo.version ? `${nodeInfo.version} (${nodeInfo.binPath})` : 'No Node >= 22.22.2 found',
@@ -93,8 +96,9 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
     const hasCombo = Boolean(comboPath && fs.existsSync(comboPath));
     checks.push({
       id: 'CHK-ROUTER-COMBO',
+      title: 'OmniRoute has a list of backup models',
       category: 'router',
-      status: hasCombo ? 'pass' : 'warn',
+      status: hasCombo ? 'pass' : 'info',
       observed: hasCombo ? '.natero/router-combos.json present' : 'missing .natero/router-combos.json',
       expected: `Declarative failover combo targeting ${routerBaseUrl}`,
       severity: 'info',
@@ -108,6 +112,7 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
     const hasManifest = fs.existsSync(manifestPath);
     checks.push({
       id: 'CHK-MANIFEST-SYNC',
+      title: 'The team is written to the project',
       category: 'mcp',
       status: hasManifest ? 'pass' : 'warn',
       observed: hasManifest ? '.natero/agents.json synced' : 'not yet materialized',
@@ -123,6 +128,7 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
     const hasExclude = fs.existsSync(excludeFile) && fs.readFileSync(excludeFile, 'utf8').includes('.worktrees/');
     checks.push({
       id: 'CHK-GIT-EXCLUDE',
+      title: 'Ticket folders stay out of Git',
       category: 'worktrees',
       status: !fs.existsSync(path.join(workspaceRoot, '.git')) || hasExclude ? 'pass' : 'warn',
       observed: hasExclude ? '.worktrees/ excluded cleanly' : '.worktrees/ not in .git/info/exclude',
@@ -140,10 +146,11 @@ function runDoctor({ workspaceRoot = '', room = null, detectedClis = {}, routerB
     });
     checks.push({
       id: 'CHK-MEMORY-BUDGET',
+      title: 'Shared memories are short enough',
       category: 'memory',
       status: budget.overCap ? 'fail' : budget.sharedWarn ? 'warn' : 'pass',
-      observed: `${budget.sharedTokens}/${budget.sharedCap} shared tok (${budget.sharedPct}%)`,
-      expected: '< 75% shared Context-as-RAM budget (move long documents into the project docs and keep notes short)',
+      observed: `${budget.sharedTokens} of ${budget.sharedCap} tokens (${budget.sharedPct}%)`,
+      expected: 'less than 75%. Move long documents into the project docs',
       severity: budget.overCap ? 'error' : budget.sharedWarn ? 'warn' : 'info',
       remediation_id: null,
       manual_cmd: 'Open Knowledge and shorten long memory notes',

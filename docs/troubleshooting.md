@@ -1,6 +1,17 @@
-# Troubleshooting & Self-Healing Doctor Runbook
+# Troubleshooting
 
-Natero `v2.2.0` includes an interactive **Doctor** diagnostics engine (`desktop/electron/diagnostics/doctor-engine.cjs`) accessible from the top bar **Doctor** button, `natero-ctl doctor`, and MCP tool `natero_doctor`.
+Start with **Doctor** in the top bar. It checks your setup and suggests fixes that you confirm. Agents can use the same checks with `natero-ctl doctor` or the MCP tool `natero_doctor`.
+
+## An agent does not continue
+
+| What you see | What to do |
+| --- | --- |
+| The card says **Needs you** | Choose **Answer** in the status line and reply in the terminal |
+| The card says **Out of quota** | Choose **Switch CLI**, or wait until the quota resets |
+| "Unknown model" | Pick a name from the list in **Studio**. It shows what your CLI offers on your account |
+| A ticket stays in **Todo** and says "Waits for" | Finish or approve the tickets it names |
+| **Merge** says both sides changed a file | Commit or undo your own change to that file, then merge again, or merge the ticket's branch yourself |
+| The project says "no data yet" in the Cockpit | Connect a source in **Hub → Tools & Ads MCP** and ask an agent to read it |
 
 ## 1. One-Command Self-Diagnosis
 
@@ -44,11 +55,6 @@ This is **intentional security behavior**. Private `Tier-A` and `Tier-S` agents 
 - Add a second `Tier-A` ZDR route (for example `opencode` or `claude`) to the agent's failover chain in **Studio**, OR
 - Reclassify the agent to `Tier-C` **only** if it works exclusively on public non-sensitive content.
 
-### Obsidian Vault Shows `PATH_BLOCKED` or `SYMLINK_ESCAPE`
-
-- Point the vault path to a folder inside your workspace (default `.natero/vault`), never inside `.obsidian/`.
-- Replace symlinks targeting outside the vault root with direct local copies.
-
 ### Windows `.exe` Named Pipe Busy (`ERROR_PIPE_BUSY`)
 
 `natero-ctl.cjs` automatically retries `EBUSY` / `ERROR_PIPE_BUSY` up to 6 times with exponential backoff (`40ms → 1280ms`). If a third-party antivirus blocks named pipe creation, whitelist `Natero.exe` or restart Natero so a fresh session pipe is allocated.
@@ -58,5 +64,5 @@ This is **intentional security behavior**. Private `Tier-A` and `Tier-S` agents 
 If your Linux host lacks `libfuse2`, extract and launch without FUSE:
 
 ```bash
-./Natero-2.2.0-x86_64.AppImage --appimage-extract-and-run
+./Natero-*-x86_64.AppImage --appimage-extract-and-run
 ```

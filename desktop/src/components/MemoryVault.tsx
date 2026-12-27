@@ -182,7 +182,7 @@ export const MemoryVault: React.FC<Props> = ({
             >
               {n.key}
             </strong>
-            <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+            <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
               {formatRelativeTime(n.updated_at)}
             </span>
             {n.division && <span className="mini-chip">{n.division}</span>}
@@ -220,7 +220,7 @@ export const MemoryVault: React.FC<Props> = ({
             </button>
           </div>
         </div>
-        <div style={{ whiteSpace: 'pre-wrap', color: 'var(--text-primary)', fontSize: 12.4 }}>
+        <div style={{ whiteSpace: 'pre-wrap', color: 'var(--text-primary)', fontSize: 12.5 }}>
           {n.content}
         </div>
         {n.tags.length > 0 && (
@@ -243,7 +243,7 @@ export const MemoryVault: React.FC<Props> = ({
           <div className="natero-orient-left">
             <Brain size={14} />
             <span>
-              <strong>Karpathy Context-as-RAM (3-Tier Knowledge):</strong> <b>Tier 1 (Shared)</b> &amp; <b>Tier 2 (Private)</b> auto-inject into agent boot prompts (keep concise!). Everything is also linked in the project's Obsidian vault, so agents open only the note they need.
+              Shared and private memories are sent to agents when they start, so keep them short. Everything is also linked in the project's Obsidian vault, where agents open only the note they need.
             </span>
           </div>
           <button type="button" className="natero-orient-close" onClick={closeShowMemGuide}>
@@ -257,15 +257,15 @@ export const MemoryVault: React.FC<Props> = ({
         <div className="panel-card">
           <div className="panel-title-row">
             <div className="panel-title">
-              <Brain size={15} color="var(--accent)" /> Context-as-RAM Token Budget
+              <Brain size={15} color="var(--accent)" /> What agents read at the start
             </div>
             <span className={`opc-badge-${sharedPct >= 75 ? 'warn' : 'ok'}`}>
-              {sharedPct >= 75 ? 'Shorten long notes' : 'Healthy RAM'}
+              {sharedPct >= 75 ? 'Shorten long notes' : 'Good size'}
             </span>
           </div>
           <div className="token-meter-row">
-            <span>Tier 1 Shared RAM: <strong>{sharedTokensEst.toLocaleString()} / 8,000 tok</strong> ({sharedPct}%)</span>
-            <span>Tier 2 Private ({selectedAgent?.name || 'None'}): <strong>{agentTokensEst.toLocaleString()} / 4,000 tok</strong></span>
+            <span>Shared: <strong>{sharedTokensEst.toLocaleString()} / 8,000 tok</strong> ({sharedPct}%)</span>
+            <span>Private ({selectedAgent?.name || 'None'}): <strong>{agentTokensEst.toLocaleString()} / 4,000 tok</strong></span>
           </div>
           <div className="token-bar-track">
             <div className={`token-bar-fill ${sharedPct >= 75 ? 'warn' : ''}`} style={{ width: `${sharedPct}%` }} />

@@ -186,6 +186,7 @@ function buildNateroSystemContext({
     ]
     : [
       '## Execution Mode: MANDATORY Proposal-First (Read-Only Until User Approves)',
+      '- Give each task `depends_on` with the titles of earlier tasks it needs. A task without it starts at once, next to the others: testing and review depend on what they check.',
       '- Do **NOT** call `agents_create`, `agents_update`, `memory_save`, `tasks_add`, or modify workspace source files during this Architect session.',
       '- Read-only inspection tools (`agents_list`, `memory_list`, `tasks_list`, `blueprint_preview`, **`blueprint_propose`**) are allowed.',
       '- After understanding the user request, **IMMEDIATELY submit your proposal to Natero\'s UI using this exact priority order**:',
@@ -269,7 +270,10 @@ function buildNateroSystemContext({
     '    }',
     '  ],',
     '  "shared_memory": [{ "key": "architecture", "content": "Key conventions & boundaries", "tags": ["setup"] }],',
-    '  "tasks": [{ "title": "Initial kickoff", "description": "First concrete deliverable", "assign_to": "Lead" }]',
+    '  "tasks": [',
+    '    { "title": "Build the page", "description": "First concrete deliverable", "assign_to": "Frontend" },',
+    '    { "title": "Test the page", "description": "What must be true when it is done", "assign_to": "QA", "depends_on": ["Build the page"] }',
+    '  ]',
     '}',
     '```',
   ].join('\n');
@@ -494,8 +498,19 @@ function keepUnnamedSettings(proposed, existing) {
   return out;
 }
 
+/** Architects often leave the wing out. The role says where the agent belongs. */
+function wingFor(agent) {
+  if (agent?.coordinator) return 'executive';
+  const text = `${agent?.role || ''} ${agent?.name || ''}`.toLowerCase();
+  if (/\b(ceo|cto|cfo|coo|chief|founder|product|strategy)\b/.test(text)) return 'executive';
+  if (/\b(security|appsec|pentest\w*)\b/.test(text)) return 'security';
+  if (/\b(qa|test\w*|quality|verif\w*|review\w*)\b/.test(text)) return 'qa';
+  if (/\b(growth|marketing|sales|seo|gtm|content|brand)\b/.test(text)) return 'growth';
+  if (/\b(ops|devops|sre|infra\w*|release|platform)\b/.test(text)) return 'ops';
+  return 'development';
+}
+
 const UNLIMITED_SCOPE = Object.freeze({
-  wing: 'development',
   access: 'read-write',
   allowedPaths: [],
   deniedPaths: [],
@@ -590,7 +605,7 @@ function validateBlueprint(blueprint, { existingAgents = [] } = {}) {
     const rawScope = isPlainObject(a.scope) ? a.scope : {};
     const wing = typeof rawScope.wing === 'string' && ALLOWED_WINGS_SET.has(rawScope.wing.trim())
       ? rawScope.wing.trim()
-      : 'development';
+      : wingFor(a);
     const access = typeof rawScope.access === 'string' && ALLOWED_ACCESS_SET.has(rawScope.access.trim())
       ? rawScope.access.trim()
       : 'read-only';
@@ -724,7 +739,15 @@ function validateBlueprint(blueprint, { existingAgents = [] } = {}) {
         title,
         description: typeof t.description === 'string' ? t.description.trim().slice(0, MAX_TEXT_LEN) : '',
         assign_to: typeof t.assign_to === 'string' && t.assign_to.trim() ? t.assign_to.trim().slice(0, 64) : undefined,
+        depends_on: Array.isArray(t.depends_on) ? t.depends_on.map((d) => String(d).trim().slice(0, 160)).filter(Boolean).slice(0, MAX_TASKS) : [],
       });
+    }
+    // Only an earlier task can be waited for, which also rules out circles.
+    const earlier = new Set();
+    for (const t of tasks) {
+      const unknown = t.depends_on.filter((d) => !earlier.has(d.toLowerCase()));
+      if (unknown.length) errors.push(`Task "${t.title}" depends on "${unknown[0]}", which is not the title of a task listed before it.`);
+      earlier.add(t.title.toLowerCase());
     }
   }
 
@@ -957,7 +980,7 @@ function applyBlueprintToRoom(room, blueprint, options = {}) {
           }),
           capabilities: spec.capabilities,
         },
-        scope: !existing.scope && JSON.stringify(spec.scope) === JSON.stringify(UNLIMITED_SCOPE) ? existing.scope : spec.scope,
+        scope: !existing.scope && JSON.stringify({ ...spec.scope, wing: undefined }) === JSON.stringify(UNLIMITED_SCOPE) ? existing.scope : spec.scope,
         // Preserve existing chat session ID so context is never wiped on updates!
         last_session_id: existing.last_session_id ?? null,
         updated_at: now,
@@ -1065,6 +1088,9 @@ function applyBlueprintToRoom(room, blueprint, options = {}) {
       description: t.description || '',
       status: 'todo',
       assigned_agent_id: assigned ? assigned.id : null,
+      depends_on: (t.depends_on || [])
+        .map((d) => nextTasks.find((x) => x.title.toLowerCase() === d.toLowerCase())?.id)
+        .filter(Boolean),
       created_at: now,
       updated_at: now,
     });
@@ -1151,6 +1177,12 @@ function compileScopedAgentPrompt(room, agent, { ticket = null, brief = false } 
   ].filter(([tool]) => tools.has(tool));
   if (teamwork.length > 0) {
     parts.push(['## Working with the other agents', ...teamwork.map(([, line]) => `- ${line}`)].join('\n'));
+  }
+
+  if (agent.provider === 'commandcode') {
+    parts.push(
+      '## Commands\nPlain read commands, tests and local commits run without a question. Redirects such as `2>&1` or `2>/dev/null`, and scripts that chain many commands, stop your work until the user answers. Use your file tools to read and search, and run one simple command at a time.'
+    );
   }
 
   const canOrchestrate =

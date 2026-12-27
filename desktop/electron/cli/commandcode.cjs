@@ -95,6 +95,16 @@ function registerMcpServers(bin, cwd, servers, { run = execFileSync } = {}) {
  * Let CommandCode use Natero's own tools without asking; Natero checks each call itself.
  * `.commandcode/settings.local.json` is its personal layer. Other rules are left as they are.
  */
+/** Work every ticket needs runs without a question; publishing asks, and secrets stay closed. */
+const NATERO_RULES = {
+  allow: [
+    'mcp__natero__*',
+    ...['git status', 'git log', 'git diff', 'git show', 'git worktree list', 'git rev-parse', 'git ls-files', 'git branch --show-current', 'git add', 'git commit', 'node --test', 'node --check', 'npm test', 'npm run test', 'npm run lint', 'npm run build', 'pytest', 'cargo test', 'go test'].map((c) => `Shell(${c}:*)`),
+  ],
+  ask: ['Shell(git push:*)'],
+  deny: ['Read(**/.env)', 'Read(**/.env.*)', 'Read(**/*.pem)', 'Read(**/*.key)'],
+};
+
 function allowNateroTools(cwd) {
   const file = path.join(cwd, '.commandcode', 'settings.local.json');
   let settings = {};
@@ -105,9 +115,15 @@ function allowNateroTools(cwd) {
     if (err.code !== 'ENOENT') throw err;
   }
   const permissions = (settings.permissions ||= {});
-  const allow = (permissions.allow ||= []);
-  if (allow.includes('mcp__natero__*')) return false;
-  allow.push('mcp__natero__*');
+  let changed = false;
+  for (const [list, rules] of Object.entries(NATERO_RULES)) {
+    // A rule the user already placed in any list is theirs to decide.
+    const missing = rules.filter((rule) => !['allow', 'ask', 'deny'].some((l) => permissions[l]?.includes(rule)));
+    if (!missing.length) continue;
+    permissions[list] = [...(permissions[list] || []), ...missing];
+    changed = true;
+  }
+  if (!changed) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
   return true;

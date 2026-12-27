@@ -135,6 +135,7 @@ test('next step: one thing at a time, the blocked one first', async () => {
   assert.equal(nextStep(room([task(1, 'review')]), { lead: 'waiting' }).action.kind, 'open-board');
   assert.equal(nextStep(room([task(1, 'todo')]), { lead: 'waiting' }).action.label, 'Reply');
   assert.equal(nextStep(room([task(1, 'done')]), {}).tone, 'done');
+  assert.equal(nextStep(room([task(1, 'done')]), { lead: 'waiting' }).tone, 'done');
 });
 
 test('role files: what an approval replaces is kept in a backup', () => {
@@ -178,10 +179,12 @@ test('CommandCode: Natero tools are allowed once, other rules stay', () => {
     fs.writeFileSync(file, JSON.stringify({ permissions: { allow: ['Shell(git status)'], deny: ['Read(.env)'] } }));
     assert.equal(commandCode.allowNateroTools(cwd), true);
     assert.equal(commandCode.allowNateroTools(cwd), false);
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).permissions, {
-      allow: ['Shell(git status)', 'mcp__natero__*'],
-      deny: ['Read(.env)'],
-    });
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')).permissions;
+    assert.equal(saved.allow[0], 'Shell(git status)');
+    assert.ok(saved.allow.includes('mcp__natero__*') && saved.allow.includes('Shell(npm test:*)'));
+    assert.ok(!saved.allow.some((r) => /push|rm|curl/.test(r)));
+    assert.equal(saved.deny[0], 'Read(.env)');
+    assert.ok(saved.deny.includes('Read(**/.env)'));
     fs.writeFileSync(file, '{broken');
     assert.throws(() => commandCode.allowNateroTools(cwd));
   } finally {
@@ -193,4 +196,158 @@ test('activity: a title update is not work', () => {
   assert.equal(hasVisibleText('\x1b]0;natero-x · model\x07\x1b]2;natero-x · model\x07'), false);
   assert.equal(hasVisibleText('\x1b[?2026h\x1b[15A\r\x1b[2K'), false);
   assert.equal(hasVisibleText('\x1b[38;2;1;2;3mWorking\x1b[39m'), true);
+});
+
+test('an Antigravity model id that carries its effort is not given a second one', () => {
+  const { effortFlagValue } = require('../electron/cli/catalog.cjs');
+  assert.equal(effortFlagValue('antigravity', 'gemini-4-neon-medium', 'high'), null);
+  assert.equal(effortFlagValue('agy', 'claude-opus-5-5-low', 'high'), null);
+  assert.equal(effortFlagValue('antigravity', 'gemini-pro-orchestrator', 'high'), 'high');
+  assert.equal(effortFlagValue('antigravity', null, 'high'), 'high');
+  assert.equal(effortFlagValue('commandcode', 'deepseek/deepseek-v4.1-flash', 'high'), 'high');
+  assert.equal(effortFlagValue('commandcode', 'x-low', ''), null);
+});
+
+test('model names written by an agent become the ids the CLI accepts', () => {
+  const { parseModels, modelIdFor } = require('../electron/cli/models.cjs');
+  const agy = parseModels('antigravity', 'Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-medium\tGemini Neon (Medium)\n');
+  const cc = parseModels('commandcode', 'Available models  ·  2 models\n\nOpen Source\n\ndeepseek/deepseek-v4.1-flash       V4.1 reasoning (default)\ndeepseek/deepseek-v4.1-flash-fast  High throughput V4.1 Flash\n');
+  assert.equal(agy.length, 2);
+  assert.deepEqual(cc.map((m) => m.id), ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4.1-flash-fast']);
+  assert.equal(modelIdFor(agy, 'Gemini Neon (Medium)'), 'gemini-4-neon-medium');
+  assert.equal(modelIdFor(cc, 'DeepSeek V4.1 Flash (latest)'), 'deepseek/deepseek-v4.1-flash');
+  assert.equal(modelIdFor(cc, 'deepseek-v4.1-flash-fast'), 'deepseek/deepseek-v4.1-flash-fast');
+  assert.equal(modelIdFor(cc, 'Made Up 9'), null);
+});
+
+test('only a CLI saying that the account ran out counts as quota', () => {
+  const { quotaMessageIn, quotaExit, activityOf } = require('../electron/orchestration/agent-activity.cjs');
+  for (const line of [
+    "You've hit your usage limit. Upgrade or try again later.",
+    'You have reached your usage limit. Resets at 18:00.',
+    'Individual quota reached. Resets in 2h',
+    'You exceeded your current quota, please check your plan',
+    'Insufficient credits to run this model',
+    'Your credit balance is too low',
+  ]) assert.ok(quotaMessageIn(line), line);
+  for (const line of ['return res.status(429)', 'Add a rate limit of 100 requests', 'quota: number', 'test the usage limit banner', 'billing module done']) {
+    assert.equal(quotaMessageIn(line), null, line);
+  }
+  assert.equal(quotaExit('commandcode', 10), true);
+  assert.equal(quotaExit('antigravity', 10), false);
+  const at = { startedAt: 0, firstByteAt: 1, lastByteAt: 100000, quota: 'x' };
+  assert.equal(activityOf(at, 101000), 'working');
+  assert.equal(activityOf(at, 120000), 'quota');
+});
+
+test('business numbers are only what an agent recorded, and a second reading corrects the first', () => {
+  const metrics = require('../electron/insights/metrics-engine.cjs');
+  const dir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'natero-metrics-'));
+  const date = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date, metric: 'revenue', value: 100 }, { source: 'meta_ads', date, metric: 'spend', value: 50 }], 'Growth').ok, true);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date, metric: 'revenue', value: 150 }], 'Growth').ok, true);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date, metric: 'made_up', value: 1 }]).ok, false);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date: 'yesterday', metric: 'revenue', value: 1 }]).ok, false);
+  const events = metrics.readMetricEvents(dir, { rangeDays: 7 });
+  assert.equal(metrics.computeUnitEconomics(events).totalRevenue, 150);
+  assert.equal(metrics.computeUnitEconomics(events).mer, 3);
+  assert.deepEqual(metrics.describeSources(events).map((s) => [s.source, s.by]).sort(), [['meta_ads', 'Growth'], ['stripe', 'Growth']]);
+});
+
+test('a ticket gets the files of the tickets it builds on, and its result can be merged into the project', () => {
+  const { execFileSync } = require('node:child_process');
+  const wt = require('../electron/orchestration/worktree-manager.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-merge-'));
+  const g = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  try {
+    g(dir, 'init', '-q');
+    g(dir, 'config', 'user.name', 'T');
+    g(dir, 'config', 'user.email', 't@example.invalid');
+    fs.writeFileSync(path.join(dir, 'README.md'), 'x\n');
+    g(dir, 'add', '-A');
+    g(dir, 'commit', '-qm', 'start');
+    const at = (id) => wt.ensureWorktreeForTask({ repoPath: dir, ticketId: id, agentId: 'a' }).value.lease.worktreePath;
+    const one = at('T-1');
+    const two = at('T-2');
+    fs.writeFileSync(path.join(one, 'spec.md'), 'spec\n');
+    fs.writeFileSync(path.join(one, '.env'), 'SECRET=1\n');
+    fs.mkdirSync(path.join(one, '.natero'));
+    fs.writeFileSync(path.join(one, '.natero', 'x'), 'x');
+    assert.equal(wt.commitTicketWork(dir, { ticketId: 'T-1', title: 'Spec' }).value.committed, true);
+    assert.deepEqual(g(one, 'show', '--name-only', '--format=').trim().split('\n'), ['spec.md'], 'no secrets, none of Natero\'s files');
+    assert.deepEqual(wt.pullDependencies(dir, { ticketId: 'T-2', dependsOn: ['T-1'] }), { added: ['T-1'], failed: [] });
+    assert.equal(fs.readFileSync(path.join(two, 'spec.md'), 'utf8'), 'spec\n');
+    fs.writeFileSync(path.join(two, 'app.js'), 'app\n');
+    assert.deepEqual(wt.unmergedTickets(dir), ['T-1', 'T-2']);
+    const review = wt.ticketChanges(dir, { ticketId: 'T-2', title: 'App' }).value;
+    assert.deepEqual(review.files, ['app.js'], 'a review shows the ticket\'s own files, not what it was given');
+    assert.match(review.diff, /^\+app$/m);
+    assert.deepEqual(wt.mergeTicketIntoProject(dir, { ticketId: 'T-1', title: 'Spec' }).value.files, ['spec.md']);
+    assert.equal(wt.mergeTicketIntoProject(dir, { ticketId: 'T-2', title: 'App' }).ok, true);
+    assert.deepEqual(wt.unmergedTickets(dir), []);
+    assert.equal(fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), 'app\n');
+
+    const three = at('T-3');
+    fs.writeFileSync(path.join(three, 'app.js'), 'theirs\n');
+    fs.writeFileSync(path.join(dir, 'app.js'), 'mine\n');
+    g(dir, 'commit', '-qam', 'mine');
+    const clash = wt.mergeTicketIntoProject(dir, { ticketId: 'T-3', title: 'Clash' });
+    assert.equal(clash.ok, false);
+    assert.match(clash.error.message, /app\.js/);
+    assert.equal(fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), 'mine\n', 'the project is left as it was');
+    assert.equal(g(dir, 'status', '--porcelain', '--untracked-files=no').trim(), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('delegated work belongs to the receiver\'s ticket, not to one it only mentions', () => {
+  const { mentionedTicket } = require('../electron/orchestration/shared-context.cjs');
+  const room = {
+    tasks: [
+      { id: 'aaaaaaa1', ticket_id: 'T-02', status: 'done', assigned_agent_id: 'p' },
+      { id: 'aaaaaaa2', ticket_id: 'T-03', status: 'todo', assigned_agent_id: 'b' },
+      { id: 'aaaaaaa3', ticket_id: 'T-04', status: 'todo', assigned_agent_id: 'f' },
+    ],
+  };
+  const of = (text, agentId, ticket) => mentionedTicket(room, { text, agentId, ticket });
+  assert.equal(of('T-04: build the page from the spec of T-02, API by T-03', 'f'), 'T-04');
+  assert.equal(of('Spec T-02 is ready. Do T-04 after T-03.', 'f'), 'T-04');
+  assert.equal(of('Spec T-02 is ready. Do T-04 after T-03.', 'x'), 'T-04');
+  assert.equal(of('about T-02 only', 'f'), 'T-02');
+  assert.equal(of('T-04', 'f', 'T-03'), 'T-03');
+  assert.equal(of('nothing named', 'f'), null);
+});
+
+test('preview: a page is shown with its own files, and nothing else is reachable', async () => {
+  const http = require('node:http');
+  const { openPreview, closePreview } = require('../electron/preview/static-server.cjs');
+  const { discoverDeliverables } = require('../electron/preview/artifact-watcher.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-preview-'));
+  const get = (url, headers = {}) =>
+    new Promise((resolve, reject) => http.get(url, { headers }, (res) => { let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve([res.statusCode, b])); }).on('error', reject));
+  try {
+    fs.mkdirSync(path.join(dir, 'app'));
+    fs.writeFileSync(path.join(dir, 'secret.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'app', '.env.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'app', 'key.pem'), 'x');
+    fs.writeFileSync(path.join(dir, 'app', 'index.html'), '<h1>Hi</h1>');
+    fs.writeFileSync(path.join(dir, 'app', 'a.css'), 'h1{}');
+    fs.symlinkSync(path.join(dir, 'secret.json'), path.join(dir, 'app', 'link.json'));
+    const page = await openPreview({ workspaceRoot: dir, relPath: 'app/index.html' });
+    assert.deepEqual(await get(page.url), [200, '<h1>Hi</h1>']);
+    const base = new URL('/', page.url).href;
+    assert.deepEqual(await get(`${base}a.css`), [200, 'h1{}']);
+    for (const bad of ['..%2fsecret.json', '.env.json', 'key.pem', 'link.json', 'none.css']) assert.equal((await get(base + bad))[0], 404, bad);
+    assert.equal((await get(page.url, { host: 'evil.example' }))[0], 403);
+    assert.equal((await openPreview({ workspaceRoot: dir, relPath: '../x.html' })).ok, false);
+    const port = new URL(page.url).port;
+    const found = async () => (await discoverDeliverables({ workspaceRoot: dir, ptyBuffers: { a: `on http://127.0.0.1:${port}/ now` } })).liveUrls.length;
+    assert.equal(await found(), 1);
+    closePreview();
+    assert.equal(await found(), 0, 'an address that does not answer is not live');
+  } finally {
+    closePreview();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

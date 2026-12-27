@@ -162,7 +162,54 @@ function readMetricEvents(workspaceRoot, { rangeDays = 30 } = {}) {
     if (applyRange && tsMs != null && tsMs < cutoff) continue;
     events.push(parsed);
   }
-  return events;
+  // Reading the same day twice corrects the earlier number instead of adding to it.
+  return [...new Map(events.map((ev) => [ev.id, ev])).values()];
+}
+
+const RECORDABLE_METRICS = Object.freeze([
+  'spend', 'revenue', 'new_customers', 'active_customers', 'attributed_revenue', 'churn_rate', 'cogs',
+  'impressions', 'clicks', 'ctr', 'cpm', 'frequency', 'visits', 'signups', 'activated', 'paid',
+]);
+
+/** Saves readings an agent took from a connected source. One value per source, item, metric and day. */
+function recordReadings(workspaceRoot, readings, recordedBy) {
+  const list = Array.isArray(readings) ? readings.slice(0, 500) : [];
+  if (!list.length) return { ok: false, error: 'Send at least one reading.' };
+  const events = [];
+  for (const [i, r] of list.entries()) {
+    const day = String(r?.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return { ok: false, error: `readings[${i}].date must be YYYY-MM-DD.` };
+    if (Date.parse(day) > Date.now() + MS_PER_DAY) return { ok: false, error: `readings[${i}].date is in the future.` };
+    if (!RECORDABLE_METRICS.includes(r.metric)) return { ok: false, error: `readings[${i}].metric must be one of: ${RECORDABLE_METRICS.join(', ')}.` };
+    if (typeof r.value !== 'number' || !Number.isFinite(r.value) || r.value < 0) return { ok: false, error: `readings[${i}].value must be a number of 0 or more.` };
+    const source = String(r.source || '').trim().slice(0, 60);
+    if (!source) return { ok: false, error: `readings[${i}].source must name where the number was read.` };
+    const entity = String(r.entity || 'all').trim().slice(0, 160);
+    events.push({
+      id: [source, entity, r.metric, day].join('|').toLowerCase(),
+      ts: `${day}T12:00:00.000Z`,
+      source,
+      division: 'business',
+      entity,
+      metric: r.metric,
+      value: r.value,
+      currency: r.currency ? String(r.currency).slice(0, 3) : null,
+      attrs: { recorded_by: String(recordedBy || 'agent'), recorded_at: new Date().toISOString() },
+    });
+  }
+  const saved = appendMetricEvents(workspaceRoot, events);
+  return saved.ok ? { ok: true, recorded: events.length } : { ok: false, error: saved.error || saved.code };
+}
+
+/** Which source supplied numbers, who read them and when. */
+function describeSources(events) {
+  const bySource = new Map();
+  for (const ev of events) {
+    const at = ev.attrs?.recorded_at || ev.ts;
+    const cur = bySource.get(ev.source);
+    if (!cur || at > cur.at) bySource.set(ev.source, { source: ev.source, at, by: ev.attrs?.recorded_by || null });
+  }
+  return [...bySource.values()];
 }
 
 function metricValues(events, names) {
@@ -640,6 +687,9 @@ function createMutationGate({ ttlMs = 120000, secret = null, nowFn = Date.now } 
 }
 
 module.exports = {
+  recordReadings,
+  describeSources,
+  RECORDABLE_METRICS,
   appendMetricEvents,
   readMetricEvents,
   computeUnitEconomics,

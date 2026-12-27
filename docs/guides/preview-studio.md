@@ -1,6 +1,8 @@
-# Cross-Role Preview Studio Guide (Photo · Video · Live Website)
+# Preview Studio
 
-Multi-agent teams don't only ship source code—they generate UI mockups, SVG marks, motion demos, documentation sites, and live web apps. The **Preview** tab (`Ctrl+5`) lets you inspect every deliverable and send structured feedback directly to the responsible agent.
+Look at the pages, images and videos your agents made, and send your remarks to the agent that made them. Open **Hub → Preview Studio**.
+
+![A page made by agents, shown in Preview Studio](../assets/natero-v230-preview.webp)
 
 ## Capabilities by Media Type
 
@@ -19,12 +21,13 @@ Multi-agent teams don't only ship source code—they generate UI mockups, SVG ma
 
 ### 3. Live Websites & Agent Dev Servers (`.html` & `localhost`)
 
-- Automatically discovers `http://127.0.0.1:<port>` and `http://localhost:<port>` URLs printed by running agent terminals.
+- HTML pages are shown with their own styles and scripts, also from tickets that are not merged yet. Natero serves only the folder of that page, only on your computer, and only while it is open.
+- Development servers started by agents are listed when their address answers.
 - Instant multi-viewport switching: **Desktop (`1440px`)**, **Laptop (`1280px`)**, **Tablet (`768px`)**, and **Mobile (`390px`)**.
 
 ## Direct Review-to-Agent Loop
 
 From the bottom review bar, select the target role and click:
 
-- **Approve** — logs approval and clears the item.
-- **Request Revision** — dispatches a structured Agent Mail containing the file path, dimensions, viewport or video timestamp, and your exact revision instructions.
+- **Approve** tells the agent that the result is accepted.
+- **Request Revision** sends the file path, size, viewport or video time, and your remark. A running agent gets it at once, otherwise it waits in its inbox.

@@ -330,7 +330,7 @@ export const NateroMascot: React.FC<Props> = ({
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
-            Welcome back to Natero
+            Natero
           </span>
           <span className="mascot-speech-badge">
             {moodMeta.emoji} {quote}
@@ -338,7 +338,7 @@ export const NateroMascot: React.FC<Props> = ({
         </div>
 
         <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-          Less Building, More Shipping. Each agent keeps its own chat-session history, injected MCP tools, custom prompt, and memory — pick a project to resume right where you left off.
+          Open a project to continue where you left off, or open a folder to build its first team.
         </div>
       </div>
     </section>

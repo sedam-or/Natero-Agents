@@ -84,7 +84,8 @@ test('M7 #33/#37/#38/#43: Privacy, Enterprise/Cloud & GA Checklist meet complian
   assert.match(ent, /Zero-Trust/i);
   assert.match(ent, /Apache-2\.0/);
   assert.match(ent, /Cross-Model Independent Verification/i);
-  assert.match(ent, /Tamper-Evident Audit Ledgers/i);
+  // The app does not keep an audit ledger, so the guide must not promise one.
+  assert.doesNotMatch(ent, /Tamper-Evident/i);
 
   const ga = fs.readFileSync(path.join(ROOT, 'docs', 'guides', 'ga-release-checklist.md'), 'utf8');
   assert.match(ga, /\[YANKED\]/);

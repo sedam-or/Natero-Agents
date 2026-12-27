@@ -9,6 +9,7 @@ const api = {
   restoreState: (backupId) => ipcRenderer.invoke('state:restore', backupId),
   statePath: () => ipcRenderer.invoke('state:path'),
   detectClis: () => ipcRenderer.invoke('cli:detect'),
+  listModels: (provider) => ipcRenderer.invoke('cli:models', provider),
   getGitBranch: (dir) => ipcRenderer.invoke('git:branch', dir),
   materializeMemory: (room) => ipcRenderer.invoke('memory:materialize', room),
   pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pickFolder', defaultPath),
@@ -137,6 +138,9 @@ const api = {
     worktreeEnsure: (payload) => ipcRenderer.invoke('orchestration:worktreeEnsure', payload),
     worktreeList: (payload) => ipcRenderer.invoke('orchestration:worktreeList', payload),
     worktreeReap: (payload) => ipcRenderer.invoke('orchestration:worktreeReap', payload),
+    unmergedTickets: (roomId) => ipcRenderer.invoke('orchestration:unmergedTickets', roomId),
+    ticketChanges: (payload) => ipcRenderer.invoke('orchestration:ticketChanges', payload),
+    mergeTickets: (payload) => ipcRenderer.invoke('orchestration:mergeTickets', payload),
     worktreeRemove: (payload) => ipcRenderer.invoke('orchestration:worktreeRemove', payload),
   },
   milestones: {
@@ -169,6 +173,7 @@ const api = {
   },
   preview: {
     discover: (payload) => ipcRenderer.invoke('preview:discover', payload),
+    openPage: (payload) => ipcRenderer.invoke('preview:openPage', payload),
     readFile: (payload) => ipcRenderer.invoke('preview:readFile', payload),
     getGitHead: (payload) => ipcRenderer.invoke('preview:getGitHead', payload),
     sendRevision: (payload) => ipcRenderer.invoke('preview:sendRevision', payload),
@@ -186,11 +191,20 @@ const api = {
     getStatus: (roomId) => ipcRenderer.invoke('failover:status', roomId),
     probeProxy: (baseUrl) => ipcRenderer.invoke('failover:probeProxy', baseUrl),
     resetCooldown: (routeKey) => ipcRenderer.invoke('failover:resetCooldown', routeKey),
-    triggerWarmHandoff: (roomId, agentId) => ipcRenderer.invoke('failover:triggerWarmHandoff', { roomId, agentId }),
+    switchCli: (roomId, agentId) => ipcRenderer.invoke('failover:switchCli', { roomId, agentId }),
+    onNotice: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('failover:notice', handler);
+      return () => ipcRenderer.removeListener('failover:notice', handler);
+    },
   },
   insights: {
     getDashboard: (roomId, rangeDays) => ipcRenderer.invoke('insights:getDashboard', { roomId, rangeDays }),
-    syncSources: (roomId) => ipcRenderer.invoke('insights:syncSources', roomId),
+    onChanged: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('insights:changed', handler);
+      return () => ipcRenderer.removeListener('insights:changed', handler);
+    },
     proposeMutation: (payload) => ipcRenderer.invoke('insights:proposeMutation', payload),
     confirmMutation: (payload) => ipcRenderer.invoke('insights:confirmMutation', payload),
   },

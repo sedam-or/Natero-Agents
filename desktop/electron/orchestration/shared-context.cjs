@@ -49,6 +49,24 @@ function divisionOfTask(room, task) {
   return task.division || divisionOf(agentById(room, task.assigned_agent_id));
 }
 
+/**
+ * The ticket a piece of delegated work is about. A prompt often names others too, such as the
+ * finished one it builds on, so the receiver's own open ticket wins, then the first open one named.
+ */
+function mentionedTicket(room, { ticket, text, agentId }) {
+  const wanted = findTask(room, ticket);
+  if (wanted) return labelOf(wanted);
+  const words = String(text || '').toLowerCase().split(/[^a-z0-9-]+/);
+  const named = list(room.tasks)
+    .map((t) => ({ t, at: words.indexOf(labelOf(t).toLowerCase()) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at)
+    .map((x) => x.t);
+  const open = named.filter((t) => t.status !== 'done');
+  const hit = open.find((t) => t.assigned_agent_id === agentId) || open[0] || named[0];
+  return hit ? labelOf(hit) : null;
+}
+
 function findTask(room, ref) {
   const needle = String(ref || '').trim().toLowerCase();
   if (!needle) return null;
@@ -363,8 +381,11 @@ function moveTask(room, task, requested, agent, now = new Date().toISOString()) 
     if (open.length > 0) {
       return fail('CRITERIA_OPEN', `Not done yet: ${open.map((c) => oneLine(c.text, 80)).join('; ')}. Tick them with tasks_update after checking.`, 409);
     }
-    if (agent && task.requires_human_gate) {
-      return fail('HUMAN_APPROVAL_REQUIRED', `${labelOf(task)} is closed by the user. Move it to review.`, 403);
+    // Only the user approves work. An agent that says "done" has finished its part.
+    if (agent) {
+      task.status = 'review';
+      task.updated_at = now;
+      return { ok: true, task, note: `${labelOf(task)} is in review now. The user approves it; tickets that wait for it start after that.` };
     }
   }
   task.status = status;
@@ -545,6 +566,7 @@ function buildAgentBrief(room, agent, { ticket = null } = {}) {
 }
 
 module.exports = {
+  mentionedTicket,
   MEMORY_SCOPES,
   NOTE_KINDS,
   divisionOf,

@@ -61,7 +61,7 @@ export interface ArchitectBlueprint {
   relations?: ArchitectRelation[];
   agents: ArchitectBlueprintAgent[];
   shared_memory: Array<{ key: string; content: string; tags?: string[] }>;
-  tasks: Array<{ title: string; description: string; assign_to?: string }>;
+  tasks: Array<{ title: string; description: string; assign_to?: string; depends_on?: string[] }>;
 }
 
 export interface ArchitectExecutiveSummaryComputed {
@@ -546,6 +546,10 @@ export interface RoleScan {
 }
 
 export interface NateroAPI {
+  preview?: {
+    openPage: (payload: { workspaceRoot: string; relPath: string }) => Promise<{ ok: boolean; url?: string; error?: string }>;
+    sendRevision: (payload: Record<string, unknown>) => Promise<{ ok: boolean; delivered?: boolean; error?: string }>;
+  };
   loadState: () => Promise<AppState>;
   saveState: (payload: { state: AppState; base: string; view: string }) => Promise<SaveResult>;
   stateRecovery: () => Promise<StateRecoveryInfo>;
@@ -577,6 +581,13 @@ export interface NateroAPI {
   };
   statePath: () => Promise<string>;
   detectClis: () => Promise<Record<string, string | null>>;
+  failover?: {
+    switchCli: (roomId: string, agentId: string) => Promise<{ ok: boolean; toProvider?: string; error?: string }>;
+    onNotice: (
+      callback: (ev: { agentId: string; agentName: string; provider: string; message: string; switched: boolean; toProvider?: string; error?: string }) => void
+    ) => () => void;
+  };
+  listModels?: (provider: string) => Promise<CliModelList>;
   getGitBranch: (dir: string) => Promise<string | null>;
   materializeMemory: (room: Room) => Promise<string>;
   pickFolder: (defaultPath?: string) => Promise<string | null>;
@@ -619,7 +630,7 @@ export interface NateroAPI {
   ptyStop: (agentId: string) => Promise<boolean>;
   ptyBuffer: (agentId: string) => Promise<{ status: AgentRunStatus; data: string; plain: string; seq?: number }>;
   ptyStatuses: () => Promise<Record<string, AgentRunStatus>>;
-  ptyActivity: () => Promise<Record<string, 'starting' | 'working' | 'waiting' | 'needs-you'>>;
+  ptyActivity: () => Promise<Record<string, 'starting' | 'working' | 'waiting' | 'needs-you' | 'quota'>>;
   detectAlacritty?: () => Promise<{ available: boolean; path: string | null }>;
   openAlacritty?: (payload: {
     room: Room;
@@ -750,6 +761,9 @@ export interface NateroAPI {
       awaitingMerge?: Array<{ ticketId: string; branchName: string }>;
       error?: string;
     }>;
+    unmergedTickets: (roomId: string) => Promise<string[]>;
+    ticketChanges: (payload: { roomId: string; taskId: string }) => Promise<{ ok: boolean; files?: string[]; diff?: string; truncated?: boolean; error?: string }>;
+    mergeTickets: (payload: { roomId: string; ticketIds: string[] }) => Promise<{ ok: boolean; merged: string[]; files?: string[]; error?: string }>;
     worktreeRemove: (payload: {
       workspacePath: string;
       ticketId: string;
@@ -1319,4 +1333,10 @@ export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNo
     '## Native Natero System Context (Auto-Injected)\n- MCP tools attached: agents_list, agents_delegate, agents_send, agents_output, agents_create, agents_update, agents_stop, blueprint_preview, context_get, memory_list, memory_save, tasks_list, tasks_add, tasks_move, tasks_update, mail_send, mail_list\n- A current project brief (milestones, tickets, news from other agents) is added at every start.\n- Never waste turns scanning local ~/.gemini/config/skills; call Natero MCP tools directly.'
   );
   return parts.join('\n\n');
+}
+
+export interface CliModelList {
+  supported: boolean;
+  models: Array<{ id: string; label: string }>;
+  error: string | null;
 }

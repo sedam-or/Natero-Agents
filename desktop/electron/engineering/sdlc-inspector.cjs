@@ -23,8 +23,10 @@ function classifyCommit(subject) {
 }
 
 function extractTicketId(text) {
-  const m = String(text || '').match(/\b([A-Z]{2,8}-S\d+-\d+|[A-Z]{2,8}-\d{1,5})\b/);
-  return m ? m[1] : null;
+  const s = String(text || '');
+  // Natero's own form first: a subject may also name other codes, such as an acceptance criterion.
+  const m = s.match(/\b[A-Z]{2,8}-S\d+-\d+\b/) || s.match(/\b[A-Z]{2,8}-\d{1,5}\b/);
+  return m ? m[0] : null;
 }
 
 function getSdlcSnapshot(workspaceRoot) {

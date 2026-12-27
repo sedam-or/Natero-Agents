@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ModelInput } from './ModelInput';
 import {
   AlertTriangle,
   Check,
@@ -47,25 +48,25 @@ const ARCHITECT_CLIS = ['commandcode', 'antigravity', 'opencode', 'kilocode', 'c
 const STARTER_CARDS = [
   {
     title: '4-Agent Squad',
-    desc: 'CEO Lead (RO) · Architect (RO) · Dev · QA Cross-Model',
+    desc: 'Lead, architect, developer and tester',
     prompt:
       'Buatkan tim 4 agent: CEO Lead (read-only), Architect (read-only docs/), Fullstack Dev (read-write desktop/src/), dan QA Cross-Model (read-write tests/). Gunakan provider CLI berbeda untuk anti-yes-man lalu panggil blueprint_propose agar langsung muncul di Proposal Review Gate.',
   },
   {
     title: 'Security + QA Pair',
-    desc: 'Read-only Auditor + Skeptical Verifier (diverse CLIs)',
+    desc: 'An auditor and a tester on different CLIs',
     prompt:
       'Buatkan pasangan Security Auditor (read-only, noCodeEdit) + QA Verifier dengan harness CLI berbeda agar anti-yes-man, lalu kirim hasilnya melalui tool blueprint_propose.',
   },
   {
     title: 'Audit Existing Scopes',
-    desc: 'Tighten prompts, allowedPaths & guardrails',
+    desc: 'Check what your agents may touch',
     prompt:
       'Audit & perbaiki system prompt, scope allowedPaths/deniedPaths, serta rules untuk seluruh agent yang sudah ada di proyek ini, lalu panggil blueprint_propose.',
   },
   {
     title: 'Eng + Growth Wings',
-    desc: 'Isolated Dev/QA wing + read-only Marketing wing',
+    desc: 'Development and marketing side by side',
     prompt:
       'Buatkan 2 wing terpisah: Engineering (Dev read-write + QA cross-model) dan Growth (marketing/copywriting read-only noCodeEdit), lalu panggil blueprint_propose.',
   },
@@ -78,11 +79,11 @@ function formatClock(): string {
 
 function sourceLabel(src: string | null): string {
   switch (src) {
-    case 'mcp': return 'MCP blueprint_propose';
-    case 'file': return 'Proposal File';
-    case 'transcript': return 'CLI Transcript';
-    case 'terminal': return 'Terminal Buffer';
-    case 'paste': return 'Manual Paste';
+    case 'mcp': return 'sent by the Architect';
+    case 'file': return 'read from its file';
+    case 'transcript': return 'read from the conversation';
+    case 'terminal': return 'read from the terminal';
+    case 'paste': return 'pasted by you';
     default: return 'Waiting';
   }
 }
@@ -127,6 +128,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
   const [selectedCli, setSelectedCli] = useState<string>(() =>
     detectedClis.antigravity ? 'antigravity' : availableClis[0] || 'antigravity'
   );
+  const [model, setModel] = useState('');
   const [autoApply, setAutoApply] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const [contextPreview, setContextPreview] = useState('');
@@ -147,7 +149,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
   const [pasteText, setPasteText] = useState('');
   const [pasteValidPreview, setPasteValidPreview] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [lastScanStatus, setLastScanStatus] = useState<string>('Auto-listening via MCP · Transcript · Terminal');
+  const [lastScanStatus, setLastScanStatus] = useState<string>('It appears by itself when the Architect is done.');
   const [applying, setApplying] = useState(false);
   const [proposalVersion, setProposalVersion] = useState(1);
   /** The user asked for a change: the proposal on screen can no longer be approved. */
@@ -175,7 +177,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
     const next = res.blueprint.agents;
     setSelectedProposalAgent((prev) => next.find((a) => a.name === prev?.name) || next[0] || null);
     setPasteMode(false);
-    setLastScanStatus(`Loaded via ${sourceLabel(res.source || 'mcp')} at ${formatClock()}`);
+    setLastScanStatus(`Received at ${formatClock()}`);
     if (previewPaneRef.current) previewPaneRef.current.scrollTop = 0;
     if (announce) onNotify(announce);
   };
@@ -344,6 +346,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
       const res = await window.nateroAPI.architect.startSession({
         room,
         provider: selectedCli,
+        model: model || undefined,
         autoApply,
         initialPrompt: initialPrompt || undefined,
         forceRestart,
@@ -499,8 +502,8 @@ export const SetupArchitectPane: React.FC<Props> = ({
     setProposalSource(null);
     setSelectedProposalAgent(null);
     setParseErrors([]);
-    setLastScanStatus(`Proposal rejected at ${formatClock()} — zero changes written`);
-    onNotify('Proposal rejected — zero changes were written.');
+    setLastScanStatus(`Rejected at ${formatClock()}. Nothing was changed.`);
+    onNotify('Proposal rejected. Nothing was changed.');
   };
 
   const existingNames = room.agents.map((a) => a.name);
@@ -520,13 +523,15 @@ export const SetupArchitectPane: React.FC<Props> = ({
               <Wand2 size={16} />
             </span>
             <h2>Setup Architect</h2>
-            <span className="architect-status-badge" title="Passive status indicator — writes remain locked until you approve">
-              <Lock size={11} aria-hidden={true} />
-              {autoApply ? 'Auto-Apply Opt-In' : 'Read-Only Proposal Gate'}
-            </span>
+            {!autoApply && (
+              <span className="architect-status-badge">
+                <Lock size={11} aria-hidden={true} />
+                Changes nothing until you approve
+              </span>
+            )}
           </div>
           <p>
-            Active runtime: <strong>{PROVIDER_PRESETS.find((p) => p.id === selectedCli)?.label || selectedCli}</strong> · Natero auto-injects MCP rules, roster &amp; scope policy.
+            Describe your project. {PROVIDER_PRESETS.find((p) => p.id === selectedCli)?.label || selectedCli} proposes the agents and the first tickets.
           </p>
         </div>
 
@@ -534,15 +539,15 @@ export const SetupArchitectPane: React.FC<Props> = ({
         <ol className="arch-stepper" aria-label="Setup workflow steps">
           <li className={currentStep === 1 ? 'active' : currentStep > 1 ? 'done' : ''}>
             <span className="step-num">{currentStep > 1 ? <Check size={11} /> : '1'}</span>
-            <span>Prompt CLI</span>
+            <span>Describe</span>
           </li>
           <li className={currentStep === 2 ? 'active' : currentStep > 2 ? 'done' : ''}>
             <span className="step-num">{currentStep > 2 ? <Check size={11} /> : '2'}</span>
-            <span>Review Gate</span>
+            <span>Review</span>
           </li>
           <li className={currentStep === 3 ? 'active' : ''}>
             <span className="step-num">3</span>
-            <span>Approve &amp; Setup</span>
+            <span>Start</span>
           </li>
         </ol>
 
@@ -575,7 +580,10 @@ export const SetupArchitectPane: React.FC<Props> = ({
                     role="tab"
                     aria-selected={selectedCli === id}
                     className={`architect-cli-tab ${selectedCli === id ? 'active' : ''} ${installed ? 'installed' : 'missing'}`}
-                    onClick={() => setSelectedCli(id)}
+                    onClick={() => {
+                      if (id !== selectedCli) setModel('');
+                      setSelectedCli(id);
+                    }}
                     title={installed ? `Installed: ${detectedClis[id]}` : `${preset?.label || id} not found on PATH`}
                   >
                     <span className={`cli-dot-mini ${installed ? 'on' : ''}`} />
@@ -585,15 +593,15 @@ export const SetupArchitectPane: React.FC<Props> = ({
               })}
             </div>
 
-            <button
+            {architectAgent && <button
               type="button"
-              className="btn btn-primary arch-launch-btn"
+              className="btn arch-launch-btn"
               onClick={() => void startArchitect(undefined, Boolean(architectAgent))}
               disabled={starting}
             >
               {starting ? <RefreshCw size={13} className="spin" /> : <Play size={13} />}
-              {architectAgent ? 'Restart CLI' : `Launch ${selectedCli}`}
-            </button>
+              Restart
+            </button>}
           </div>
 
           {/* Toolbar Row 2: Mode Segmented Toggle + Context Inspector + Starters Toggle */}
@@ -603,18 +611,22 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 type="button"
                 className={!autoApply ? 'active safe' : ''}
                 onClick={() => setAutoApply(false)}
-                title="Recommended: block all writes until you click Approve & Setup"
+                title="Recommended: nothing is saved until you approve"
               >
-                <ShieldCheck size={12} /> Proposal-First
+                <ShieldCheck size={12} /> Ask me first
               </button>
               <button
                 type="button"
                 className={autoApply ? 'active optin' : ''}
                 onClick={() => setAutoApply(true)}
-                title="Opt-in: allow CLI write tools after confirmation"
+                title="The Architect may create agents and tickets without asking"
               >
-                Auto-Apply
+                Apply by itself
               </button>
+            </div>
+
+            <div className="arch-model">
+              <ModelInput key={selectedCli} provider={selectedCli} value={model} onChange={setModel} />
             </div>
 
             <div className="arch-meta-actions">
@@ -624,7 +636,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 onClick={() => setShowContext((v) => !v)}
               >
                 <Sparkles size={12} />
-                <span>Inspect Context ({ctxKb} KB)</span>
+                <span title={`${ctxKb} KB`}>What it is told</span>
                 {showContext ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               </button>
               <button
@@ -633,13 +645,13 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 onClick={() => setShowStarters((v) => !v)}
               >
                 <FileCode2 size={12} />
-                <span>Templates</span>
+                <span>Examples</span>
               </button>
             </div>
           </div>
 
           {showContext && (
-            <pre className="architect-context-pre mono">{contextPreview || 'Loading Natero context envelope...'}</pre>
+            <pre className="architect-context-pre mono">{contextPreview || 'Loading…'}</pre>
           )}
 
           {showStarters && (
@@ -675,9 +687,9 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 <div className="architect-empty-icon">
                   <Wand2 size={24} />
                 </div>
-                <strong>Ready to design {room.name}&apos;s AI squad</strong>
+                <strong>What should your team build?</strong>
                 <p>
-                  Pick a template above or describe your team below. Natero boots <strong>{selectedCli}</strong> with native MCP tool <code>blueprint_propose</code> pre-wired so proposals appear on the right instantaneously.
+                  Choose an example or write a few sentences below. The conversation appears here and the proposal on the right.
                 </p>
               </div>
             )}
@@ -687,7 +699,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
             <textarea
               className="architect-prompt-input"
               rows={2}
-              placeholder="Describe roles, system prompts, scope (read-only/write + paths), models, and CLI harnesses..."
+              placeholder="What do you want to build, and who should do it?"
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
               onKeyDown={(e) => {
@@ -718,9 +730,9 @@ export const SetupArchitectPane: React.FC<Props> = ({
           <div className="architect-preview-head">
             <div>
               <div className="arch-preview-title-row">
-                <h3>Proposal Review Gate</h3>
+                <h3>Proposal</h3>
                 <span className={`arch-source-tag ${blueprint ? 'ready' : ''}`}>
-                  {blueprint ? revising ? `Version ${proposalVersion} · Being revised` : `Version ${proposalVersion} · ${sourceLabel(proposalSource)}` : 'Awaiting Proposal'}
+                  {blueprint ? revising ? `Version ${proposalVersion} · Being revised` : `Version ${proposalVersion} · ${sourceLabel(proposalSource)}` : 'None yet'}
                 </span>
               </div>
               <span className="arch-scan-status">{lastScanStatus}</span>
@@ -732,10 +744,10 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 className="arch-action-btn"
                 onClick={() => void handleScanOutput()}
                 disabled={scanning}
-                title="Checks MCP queue, proposal file, CLI transcript JSONL, and terminal buffer"
+                title="Look for a proposal in the conversation"
               >
                 <RefreshCw size={12} className={scanning ? 'spin' : ''} />
-                <span>{scanning ? 'Scanning…' : 'Scan Output'}</span>
+                <span>{scanning ? 'Looking…' : 'Look again'}</span>
               </button>
               <button
                 type="button"
@@ -746,7 +758,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 }}
               >
                 <ClipboardPaste size={12} />
-                <span>Paste JSON</span>
+                <span>Paste</span>
               </button>
             </div>
           </div>
@@ -754,7 +766,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
           {pasteMode && (
             <div ref={pasteBoxRef} className="architect-paste-box">
               <div className="arch-paste-head">
-                <strong>Paste Blueprint JSON (raw JSON, fenced markdown, or full chat copy)</strong>
+                <strong>Paste a proposal (JSON or the whole chat)</strong>
                 <button type="button" className="arch-action-btn" onClick={() => void handleReadClipboard()}>
                   <ClipboardPaste size={12} /> Read Clipboard
                 </button>
@@ -805,7 +817,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
                     style={{ marginTop: 8 }}
                     onClick={() => void handleAskCliToSubmitProposal()}
                   >
-                    <Send size={12} /> Ask {selectedCli} to Call blueprint_propose
+                    <Send size={12} /> Ask for the proposal again
                   </button>
                 )}
               </div>
@@ -817,9 +829,9 @@ export const SetupArchitectPane: React.FC<Props> = ({
               <div className="architect-shield-orb">
                 <ShieldCheck size={28} />
               </div>
-              <h4>Zero changes written yet</h4>
+              <h4>Your proposal appears here</h4>
               <p>
-                Describe your project to the Architect on the left. Its proposed team, plan and first tickets appear here for you to approve.
+                You see every agent, what it may touch and the first tickets before anything is saved.
               </p>
 
               {architectAgent && (
@@ -835,42 +847,42 @@ export const SetupArchitectPane: React.FC<Props> = ({
               {/* 1. Executive Summary */}
               <div className="arch-exec-card">
                 <div className="arch-exec-top">
-                  <strong>Executive Summary</strong>
+                  <strong>Summary</strong>
                   <span
                     className={`arch-diversity-badge ${
                       execSummary.diversityCheck === 'diverse' ? 'ok' : 'warn'
                     }`}
                   >
                     {execSummary.diversityCheck === 'diverse'
-                      ? 'Anti-Yes-Man: Diverse CLIs'
-                      : 'Single-Provider Warning'}
+                      ? 'Different CLIs check each other'
+                      : 'All agents use one CLI'}
                   </span>
                 </div>
                 <p className="arch-exec-goal">{execSummary.goal}</p>
                 <div className="arch-exec-metrics">
                   <div className="arch-metric">
                     <strong>+{execSummary.createCount}</strong>
-                    <span>Create</span>
+                    <span>New</span>
                   </div>
                   <div className="arch-metric">
                     <strong>~{execSummary.updateCount}</strong>
-                    <span>Update</span>
+                    <span>Changed</span>
                   </div>
                   <div className="arch-metric">
                     <strong>{execSummary.wings.length}</strong>
-                    <span>Wings</span>
+                    <span>Divisions</span>
                   </div>
                   <div className="arch-metric">
                     <strong>{execSummary.harnesses.length}</strong>
-                    <span>Harnesses</span>
+                    <span>CLIs</span>
                   </div>
                   <div className="arch-metric">
                     <strong>{execSummary.readOnlyCount}/{execSummary.readWriteCount}</strong>
-                    <span>RO / RW</span>
+                    <span>Read / write</span>
                   </div>
                 </div>
                 <div className="arch-exec-meta">
-                  <div><strong>Harnesses:</strong> {execSummary.harnesses.join(', ')}</div>
+                  <div><strong>CLIs:</strong> {execSummary.harnesses.join(', ')}</div>
                   <div><strong>Models:</strong> {execSummary.models.length > 0 ? execSummary.models.join(', ') : 'CLI defaults'}</div>
                   <div><strong>Flow:</strong> {execSummary.estimatedFlow}</div>
                 </div>
@@ -940,7 +952,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
                 <div className="arch-prompt-inspector">
                   <div className="arch-exec-top">
                     <strong>Effective Boot Prompt — {selectedProposalAgent.name}</strong>
-                    <span className="arch-mini-tag">User Prompt + Auto-Injected Natero Context</span>
+                    <span className="arch-mini-tag">Its instructions</span>
                   </div>
                   <pre className="mono">{buildDefaultPreviewPrompt(room, selectedProposalAgent)}</pre>
                 </div>
@@ -950,7 +962,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
               <div className="arch-revise-row">
                 <input
                   className="input"
-                  placeholder="Request revision (e.g. 'Switch QA to kilocode read-only and restrict Dev to desktop/src/**')"
+                  placeholder="What should change? For example: the tester may only write to tests/"
                   value={revisionInput}
                   onChange={(e) => setRevisionInput(e.target.value)}
                 />

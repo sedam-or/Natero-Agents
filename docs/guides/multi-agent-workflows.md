@@ -1,51 +1,59 @@
-# 🧩 Guide: Multi-Agent Workflows
+# Working with a team
 
-Use Natero's unified **Command Center**, **AI Setup Architect**, **Tactical Backlog**, **Unified Inbox**, and **Enterprise Integrations Hub** to steer multi-agent teams from high-level Milestones down to atomic Git worktree execution.
+This guide follows a piece of work from your description to merged code.
 
-**Navigation:** [🏠 Docs Home](../index.md) · [← 🎓 First Multi-Agent Project](../tutorials/01-first-multi-agent-project.md) · **Next:** [🖥️ Linux & Windows Platform Guide →](./platform-linux-windows.md)
+**Navigation:** [Docs Home](../index.md) · [Your first project](../tutorials/01-first-multi-agent-project.md) · [Shared context](./shared-context.md)
 
-![Natero Virtual Office](../assets/natero-virtual-office.png)
+![The board while the first ticket is being worked on](../assets/natero-v230-board.webp)
 
-## 🧭 Command Center (Macro → Micro Control Hub)
+## The status line
 
-The **`Command`** tab (`Ctrl+1`) provides one central boss cockpit with three focused sub-views:
+The line under the tabs always shows where you are, what the agents are doing, and the one thing to do next. Its button takes you there. It asks for you in this order:
 
-1. **Overview & Milestones:** Define high-level **Milestones & Sprints** (`M1`, `M2`), ask **CEO Lead** to propose concrete task breakdowns via MCP `milestone_decompose`, approve & seed them atomically into **`Backlog`**, monitor live computed progress bars, and resolve rolled-up escalations in the **Central Decision Input Queue**.
-2. **Live Collaboration:** Inspect every real workspace agent grouped dynamically by role scope, along with active tickets, worktree branches, and delegation links — with one-click jump to **Live CLI**.
-3. **3D Virtual Office (Embedded):** Visualize real-time agent activity across the 2-floor architectural studio (**Coastal Glass**, **Industrial Loft**, **Midnight Studio**) directly inside **`Command`**, with optional fullscreen expansion and `.glb` scene validation.
+1. An agent is waiting for a permission.
+2. An agent ran out of quota.
+3. A decision is waiting.
+4. A ticket is ready for your review.
+5. Finished tickets are not in your project folder yet.
 
-> **Custom Workspace Logos:** Click the workspace emblem in **Command Center**, **Project Launcher**, or the **Projects Rail** to upload a PNG/JPG/WebP logo (strict magic-byte check, zero raw SVG XSS, re-encoded cleanly to `128×128` PNG) or reset to the default monogram.
+## Proposal
 
-## 🪄 AI Setup Architect (Proposal-First Gate)
+Choose **Set up team**, pick a CLI and describe the project. The Setup Architect proposes agents, what each may read and write, which CLI and model it uses, and the first tickets with their order.
 
-Open **Architect** from the simplified top bar to chat with `agy`, `kilocode`, `opencode`, `freebuff`, `claude`, `codex`, or `gemini` while Natero automatically injects MCP rules, roster context, and least-privilege scopes. Every blueprint passes through the **Proposal Review Gate** (Executive Summary + Interactive SVG Architecture Diagram + Diff Preview) before any agent or file is written.
+- **Approve & Setup** saves the team and starts nobody.
+- **Approve & Launch** also starts the agents marked for launch, which uses your CLI quota.
+- To change the proposal, write what should be different and choose **Revise in Chat**. The old version can no longer be approved.
 
-## 📋 Tactical Backlog, Bounded Handoffs & Isolated Worktrees
+![A proposed team with its tickets](../assets/natero-v230-proposal.webp)
 
-The **`Backlog`** tab (`Ctrl+5`) stays strictly tactical — holding specific atomic tickets (`TRL-S1-01..N`) linked to their parent Milestone:
+## Tickets and folders
 
-- **Per-Task Git Worktrees:** Dispatching an IC ticket provisions an isolated worktree (`.worktrees/<ticket-id>` registered in `.git/info/exclude`, or sibling `../wt-<agent>-<ticket>`) protected by a dirty-safe 24-hour TTL reaper.
-- **Bounded Handoff Edges:** Agents hand off via MCP `tasks_handoff` carrying `featureSummary`, capped `git diff` (64 KiB), `touchedFiles`, `residualRisks`, and `testInstructions` under strict `max_cycles` and anti-circular guards.
-- **Escalation Roll-Up:** Any ticket flagged `Needs Decision`, `Blocked`, or hitting `max_cycles` automatically surfaces in the **Command Center Decision Queue**.
+Each ticket has its own copy of the project, a Git worktree in `.worktrees/<ticket>` on its own branch. Agents work side by side without changing each other's files or your open branch.
 
-## 📬 Unified Inbox & Major-Only CEO Reports
+- A ticket that waits for others starts when they are done. Their files are brought into its folder first.
+- When a running agent gets a ticket in another folder, it first finishes what it is doing and is then restarted there.
+- Read-only agents, such as the lead, stay in the project folder.
+- `.env` files, keys and Natero's own files are never committed.
 
-The **`Inbox`** tab (`Ctrl+6`) unifies Agent Mail, handoff/quarantine approvals, and CEO Lead updates:
+## Permission questions
 
-- Clicking **Wake CEO Lead with Mail** dispatches the message and automatically marks it `read` (`status: waked`), moving it out of **`Unread`** into **`All`**.
-- **`Unread`** shows only incoming agent items awaiting **`Accept`** or **`Reject`** (Reject supports a 1-line optional directive that automatically replies to the sender for revision; quarantined messages with risk `>= 50` block Accept without explicit human override).
-- **Major-Only CEO Reports:** CEO Lead publishes concise executive reports (`report_publish`, mirrored to `.natero/reports/<id>.md`) strictly for major lifecycle events (`milestone_complete`, `sprint_review`, `blocker_escalation`, `human_decision_required`).
+CommandCode agents may read, run tests and commit without asking. Other commands show a question in the terminal, the agent's card says **Needs you**, and the status line offers **Answer**. Messages from other agents wait until you have answered, so nothing answers in your place.
 
-## 🧪 QA, CI/CD & Enterprise Integrations Hub
+## Review and merge
 
-![Natero QA Runners & Safety Gates](../assets/natero-qa-runners.png)
+**Review** opens the ticket with the files it changed and the difference.
 
-Open **QA & CI** from the top bar to manage local verification and enterprise tools:
+- **Approve** marks it as done. Tickets that waited for it can start.
+- **Send back** needs a note. The ticket returns to its agent, which gets your note.
 
-- **Runners & Signed Evidence:** Allowlisted `shell: false` runners (`node-test`, `tsc`, `playwright`, `gitleaks`, `semgrep`, `trivy`) writing SHA-256 evidence records to `.natero/evidence/`.
-- **6-State Enterprise Integrations:** Track `unconfigured` → `configured` → `connected` → `degraded` / `rate_limited` / `auth_expired` / `disabled` across **Jira**, **Argo CD / K3s**, **GitHub Actions**, **Linear / GitLab**, **Figma / Penpot**, **Grafana / SigNoz**, and **ChatOps** using Zero-Read Secret Brokers and explicit human approval gates for destructive actions.
-- **More ▾ Menu & 500 ms Tooltips:** Secondary tools (**Decision Ledger**, **Security & CLI Hub**, **Remote & Mobile**, **3-Step Setup Journeys**) sit cleanly under **More ▾**, and every button displays a WCAG 1.4.13 tooltip after 500 ms hover or keyboard focus.
+![A ticket ready for review](../assets/natero-v230-review.webp)
 
----
+When finished tickets are not in your project folder yet, the status line offers **Merge**. Natero merges their branches into the branch you have open and does not push. If both sides changed the same file, the merge is undone, your project stays as it was, and you see the name of the file.
 
-**Navigation:** [Docs Home](../index.md) · [← First Multi-Agent Project](../tutorials/01-first-multi-agent-project.md) · **Next:** [Linux & Windows Platform Guide →](./platform-linux-windows.md)
+## Inbox and reports
+
+**Hub → Inbox** holds messages between agents, decisions, and the lead's short reports about finished milestones, blockers and decisions that need you.
+
+## Checks and connections
+
+**Hub → Tools & Ads MCP** connects external services. Local checks such as `node --test`, `tsc`, `gitleaks` or `semgrep` can be run from the app, with a record in `.natero/evidence/`.

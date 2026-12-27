@@ -23,7 +23,7 @@ export const OrientationBar: React.FC<{
       </div>
       {step.action && (
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAction(step.action!)}>
-          {busy ? 'Starting…' : step.action.label}
+          {busy ? 'Working…' : step.action.label}
           <ArrowRight size={12} aria-hidden={true} />
         </button>
       )}

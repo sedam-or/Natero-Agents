@@ -61,7 +61,9 @@ function generateTicketId({
   existingTasks = [],
   lastSeq = 0,
 } = {}) {
-  const pfx = normalizeTicketPrefix(prefix, projectName);
+  // Without a chosen prefix, keep the one the project's tickets already have.
+  const used = (Array.isArray(existingTasks) ? existingTasks : []).map((t) => /^([A-Z0-9]+)-S\d+-\d+$/i.exec(String(t?.ticket_id || '').trim())?.[1]).find(Boolean);
+  const pfx = normalizeTicketPrefix(prefix || used, projectName);
   const sprintNum = Math.max(1, Math.min(999, Math.floor(Number(sprint) || 1)));
   const stem = `${pfx}-S${sprintNum}-`;
 

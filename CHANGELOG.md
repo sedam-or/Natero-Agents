@@ -1,27 +1,50 @@
 # Changelog
 
-## [Unreleased] - after 2.3.0-beta.2
+## [2.3.0] - 2026-12-27
 
-Faults found by running a real team with Antigravity CLI 1.6.4 and CommandCode 1.100.3.
+Agents share what they know, their work arrives in your project, and nothing you see is a placeholder. Tested with real teams on Antigravity CLI 1.6.4 and CommandCode 1.100.3, from the first proposal to merged and passing code. The 2.3.0 betas below are part of this release.
+
+### Added
+
+- **Finished work reaches your project:** When a ticket is done, the status line offers **Merge**. Natero commits what the agent left open, merges the ticket's branch into the branch you have open, and pushes nothing. If both sides changed the same file, your project stays as it was and you see which file it is.
+- **Review in one place:** **Review** opens the ticket with the files it changed and the difference. Approve it, or send it back with a note that reaches its agent.
+- **Tickets get the files they build on:** When an earlier ticket is done, its files are brought into the folder of the ticket that waits for it. `.env` files, keys and Natero's own files are never committed.
+- **Order in a proposal:** The Setup Architect can say which tickets wait for others, so testing starts after the code exists.
+- **Models from your CLI:** Model fields list what Antigravity, CommandCode or OpenCode offers on your account. Unknown names are refused with suggestions instead of failing when the agent starts.
+- **Quota handling:** Natero notices when a CLI has run out of quota. You can switch the agent to its next CLI with one click or let it switch by itself. It keeps its ticket and folder.
+- **Business numbers from agents:** `metrics_record` stores what an agent read from a connected source. The Cockpit shows where each number comes from, and "No data yet" when there is none.
+- **Working page preview:** Preview Studio shows a page with its own styles and scripts, also from tickets that are not merged. **Approve** and **Request Revision** reach the agent.
+
+### Changed
+
+- A status line says where you are, what the agents are doing, when one needs your permission, and what to do next. The workspace shows which version you are running.
+- CommandCode agents read, run tests and commit without asking. Pushing always asks, and `.env` and key files stay closed.
+- Fewer buttons and plainer words. The team wizard no longer opens by itself in an empty project.
+- Text is never smaller than 11 px, and terminal colours keep a readable contrast.
+- Agents are placed in the right wing of the architecture diagram, and its labels no longer cover the cards. Cards can be used with the keyboard.
 
 ### Fixed
 
+- A message from another agent could answer an open permission question. Messages now wait until you have answered.
+- Work that the lead delegated started in your project folder instead of the ticket's own copy, unless it was the first ticket. Every ticket now has its own folder, and an agent that is still busy moves there when it is done.
+- An agent could mark its own ticket as done, and waiting tickets then started without your review. Only you can approve a ticket now; an agent that says "done" moves it to **Review**.
+- Tickets that agents added could get another prefix than the first tickets of the project.
+- Delegated work was recorded on the first ticket a prompt mentioned, often a finished one. The receiver got the wrong brief, and its real ticket was not offered after a crash.
+- The Kanban board had no column layout and stacked its columns. The Doctor and Security windows had no background.
+- Antigravity did not start when a model id that names its effort was combined with an effort setting.
+- Terminals were three columns too wide, so the ends of lines were cut off.
 - Antigravity could not read Natero's `hooks.json`, so the secret guard never ran; your own hooks are now kept.
 - Read-only agents no longer start with permission prompts switched off, and Antigravity's file writes are refused for them.
 - CommandCode agents had no Natero tools, and shared one conversation. Each now has its own.
 - A new coordinator could resume the Setup Architect's conversation.
 - Approve & Launch now sends the first ticket, tickets are numbered, delegated work moves on the board, and `in_progress` is accepted.
-- The Architect is told how to reach `blueprint_propose` on Antigravity, and stops after approval.
 - Role files replaced by an approval are backed up in `.natero/backup/`.
-- The Architect's message box was covered by the proposal panel on narrow windows.
+- "Running dev servers" lists only addresses that answer. If a view fails, the window offers a reload instead of staying blank.
 
-### Changed
+### Removed
 
-- A status line says where you are, what the agents are doing, when one needs your permission, and what to do next.
-- The workspace and project list show which version you are running.
-- CommandCode agents may use Natero's own tools without asking (`.commandcode/settings.local.json`).
-- Read-only Antigravity agents can run reading commands and `natero-ctl` only.
-- Fewer buttons: terminal actions are grouped in one menu, duplicate setup buttons and mascot moods are gone, and explanations stay closed once dismissed.
+- **Remote & Mobile** and **Decision Ledger** in the More menu. The first created pairing links for a connection that never started, the second was always empty. Decisions are in Hub, under Inbox.
+- "Sync MCPs" in the Cockpit, which reported success without reading anything.
 
 ## [2.3.0-beta.2] - 2026-12-25
 

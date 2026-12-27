@@ -152,6 +152,7 @@ export const RealTerminalPane: React.FC<Props> = ({
       lineHeight: 1.32,
       fontFamily: rootMono || (isWin ? '"Cascadia Mono", Consolas, ui-monospace, monospace' : "'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"),
       scrollback,
+      minimumContrastRatio: 4.5,
       theme: themeRef.current === 'light' ? LIGHT_TERMINAL_THEME : DARK_TERMINAL_THEME,
     });
 
