@@ -102,6 +102,7 @@ const ACTIVITY_LABELS: Record<AgentActivity, string> = {
   working: 'Working',
   waiting: 'Waiting',
   'needs-you': 'Needs you',
+  quota: 'Out of quota',
 };
 
 export default function App() {
@@ -223,7 +224,7 @@ export default function App() {
     setToast(msg);
     window.setTimeout(() => {
       setToast((cur) => (cur === msg ? null : cur));
-    }, 3000);
+    }, Math.max(3000, msg.length * 70));
   };
 
   useEffect(() => {
@@ -266,6 +267,13 @@ export default function App() {
     }).catch(() => {});
     window.nateroAPI.ptyStatuses().then(setStatusByAgent);
 
+    const offQuota = window.nateroAPI.failover?.onNotice((ev) =>
+      notify(
+        ev.switched
+          ? `${ev.agentName} ran out of quota on ${ev.provider} and continues on ${ev.toProvider}`
+          : `${ev.agentName} ran out of quota on ${ev.provider}.${ev.error ? ` ${ev.error}` : ''}`
+      )
+    );
     const offState = window.nateroAPI.onPtyState((ev) => {
       setStatusByAgent((prev) => ({ ...prev, [ev.agentId]: ev.status }));
       setSessionMetaByAgent((prev) => {
@@ -342,6 +350,7 @@ export default function App() {
 
     return () => {
       offState();
+      offQuota?.();
       offExternalState();
       offDelegation?.();
     };
@@ -528,9 +537,6 @@ export default function App() {
       setSelectedAgentId(existing.agents[0]?.id || null);
       setScreen('workspace');
       setActiveTab('console');
-      if (existing.agents.length === 0) {
-        setWizardState({ open: true, initial: true });
-      }
       return;
     }
 
@@ -556,7 +562,6 @@ export default function App() {
     setSelectedAgentId(null);
     setScreen('workspace');
     setActiveTab('console');
-    setWizardState({ open: true, initial: true });
   };
 
   // Global desktop keyboard shortcuts (never hijack interactive xterm PTY keys!)
@@ -602,13 +607,7 @@ export default function App() {
         setActiveTab('memory');
       } else if (key === '5') {
         e.preventDefault();
-        setActiveTab('backlog');
-      } else if (key === '6') {
-        e.preventDefault();
         setActiveTab('mail');
-      } else if (key === '7') {
-        e.preventDefault();
-        setActiveTab('browser');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -624,7 +623,7 @@ export default function App() {
     setSelectedAgentId(lead?.id || null);
     setScreen('workspace');
     setActiveTab('console');
-    if (openWizard || target.agents.length === 0) {
+    if (openWizard) {
       setWizardState({ open: true, initial: target.agents.length === 0 });
     }
   };
@@ -1072,6 +1071,12 @@ export default function App() {
     if (action.kind === 'open-board') return setActiveTab('command');
     setSelectedAgentId(action.agentId);
     setActiveTab('console');
+    if (action.kind === 'switch-cli') {
+      setStartingNext(true);
+      const res = await window.nateroAPI.failover!.switchCli(activeRoom!.id, action.agentId).finally(() => setStartingNext(false));
+      notify(res.ok ? `Continued on ${res.toProvider}` : res.error || 'Could not switch the CLI');
+      return;
+    }
     if (action.kind !== 'start-ticket' || !activeRoom) return;
     setStartingNext(true);
     const task = activeRoom.tasks.find((t) => t.ticket_id === action.ticketId || t.id.startsWith(action.ticketId));
@@ -1890,7 +1895,6 @@ export default function App() {
               selectedAgent={selectedAgent}
               statusByAgent={statusByAgent}
               onNotify={notify}
-              onOpenStudioFailover={() => setActiveTab('studio')}
               renderLiveCli={() => (
                 <ConsoleWorkspace
                   room={activeRoom}

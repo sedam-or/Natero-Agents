@@ -1,5 +1,6 @@
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import React, { useMemo, useState } from 'react';
+import { ModelInput } from './ModelInput';
 import { useGuide } from '../utils/useGuide';
 import {
   ArrowRight,
@@ -407,13 +408,13 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="panel-title-row">
               <div className="panel-title">
                 <Cpu size={15} color="var(--accent)" />
-                Division Bulkhead, Persona &amp; OmniRoute / 9Router Auto-Switch Failover
+                Division, working style and backup CLIs
               </div>
               <span className="mini-chip tabular">Boot RAM: ~{bootTokens.toLocaleString()} tok</span>
             </div>
             <div className="studio-failover-grid">
               <div className="field">
-                <label>Division Bulkhead (Anti-Context-Rot)</label>
+                <label>Division</label>
                 <select
                   className="select"
                   value={agent.division || (agent.coordinator ? 'executive' : 'engineering')}
@@ -425,14 +426,14 @@ export const AgentStudio: React.FC<Props> = ({
                     }))
                   }
                 >
-                  <option value="engineering">Engineering SDLC (Isolated from Business/Ads)</option>
-                  <option value="business">Business / Ads / GTM (Isolated from Code)</option>
-                  <option value="executive">Executive / Coordinator (Cross-Division Summary)</option>
+                  <option value="engineering">Engineering</option>
+                  <option value="business">Business</option>
+                  <option value="executive">Executive (sees both)</option>
                   <option value="custom">Custom Division</option>
                 </select>
               </div>
               <div className="field">
-                <label>Persona &amp; Operating Style</label>
+                <label>Working style</label>
                 <input
                   className="input"
                   placeholder="e.g. Concise, skeptical staff engineer; cite exact file lines"
@@ -481,16 +482,16 @@ export const AgentStudio: React.FC<Props> = ({
                 {proxyProbeMsg && <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>{proxyProbeMsg}</span>}
               </div>
               <div className="field">
-                <label>Auto-Switch Failover Chain (comma-separated CLIs · Tier-Safe)</label>
+                <label>Backup CLIs, in order</label>
                 <input
                   className="input mono"
-                  placeholder="commandcode, opencode, kilocode, claude, codex"
+                  placeholder="Any installed CLI"
                   value={
                     Array.isArray(agent.failover_combo)
                       ? agent.failover_combo.join(', ')
                       : typeof (agent.failover_combo as unknown) === 'string' && String(agent.failover_combo).trim()
                         ? String(agent.failover_combo)
-                        : 'commandcode, opencode, kilocode, claude'
+                        : ''
                   }
                   onChange={(e) =>
                     onUpdate((a) => ({
@@ -499,14 +500,23 @@ export const AgentStudio: React.FC<Props> = ({
                         .split(',')
                         .map((s) => s.trim().toLowerCase())
                         .filter(Boolean),
-                      auto_failover: true,
                       updated_at: new Date().toISOString(),
                     }))
                   }
                 />
-                <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
-                  Rotates automatically on HTTP 429 / Quota Exhausted (decorrelated jitter). Never downgrades Tier-A private agents to Tier-C Freebuff.
-                </span>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={agent.auto_failover === true}
+                    onChange={(e) =>
+                      onUpdate((a) => ({ ...a, auto_failover: e.target.checked, updated_at: new Date().toISOString() }))
+                    }
+                  />
+                  Switch by itself when the quota runs out
+                </label>
+                <small className="field-hint">
+                  The next CLI gets the last lines of the screen and the project context. It uses its default model. Freebuff is skipped unless the agent only handles public data.
+                </small>
               </div>
             </div>
           </div>
@@ -812,17 +822,12 @@ export const AgentStudio: React.FC<Props> = ({
             </div>
             <div className="form-grid">
               <div className="field">
-                <label>Model Override</label>
-                <input
-                  className="input"
-                  placeholder="e.g. claude-sonnet-4-6, gemini-2.5-pro"
+                <label>Model</label>
+                <ModelInput
+                  provider={agent.provider}
                   value={agent.model || ''}
-                  onChange={(e) =>
-                    onUpdate((a) => ({
-                      ...a,
-                      model: e.target.value.trim() || null,
-                      updated_at: new Date().toISOString(),
-                    }))
+                  onChange={(model) =>
+                    onUpdate((a) => ({ ...a, model: model || null, updated_at: new Date().toISOString() }))
                   }
                 />
               </div>

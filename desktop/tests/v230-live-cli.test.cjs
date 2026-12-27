@@ -194,3 +194,59 @@ test('activity: a title update is not work', () => {
   assert.equal(hasVisibleText('\x1b[?2026h\x1b[15A\r\x1b[2K'), false);
   assert.equal(hasVisibleText('\x1b[38;2;1;2;3mWorking\x1b[39m'), true);
 });
+
+test('an Antigravity model id that carries its effort is not given a second one', () => {
+  const { effortFlagValue } = require('../electron/cli/catalog.cjs');
+  assert.equal(effortFlagValue('antigravity', 'gemini-4-neon-medium', 'high'), null);
+  assert.equal(effortFlagValue('agy', 'claude-opus-5-5-low', 'high'), null);
+  assert.equal(effortFlagValue('antigravity', 'gemini-pro-orchestrator', 'high'), 'high');
+  assert.equal(effortFlagValue('antigravity', null, 'high'), 'high');
+  assert.equal(effortFlagValue('commandcode', 'deepseek/deepseek-v4.1-flash', 'high'), 'high');
+  assert.equal(effortFlagValue('commandcode', 'x-low', ''), null);
+});
+
+test('model names written by an agent become the ids the CLI accepts', () => {
+  const { parseModels, modelIdFor } = require('../electron/cli/models.cjs');
+  const agy = parseModels('antigravity', 'Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-medium\tGemini Neon (Medium)\n');
+  const cc = parseModels('commandcode', 'Available models  ·  2 models\n\nOpen Source\n\ndeepseek/deepseek-v4.1-flash       V4.1 reasoning (default)\ndeepseek/deepseek-v4.1-flash-fast  High throughput V4.1 Flash\n');
+  assert.equal(agy.length, 2);
+  assert.deepEqual(cc.map((m) => m.id), ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4.1-flash-fast']);
+  assert.equal(modelIdFor(agy, 'Gemini Neon (Medium)'), 'gemini-4-neon-medium');
+  assert.equal(modelIdFor(cc, 'DeepSeek V4.1 Flash (latest)'), 'deepseek/deepseek-v4.1-flash');
+  assert.equal(modelIdFor(cc, 'deepseek-v4.1-flash-fast'), 'deepseek/deepseek-v4.1-flash-fast');
+  assert.equal(modelIdFor(cc, 'Made Up 9'), null);
+});
+
+test('only a CLI saying that the account ran out counts as quota', () => {
+  const { quotaMessageIn, quotaExit, activityOf } = require('../electron/orchestration/agent-activity.cjs');
+  for (const line of [
+    "You've hit your usage limit. Upgrade or try again later.",
+    'You have reached your usage limit. Resets at 18:00.',
+    'Individual quota reached. Resets in 2h',
+    'You exceeded your current quota, please check your plan',
+    'Insufficient credits to run this model',
+    'Your credit balance is too low',
+  ]) assert.ok(quotaMessageIn(line), line);
+  for (const line of ['return res.status(429)', 'Add a rate limit of 100 requests', 'quota: number', 'test the usage limit banner', 'billing module done']) {
+    assert.equal(quotaMessageIn(line), null, line);
+  }
+  assert.equal(quotaExit('commandcode', 10), true);
+  assert.equal(quotaExit('antigravity', 10), false);
+  const at = { startedAt: 0, firstByteAt: 1, lastByteAt: 100000, quota: 'x' };
+  assert.equal(activityOf(at, 101000), 'working');
+  assert.equal(activityOf(at, 120000), 'quota');
+});
+
+test('business numbers are only what an agent recorded, and a second reading corrects the first', () => {
+  const metrics = require('../electron/insights/metrics-engine.cjs');
+  const dir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'natero-metrics-'));
+  const date = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date, metric: 'revenue', value: 100 }, { source: 'meta_ads', date, metric: 'spend', value: 50 }], 'Growth').ok, true);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date, metric: 'revenue', value: 150 }], 'Growth').ok, true);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date, metric: 'made_up', value: 1 }]).ok, false);
+  assert.equal(metrics.recordReadings(dir, [{ source: 'stripe', date: 'yesterday', metric: 'revenue', value: 1 }]).ok, false);
+  const events = metrics.readMetricEvents(dir, { rangeDays: 7 });
+  assert.equal(metrics.computeUnitEconomics(events).totalRevenue, 150);
+  assert.equal(metrics.computeUnitEconomics(events).mer, 3);
+  assert.deepEqual(metrics.describeSources(events).map((s) => [s.source, s.by]).sort(), [['meta_ads', 'Growth'], ['stripe', 'Growth']]);
+});

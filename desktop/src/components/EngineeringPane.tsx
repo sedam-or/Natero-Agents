@@ -34,7 +34,6 @@ interface Props {
   statusByAgent: Record<string, AgentRunStatus>;
   renderLiveCli: () => React.ReactNode;
   onNotify: (msg: string) => void;
-  onOpenStudioFailover?: () => void;
 }
 
 function isEngineeringAgent(a: Agent): boolean {
@@ -49,13 +48,11 @@ export const EngineeringPane: React.FC<Props> = ({
   statusByAgent,
   renderLiveCli,
   onNotify,
-  onOpenStudioFailover,
 }) => {
   const [subTab, setSubTab] = useState<EngSubTab>('cli');
   const [sdlc, setSdlc] = useState<SdlcSnapshot | null>(null);
   const [worktrees, setWorktrees] = useState<Array<{ id?: string; ticketId?: string; agentId?: string; branchName: string; worktreePath: string; status: string }>>([]);
   const [showWorktreeModal, setShowWorktreeModal] = useState(false);
-  const [failoverSummary, setFailoverSummary] = useState<{ proxyAlive: boolean; openCount: number; nodeVer?: string } | null>(null);
   const [loadingSdlc, setLoadingSdlc] = useState(false);
   const [showExplain, closeShowExplain] = useGuide('engineering');
 
@@ -89,18 +86,6 @@ export const EngineeringPane: React.FC<Props> = ({
         const wres = await window.nateroAPI.orchestration.worktreeList({ workspacePath: room.workspace_path });
         if (wres?.ok) {
           setWorktrees((wres.leases || []).filter((l: any) => l.status !== 'removed'));
-        }
-      }
-      const fApi = (window.nateroAPI as any)?.failover;
-      if (fApi?.getStatus) {
-        const fres = await fApi.getStatus(room.id);
-        if (fres?.ok) {
-          const openCount = (fres.routes || []).filter((r: any) => r.state === 'OPEN_COOLDOWN' || r.state === 'EXHAUSTED_ALL').length;
-          setFailoverSummary({
-            proxyAlive: Boolean(fres.proxyAlive),
-            openCount,
-            nodeVer: fres.nodeRuntime?.version,
-          });
         }
       }
     } finally {
@@ -146,41 +131,21 @@ export const EngineeringPane: React.FC<Props> = ({
         </div>
 
         <div className="eng-status-right">
-          <button
-            type="button"
-            className="eng-failover-pill"
-            onClick={() => onOpenStudioFailover?.()}
-            title="Inspect OmniRoute / 9Router Auto-Switch Failover policy in Studio"
-          >
-            <Zap size={12} />
-            <span>
-              {failoverSummary?.proxyAlive ? 'OmniRoute Active' : 'Direct CLI'}
-              {failoverSummary && failoverSummary.openCount > 0 ? ` · ${failoverSummary.openCount} cooldown` : ' · Ready'}
-            </span>
-          </button>
           {selectedAgent && statusByAgent[selectedAgent.id] === 'running' && (
             <ActionButton
               variant="secondary"
               size="sm"
-              loadingLabel="Handing off…"
-              successLabel="Handed Off"
+              loadingLabel="Switching…"
+              successLabel="Switched"
               icon={<Activity size={12} />}
               onAction={async () => {
-                const fApi = (window.nateroAPI as any)?.failover;
-                if (!fApi?.triggerWarmHandoff) {
-                  onNotify('Warm handoff bridge initializing…');
-                  return { ok: false, error: 'Warm handoff bridge unavailable' };
-                }
-                const res = await fApi.triggerWarmHandoff(room.id, selectedAgent.id);
-                if (res?.ok) {
-                  onNotify(`Warm handoff executed (${res.toProvider || 'next healthy CLI'})`);
-                  return { ok: true, receiptTitle: 'Warm Handoff Executed', receiptDetail: String(res.toProvider || 'next healthy CLI') };
-                }
-                onNotify(res?.error || 'No alternate healthy CLI available for warm handoff');
-                return { ok: false, error: res?.error || 'No alternate healthy CLI available' };
+                const res = await window.nateroAPI.failover!.switchCli(room.id, selectedAgent.id);
+                onNotify(res.ok ? `${selectedAgent.name} continues on ${res.toProvider}` : res.error || 'Could not switch the CLI');
+                return { ok: res.ok, error: res.error };
               }}
+              title="Continue this agent's work on the next CLI in its list"
             >
-              Warm Handoff
+              Switch CLI
             </ActionButton>
           )}
           <button type="button" className="btn btn-sm" onClick={loadSdlc} disabled={loadingSdlc}>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ModelInput } from './ModelInput';
 import {
   Check,
   Copy,
@@ -594,12 +595,11 @@ export const TeamSetupWizard: React.FC<Props> = ({
                         />
                       </div>
                       <div className="field">
-                        <label>Model Override (optional)</label>
-                        <input
-                          className="input"
-                          placeholder="Leave blank for CLI default"
+                        <label>Model (optional)</label>
+                        <ModelInput
+                          provider={selectedDraft.provider}
                           value={selectedDraft.model}
-                          onChange={(e) => updateSelected((d) => ({ ...d, model: e.target.value }))}
+                          onChange={(model) => updateSelected((d) => ({ ...d, model }))}
                         />
                       </div>
                       <div className="field">

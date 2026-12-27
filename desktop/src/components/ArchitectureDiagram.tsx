@@ -25,7 +25,7 @@ const WING_LABELS: Record<string, string> = {
 
 const NODE_W = 228;
 const NODE_H = 88;
-const COL_GAP = 54;
+const COL_GAP = 132;
 const ROW_GAP = 18;
 const LANE_PAD_X = 16;
 const LANE_PAD_TOP = 34;
@@ -157,6 +157,13 @@ export const ArchitectureDiagram: React.FC<Props> = ({
       ly: number;
     }>;
 
+    // Labels of nearby lines would land on each other, so each one takes the next free row.
+    const placed: Array<{ x: number; y: number }> = [];
+    for (const edge of edges) {
+      while (placed.some((p) => Math.abs(p.x - edge.lx) < 110 && Math.abs(p.y - edge.ly) < 13)) edge.ly += 13;
+      placed.push({ x: edge.lx, y: edge.ly });
+    }
+
     return { lanes, edges, width, height };
   }, [blueprint]);
 
@@ -276,11 +283,15 @@ export const ArchitectureDiagram: React.FC<Props> = ({
                     x={edge.lx}
                     y={edge.ly}
                     textAnchor="middle"
-                    fontSize={9}
+                    fontSize={10}
                     fontWeight={600}
                     fill={stroke}
+                    stroke="var(--bg-surface-solid)"
+                    strokeWidth={4}
+                    paintOrder="stroke"
                   >
-                    {truncate(edge.label, 18)}
+                    <title>{edge.label}</title>
+                    {truncate(edge.label, 20)}
                   </text>
                 </g>
               );

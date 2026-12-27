@@ -485,3 +485,35 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
   await app.shot('7-board');
   assert.deepEqual(app.pageErrors, []);
 });
+
+test('real window: an agent whose quota runs out continues on its backup CLI', { skip: !canRun || isWindows, timeout: 90000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-quota-'));
+  const ws = path.join(dir, 'project');
+  const bin = path.join(dir, 'bin');
+  const home = path.join(dir, 'home');
+  for (const d of [ws, bin, home, path.join(dir, 'data')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'cmd'), '#!/bin/sh\n[ "$1" = mcp ] && exit 0\necho "Halfway through LAST-LINE"\necho "You have reached your usage limit. Resets at 18:00."\nsleep 600\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'agy'), `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done >> "${dir}/agy-args"\necho "? for shortcuts"\nsleep 600\n`, { mode: 0o755 });
+  const agent = {
+    id: 'a1', name: 'Worker', role: 'backend', provider: 'commandcode', model: 'deepseek/deepseek-v4.1-flash', memory_mode: 'read-write', memory_notes: [],
+    capacities: { capabilities: ['shell', 'fs_read', 'mcp'], skills: [], toolkits: [], connections: [] }, cli_options: [], env_vars: {},
+    auto_failover: true, failover_combo: ['commandcode', 'antigravity'],
+  };
+  const dataFile = path.join(dir, 'data', 'state.json');
+  fs.writeFileSync(dataFile, JSON.stringify({ version: 1, active_room_id: 'r1', rooms: [{ id: 'r1', name: 'Quota', workspace_path: ws, agents: [agent], shared_memory: [], tasks: [], mail: [] }] }));
+  const app = await launch(dir, { PATH: `${bin}:${process.env.PATH}`, HOME: home });
+  t.after(async () => {
+    await app.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await until('window ready', () => app.run('Boolean(window.nateroAPI)'));
+  const started = await app.run(`(async () => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.ptyStart({ room: s.rooms[0], agent: s.rooms[0].agents[0] }); })()`);
+  assert.equal(started.ok, true, started.error);
+  const moved = await until('switch', () => {
+    const a = JSON.parse(fs.readFileSync(dataFile, 'utf8')).rooms[0].agents[0];
+    return a.provider === 'antigravity' && a;
+  }, 40000);
+  assert.equal(moved.model, null, 'a model id of the first CLI is not passed on');
+  const args = await until('backup CLI start', () => fs.readFileSync(path.join(dir, 'agy-args'), 'utf8').includes('LAST-LINE') && fs.readFileSync(path.join(dir, 'agy-args'), 'utf8'), 20000);
+  assert.match(args, /ran out of quota/);
+});

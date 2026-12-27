@@ -84,6 +84,17 @@ function buildWslCommand(distro, bin, args = []) {
 }
 
 /**
+ * The `--effort` value to pass next to `--model`. Antigravity model ids such as
+ * `gemini-4-neon-medium` already carry their effort, and agy refuses to start
+ * when a different `--effort` is added, so the model id wins.
+ */
+function effortFlagValue(provider, model, effort) {
+  if (!effort) return null;
+  const agy = provider === 'antigravity' || provider === 'agy';
+  return agy && /(-|\()(low|medium|high|xhigh|max)\)?$/i.test(String(model || '')) ? null : effort;
+}
+
+/**
  * Select failover CLI when primary provider hits a usage/quota limit.
  */
 function pickQuotaFailoverCli(primaryId, installedIds = [], preferredOrder = ['commandcode', 'opencode', 'antigravity', 'claude', 'codex', 'kilocode', 'freebuff', 'gemini']) {
@@ -142,5 +153,6 @@ module.exports = {
   resolveAccountProfileEnv,
   buildWslCommand,
   pickQuotaFailoverCli,
+  effortFlagValue,
   diagnoseCliStart,
 };

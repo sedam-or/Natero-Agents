@@ -55,9 +55,6 @@ interface LocalFleetMetrics {
   completedCount: number;
   activeCount: number;
   blockedCount: number;
-  failoverRoutesCount: number;
-  openCooldownCount: number;
-  healthyCount: number;
 }
 
 interface InsightsSnapshot {
@@ -67,7 +64,7 @@ interface InsightsSnapshot {
   localFleet: LocalFleetMetrics;
   dailySeries?: Array<{ label: string; spend: number; revenue: number; tasksDone: number }>;
   channels?: Array<{ label: string; value: number; color: string }>;
-  sourceStates?: Record<string, { status: string; lastSyncedAt?: string | null }>;
+  sources?: Array<{ source: string; at: string; by: string | null }>;
 }
 
 interface Props {
@@ -87,7 +84,6 @@ function fmtRatio(n: number | null | undefined, suffix = '×'): string {
   return `${n.toFixed(2)}${suffix}`;
 }
 
-/** Zero-dependency Tufte Grouped Bar Chart SVG */
 const FleetBarChartSvg: React.FC<{ items: Array<{ label: string; value: number; color: string }> }> = ({ items }) => {
   const maxVal = Math.max(...items.map((i) => i.value), 1);
   const w = 420;
@@ -121,7 +117,6 @@ const FleetBarChartSvg: React.FC<{ items: Array<{ label: string; value: number; 
   );
 };
 
-/** Zero-dependency Tufte Minimal Donut Chart SVG */
 const MinimalDonutSvg: React.FC<{
   slices: Array<{ label: string; value: number; color: string }>;
   centerLabel: string;
@@ -212,6 +207,11 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
     loadInsights(rangeDays);
   }, [room.id, rangeDays, room.tasks.length, room.agents.length]);
 
+  useEffect(
+    () => (window.nateroAPI as any)?.insights?.onChanged?.((ev: { roomId: string }) => ev.roomId === room.id && loadInsights(rangeDays)),
+    [room.id, rangeDays]
+  );
+
   const localFallback = useMemo<LocalFleetMetrics>(() => {
     const tasksByStatus: Record<string, number> = { todo: 0, 'in-progress': 0, review: 0, done: 0 };
     const tasksByRole: Record<string, number> = {};
@@ -229,9 +229,6 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
       completedCount: tasksByStatus.done || 0,
       activeCount: tasksByStatus['in-progress'] || 0,
       blockedCount,
-      failoverRoutesCount: 0,
-      openCooldownCount: 0,
-      healthyCount: 0,
     };
   }, [room.tasks, room.agents]);
 
@@ -272,10 +269,12 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
       <div className="opc-insights-head">
         <div>
           <h3 className="opc-section-title">
-            <BarChart3 size={15} /> OPC Business &amp; Delivery Cockpit
+            <BarChart3 size={15} /> Business and delivery
           </h3>
           <p className="opc-section-sub">
-            Zero-fake-data telemetry: combines local agent delivery with live Meta Ads, Google Ads, GA4, PostHog &amp; Stripe MCP streams.
+            {snapshot?.sources?.length
+              ? `Business numbers from ${snapshot.sources.map((x) => `${x.source} (${x.by ? `read by ${x.by}, ` : ''}${new Date(x.at).toLocaleString()})`).join(', ')}.`
+              : 'Ticket numbers come from this project. Business numbers appear after an agent has read them from a connected source.'}
           </p>
         </div>
         <div className="opc-insights-controls">
@@ -294,18 +293,15 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
           <ActionButton
             variant="secondary"
             size="sm"
-            loadingLabel="Syncing…"
-            successLabel="Synced"
+            loadingLabel="Refreshing…"
+            successLabel="Refreshed"
             icon={<RefreshCw size={12} />}
             onAction={async () => {
-              const api = (window.nateroAPI as any)?.insights;
-              if (api?.syncSources) await api.syncSources(room.id);
               await loadInsights(rangeDays);
-              onNotify('Refreshed Cockpit metrics from local & connected MCP sources');
-              return { ok: true, receiptTitle: 'Cockpit Metrics Synced', receiptDetail: `${rangeDays}D telemetry refreshed` };
+              return { ok: true };
             }}
           >
-            {loading ? 'Syncing…' : 'Sync MCPs'}
+            {loading ? 'Refreshing…' : 'Refresh'}
           </ActionButton>
         </div>
       </div>
@@ -314,10 +310,10 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
       <div className="opc-kpi-grid">
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">Blended MER (Kaushik)</span>
+            <span className="opc-kpi-label">Revenue per ad spend</span>
             {ue?.attributionDriftFlag && (
-              <span className="opc-badge-warn" title="Platform-claimed ROAS exceeds 1.35x Blended MER">
-                Drift Alert
+              <span className="opc-badge-warn" title="The ad platforms claim much more revenue than you actually received">
+                Check attribution
               </span>
             )}
           </div>
@@ -325,25 +321,25 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             <strong className="opc-kpi-val tabular">{hasPaidData ? fmtRatio(ue?.mer) : 'Connect MCP'}</strong>
           </div>
           <span className="opc-kpi-foot">
-            {hasPaidData ? `Rev ${fmtCurrency(ue?.totalRevenue)} / Spend ${fmtCurrency(ue?.totalSpend)}` : 'Total Revenue ÷ Total Ad Spend'}
+            {hasPaidData ? `Rev ${fmtCurrency(ue?.totalRevenue)} / Spend ${fmtCurrency(ue?.totalSpend)}` : 'Revenue divided by ad spend'}
           </span>
         </div>
 
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">CAC &amp; Payback</span>
+            <span className="opc-kpi-label">Cost per new customer</span>
           </div>
           <div className="opc-kpi-row">
             <strong className="opc-kpi-val tabular">{hasPaidData ? fmtCurrency(ue?.cac) : 'Connect MCP'}</strong>
           </div>
           <span className="opc-kpi-foot">
-            {hasPaidData && ue?.paybackMonths ? `Payback ${ue.paybackMonths.toFixed(1)} mo · LTV:CAC ${fmtRatio(ue.ltvToCac)}` : 'Needs Stripe + Meta/Google Ads MCP'}
+            {hasPaidData && ue?.paybackMonths ? `Payback ${ue.paybackMonths.toFixed(1)} mo · LTV:CAC ${fmtRatio(ue.ltvToCac)}` : 'Needs ad spend and new customers'}
           </span>
         </div>
 
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">Kanban Velocity</span>
+            <span className="opc-kpi-label">Tickets done</span>
             <span className="opc-badge-ok">{fleet.completedCount} done</span>
           </div>
           <div className="opc-kpi-row">
@@ -358,18 +354,15 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
 
         <div className="opc-kpi-card">
           <div className="opc-kpi-top">
-            <span className="opc-kpi-label">Failover &amp; MCP Health</span>
-            <span className={fleet.openCooldownCount > 0 ? 'opc-badge-warn' : 'opc-badge-ok'}>
-              {fleet.openCooldownCount > 0 ? `${fleet.openCooldownCount} cooldown` : fleet.failoverRoutesCount > 0 ? 'Healthy' : 'Not checked yet'}
-            </span>
+            <span className="opc-kpi-label">Business connections</span>
           </div>
           <div className="opc-kpi-row">
             <strong className="opc-kpi-val tabular">
-              {connectedBizTools.length}/5 Biz MCP
+              {connectedBizTools.length} of 5
             </strong>
           </div>
           <span className="opc-kpi-foot">
-            {fleet.failoverRoutesCount > 0 ? `${fleet.healthyCount} of ${fleet.failoverRoutesCount} routes ready` : 'No route has been used yet'}
+            Meta Ads, Google Ads, GA4, PostHog, Stripe
           </span>
         </div>
       </div>
@@ -379,8 +372,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Execution Pipeline (Kanban Distribution)</h4>
-              <span className="opc-chart-sub">Live count across Todo, Active, Review &amp; Done — updated automatically from Milestone roll-ups</span>
+              <h4>Tickets by status</h4>
+              <span className="opc-chart-sub">Counted from this project's board</span>
             </div>
             <TrendingUp size={15} />
           </div>
@@ -390,8 +383,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Division Bulkhead Split</h4>
-              <span className="opc-chart-sub">Strict isolation between Engineering SDLC &amp; Business/GTM agents prevents context rot</span>
+              <h4>Agents by division</h4>
+              <span className="opc-chart-sub">Coding and business agents do not see each other's context</span>
             </div>
             <ShieldCheck size={15} />
           </div>
@@ -408,8 +401,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Conversion Funnel &amp; Leak Diagnosis (ResearchXL)</h4>
-              <span className="opc-chart-sub">Identifies the #1 stage leaking revenue across GA4, PostHog &amp; Stripe</span>
+              <h4>Conversion funnel</h4>
+              <span className="opc-chart-sub">Shows the stage where most people drop out</span>
             </div>
             <Activity size={15} />
           </div>
@@ -433,11 +426,11 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             </div>
           ) : (
             <div className="opc-empty-guide">
-              <strong>No analytics events ingested yet (Zero Fake Data)</strong>
+              <strong>No visitor numbers yet</strong>
               <ol>
                 <li>Connect <b>Google Analytics 4 MCP</b> (`uvx analytics-mcp`) or <b>PostHog MCP</b> in Hub → Tools.</li>
                 <li>Connect <b>Stripe MCP</b> (restricted read-only key) for verified paid conversions.</li>
-                <li>Click <b>Sync MCPs</b> above to compute exact stage-by-stage drop-off &amp; LeakShare.</li>
+                <li>Ask an agent, for example: “Read last week's visits, signups and payments and record them.”</li>
               </ol>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenToolsHub('ga4')}>
                 Connect GA4 / PostHog MCP <ArrowRight size={12} />
@@ -449,8 +442,8 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
         <div className="panel-card opc-chart-card">
           <div className="opc-chart-head">
             <div>
-              <h4>Creative Fatigue Watch (Byron Sharp CFI)</h4>
-              <span className="opc-chart-sub">Flags ad sets where CFI &gt; 0.60 or Frequency &gt; 3.5 before CPA spikes</span>
+              <h4>Tired ads</h4>
+              <span className="opc-chart-sub">Ads that people see too often and click less</span>
             </div>
             <Flame size={15} />
           </div>
@@ -461,7 +454,7 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
                   <div>
                     <strong>{item.entity}</strong>
                     <div className="opc-chart-sub">
-                      CFI {(item.cfi * 100).toFixed(0)}% · Freq {item.frequency.toFixed(1)} · CTR decay {(item.ctrDecay * 100).toFixed(0)}%
+                      Seen {item.frequency.toFixed(1)} times per person · clicks down {(item.ctrDecay * 100).toFixed(0)}%
                     </div>
                   </div>
                   {item.needsRefresh ? (
@@ -482,11 +475,11 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             </div>
           ) : (
             <div className="opc-empty-guide">
-              <strong>Connect Paid Acquisition MCPs to Monitor Live Ads</strong>
+              <strong>No ad numbers yet</strong>
               <ol>
                 <li>Enable <b>Meta Ads MCP</b> (Official `mcp.facebook.com/ads` or Pipeboard 11-platform).</li>
                 <li>Enable <b>Google Ads MCP</b> (`googleads/google-ads-mcp` GAQL read-only + Propose→Confirm).</li>
-                <li>All budget mutations stay <b>Propose → Confirm human-gated</b> (120s TTL nonce).</li>
+                <li>Then ask an agent to read the ad sets and record them. Budgets never change without your approval.</li>
               </ol>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenToolsHub('meta_ads')}>

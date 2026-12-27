@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ModelInput } from './ModelInput';
 import {
   AlertTriangle,
   Check,
@@ -127,6 +128,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
   const [selectedCli, setSelectedCli] = useState<string>(() =>
     detectedClis.antigravity ? 'antigravity' : availableClis[0] || 'antigravity'
   );
+  const [model, setModel] = useState('');
   const [autoApply, setAutoApply] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const [contextPreview, setContextPreview] = useState('');
@@ -344,6 +346,7 @@ export const SetupArchitectPane: React.FC<Props> = ({
       const res = await window.nateroAPI.architect.startSession({
         room,
         provider: selectedCli,
+        model: model || undefined,
         autoApply,
         initialPrompt: initialPrompt || undefined,
         forceRestart,
@@ -575,7 +578,10 @@ export const SetupArchitectPane: React.FC<Props> = ({
                     role="tab"
                     aria-selected={selectedCli === id}
                     className={`architect-cli-tab ${selectedCli === id ? 'active' : ''} ${installed ? 'installed' : 'missing'}`}
-                    onClick={() => setSelectedCli(id)}
+                    onClick={() => {
+                      if (id !== selectedCli) setModel('');
+                      setSelectedCli(id);
+                    }}
                     title={installed ? `Installed: ${detectedClis[id]}` : `${preset?.label || id} not found on PATH`}
                   >
                     <span className={`cli-dot-mini ${installed ? 'on' : ''}`} />
@@ -615,6 +621,10 @@ export const SetupArchitectPane: React.FC<Props> = ({
               >
                 Auto-Apply
               </button>
+            </div>
+
+            <div className="arch-model">
+              <ModelInput key={selectedCli} provider={selectedCli} value={model} onChange={setModel} />
             </div>
 
             <div className="arch-meta-actions">

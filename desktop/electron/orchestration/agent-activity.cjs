@@ -11,6 +11,19 @@ const PERMISSION_PROMPT_RE =
   /requesting\s*permission\s*for|yes,\s*(and\s*)?don'?t\s*ask\s*again|tool\s*permission\s*command\s*code\s*needs|do\s*you\s*want\s*to\s*(proceed|make\s*this\s*edit)\?|\(y\/n\)/i;
 const QUIET_AFTER_MS = 8000;
 
+/**
+ * Whole phrases that CLIs print when the account has run out. Single words such as "quota" or "429"
+ * are left out: an agent working on rate limits prints those all day.
+ */
+const QUOTA_MESSAGE_RE =
+  /(you(?:'ve|\s*have)\s*(?:hit|reached|exceeded|used\s*up)\s*(?:your|the)\s*(?:[\w-]+\s*){0,3}(?:limit|quota)|(?:individual|weekly|daily|monthly|5-hour|usage)\s*(?:quota|limit)\s*reached|quota\s*(?:exhausted|exceeded)\s*for\s*(?:this|your)|you\s*exceeded\s*your\s*current\s*quota|(?:insufficient|out\s*of|no\s*(?:more|remaining))\s*credits?\b|credit\s*balance\s*is\s*too\s*low)[^\n]{0,120}/i;
+
+/** The CLI's own line about a used-up quota, or null. */
+const quotaMessageIn = (plain) => QUOTA_MESSAGE_RE.exec(String(plain))?.[0].replace(/\s+/g, ' ').trim() || null;
+
+/** CommandCode exits with 5 when rate limited and 10 when credits have run out. */
+const quotaExit = (provider, code) => (provider === 'commandcode' || provider === 'cmd') && (code === 5 || code === 10);
+
 /** Keys that answer a question. Moving the cursor between the choices does not. */
 const answersPrompt = (data) => /^\x1b$|^[^\x1b]*[\r\n\x03123456789yn]/i.test(String(data));
 
@@ -21,10 +34,12 @@ const hasVisibleText = (chunk) =>
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b./g, '')
     .replace(/[\x00-\x20]/g, '') !== '';
 
-function activityOf({ startedAt, firstByteAt, lastByteAt, asking = false }, now = Date.now()) {
+function activityOf({ startedAt, firstByteAt, lastByteAt, asking = false, quota = null }, now = Date.now()) {
   if (!firstByteAt) return 'starting';
   if (asking) return 'needs-you';
-  return now - (lastByteAt || startedAt) < QUIET_AFTER_MS ? 'working' : 'waiting';
+  if (now - (lastByteAt || startedAt) < QUIET_AFTER_MS) return 'working';
+  // Only an agent that has also gone quiet is stopped by its quota; one that quotes the phrase works on.
+  return quota ? 'quota' : 'waiting';
 }
 
-module.exports = { activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE, QUIET_AFTER_MS };
+module.exports = { quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE, QUIET_AFTER_MS };

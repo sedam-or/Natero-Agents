@@ -667,6 +667,36 @@ const TOOLS = [
     },
   },
   {
+    name: 'metrics_record',
+    description:
+      'Save business numbers you have just read from a connected source (ads, analytics, payments), so the Cockpit can show them. Record only values the source returned; never estimate or fill gaps. Sending the same source, entity, metric and date again corrects the earlier value.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        readings: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              source: { type: 'string', description: 'Where the number was read, e.g. stripe, ga4, meta_ads.' },
+              date: { type: 'string', description: 'Day the number is for, YYYY-MM-DD.' },
+              metric: {
+                type: 'string',
+                enum: ['spend', 'revenue', 'new_customers', 'active_customers', 'attributed_revenue', 'churn_rate', 'cogs', 'impressions', 'clicks', 'ctr', 'cpm', 'frequency', 'visits', 'signups', 'activated', 'paid'],
+              },
+              value: { type: 'number' },
+              entity: { type: 'string', description: 'Campaign or ad set. Leave out for the whole account.' },
+              currency: { type: 'string', description: 'ISO code, e.g. IDR.' },
+            },
+            required: ['source', 'date', 'metric', 'value'],
+          },
+        },
+      },
+      required: ['readings'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'knowledge_read',
     description: 'Read one note of the project knowledge graph with its links and backlinks. Names are ticket ids (DEM-S1-01), milestone codes (M1), agent names or memory note names.',
     inputSchema: {
@@ -1201,6 +1231,9 @@ async function handleToolCall(name, args) {
 
     case 'metrics_query':
       return await httpRequest('GET', `/api/rooms/${rId}/insights?days=${encodeURIComponent(String(args.days || 30))}`);
+
+    case 'metrics_record':
+      return await httpRequest('POST', `/api/rooms/${rId}/insights/record`, { readings: args.readings });
 
     case 'knowledge_read':
       return await httpRequest('GET', `/api/rooms/${rId}/knowledge/read?name=${encodeURIComponent(String(args.name || ''))}`);

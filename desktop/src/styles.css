@@ -2604,12 +2604,13 @@ body,
   min-height: 220px;
   width: 100%;
   background: transparent;
-  padding: 6px 12px;
   overflow: hidden;
 }
 
+/* The padding sits on the terminal itself: the fit addon only subtracts it there. */
 .xterm-host .xterm {
   height: 100%;
+  padding: 6px 12px;
 }
 
 .backlog-composer-grid {
@@ -6127,3 +6128,26 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .orient-state, .tone-active .orient-icon, .mini-chip.activity { animation: none !important; }
 }
+
+.arch-model {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.field-warn {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--warn, #b45309);
+}
+.field-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.mini-chip.activity.quota { color: #b45309; border-color: rgba(245, 158, 11, 0.6); background: rgba(245, 158, 11, 0.14); }
+[data-theme='dark'] .mini-chip.activity.quota { color: #fbbf24; }

@@ -308,7 +308,7 @@ export const ProjectMenu: React.FC<Props> = ({
                     className="project-card"
                     onClick={() => {
                       setConfirmDeleteId(null);
-                      onSelectProject(room.id, room.agents.length === 0);
+                      onSelectProject(room.id);
                     }}
                   >
                     <div className="project-card-top">
@@ -467,7 +467,7 @@ export const ProjectMenu: React.FC<Props> = ({
                           className="btn btn-sm btn-primary"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onSelectProject(room.id, room.agents.length === 0);
+                            onSelectProject(room.id);
                           }}
                         >
                           Open <ArrowRight size={12} />

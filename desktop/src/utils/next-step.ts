@@ -1,12 +1,13 @@
 import type { Agent, Room, TaskItem } from '../types';
 
-export type AgentActivity = 'starting' | 'working' | 'waiting' | 'needs-you';
+export type AgentActivity = 'starting' | 'working' | 'waiting' | 'needs-you' | 'quota';
 
 export type NextAction =
   | { kind: 'setup'; label: string }
   | { kind: 'open-agent'; label: string; agentId: string }
   | { kind: 'start-ticket'; label: string; agentId: string; ticketId: string }
-  | { kind: 'open-board'; label: string };
+  | { kind: 'open-board'; label: string }
+  | { kind: 'switch-cli'; label: string; agentId: string };
 
 export interface NextStep {
   tone: 'attention' | 'active' | 'idle' | 'done';
@@ -48,6 +49,16 @@ export function nextStep(room: Room, activity: Record<string, AgentActivity>): N
       headline: `${names(asking)} ${asking.length === 1 ? 'is' : 'are'} asking for permission`,
       detail: 'Work is paused until you answer in the terminal.',
       action: { kind: 'open-agent', label: 'Answer', agentId: asking[0].id },
+    };
+  }
+
+  const spent = inState('quota');
+  if (spent.length > 0) {
+    return {
+      tone: 'attention',
+      headline: `${names(spent)} ran out of quota`,
+      detail: 'Wait for it to reset, or continue the same work on the next CLI in the agent\'s list.',
+      action: { kind: 'switch-cli', label: 'Switch CLI', agentId: spent[0].id },
     };
   }
 

@@ -577,6 +577,13 @@ export interface NateroAPI {
   };
   statePath: () => Promise<string>;
   detectClis: () => Promise<Record<string, string | null>>;
+  failover?: {
+    switchCli: (roomId: string, agentId: string) => Promise<{ ok: boolean; toProvider?: string; error?: string }>;
+    onNotice: (
+      callback: (ev: { agentId: string; agentName: string; provider: string; message: string; switched: boolean; toProvider?: string; error?: string }) => void
+    ) => () => void;
+  };
+  listModels?: (provider: string) => Promise<CliModelList>;
   getGitBranch: (dir: string) => Promise<string | null>;
   materializeMemory: (room: Room) => Promise<string>;
   pickFolder: (defaultPath?: string) => Promise<string | null>;
@@ -619,7 +626,7 @@ export interface NateroAPI {
   ptyStop: (agentId: string) => Promise<boolean>;
   ptyBuffer: (agentId: string) => Promise<{ status: AgentRunStatus; data: string; plain: string; seq?: number }>;
   ptyStatuses: () => Promise<Record<string, AgentRunStatus>>;
-  ptyActivity: () => Promise<Record<string, 'starting' | 'working' | 'waiting' | 'needs-you'>>;
+  ptyActivity: () => Promise<Record<string, 'starting' | 'working' | 'waiting' | 'needs-you' | 'quota'>>;
   detectAlacritty?: () => Promise<{ available: boolean; path: string | null }>;
   openAlacritty?: (payload: {
     room: Room;
@@ -1319,4 +1326,10 @@ export function buildEffectivePromptPreview(agent: Agent, sharedMemory: MemoryNo
     '## Native Natero System Context (Auto-Injected)\n- MCP tools attached: agents_list, agents_delegate, agents_send, agents_output, agents_create, agents_update, agents_stop, blueprint_preview, context_get, memory_list, memory_save, tasks_list, tasks_add, tasks_move, tasks_update, mail_send, mail_list\n- A current project brief (milestones, tickets, news from other agents) is added at every start.\n- Never waste turns scanning local ~/.gemini/config/skills; call Natero MCP tools directly.'
   );
   return parts.join('\n\n');
+}
+
+export interface CliModelList {
+  supported: boolean;
+  models: Array<{ id: string; label: string }>;
+  error: string | null;
 }
