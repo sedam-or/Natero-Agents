@@ -3399,7 +3399,7 @@ function startOrchestrationServer() {
               const moving = needsOtherFolder(room, ag, existing, ticketRef);
               const delivery = deliverTicketWork(room, ag, ticketRef, withTicketBrief(room, ticketRef, prompt));
               // It may still be busy with something else, and the sender must not wait for that.
-              if (moving) delivery.catch((err) => console.error(`[Natero] ${ticketRef} did not reach ${ag.name}: ${err.message}`.replace(/[\r\n]/g, ' ')));
+              if (moving) delivery.catch((err) => console.error(`[Natero] ${ticketRef} did not reach ${ag.name}: ${err.message}`.replace(/\n|\r/g, '')));
               else await delivery;
               emitDelegation({
                 id: delegationId,
