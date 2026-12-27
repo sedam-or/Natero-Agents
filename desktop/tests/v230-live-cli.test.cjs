@@ -296,3 +296,21 @@ test('a ticket gets the files of the tickets it builds on, and its result can be
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('delegated work belongs to the receiver\'s ticket, not to one it only mentions', () => {
+  const { mentionedTicket } = require('../electron/orchestration/shared-context.cjs');
+  const room = {
+    tasks: [
+      { id: 'aaaaaaa1', ticket_id: 'T-02', status: 'done', assigned_agent_id: 'p' },
+      { id: 'aaaaaaa2', ticket_id: 'T-03', status: 'todo', assigned_agent_id: 'b' },
+      { id: 'aaaaaaa3', ticket_id: 'T-04', status: 'todo', assigned_agent_id: 'f' },
+    ],
+  };
+  const of = (text, agentId, ticket) => mentionedTicket(room, { text, agentId, ticket });
+  assert.equal(of('T-04: build the page from the spec of T-02, API by T-03', 'f'), 'T-04');
+  assert.equal(of('Spec T-02 is ready. Do T-04 after T-03.', 'f'), 'T-04');
+  assert.equal(of('Spec T-02 is ready. Do T-04 after T-03.', 'x'), 'T-04');
+  assert.equal(of('about T-02 only', 'f'), 'T-02');
+  assert.equal(of('T-04', 'f', 'T-03'), 'T-03');
+  assert.equal(of('nothing named', 'f'), null);
+});

@@ -2638,17 +2638,6 @@ function withTicketBrief(room, ticketRef, prompt) {
   return task ? `${prompt}\n\n${sharedContext.buildTicketBrief(room, task)}` : prompt;
 }
 
-/** The ticket a piece of delegated work is about, if it names one that exists. */
-function findMentionedTicket(room, body, text) {
-  const wanted = String(body.ticket || '').toLowerCase();
-  const words = new Set(String(text).toLowerCase().split(/[^a-z0-9-]+/));
-  const task = (room.tasks || []).find((t) => {
-    const id = sharedContext.labelOf(t).toLowerCase();
-    return id === wanted || words.has(id);
-  });
-  return task ? sharedContext.labelOf(task) : null;
-}
-
 function endSessionRun(session, status) {
   if (!session.runId) return;
   try {
@@ -3157,7 +3146,7 @@ function startOrchestrationServer() {
               Number.isInteger(room.daily_delegation_cap) && room.daily_delegation_cap > 0
                 ? room.daily_delegation_cap
                 : DEFAULT_DAILY_DELEGATION_CAP;
-            const ticketRef = findMentionedTicket(room, body, prompt);
+            const ticketRef = sharedContext.mentionedTicket(room, { ticket: body.ticket, text: `${body.subject || ''} ${prompt}`, agentId: ag.id });
             const ticket = ticketRef ? sharedContext.findTask(room, ticketRef) : null;
             const waitingFor = ticket ? sharedContext.openDependencies(room, ticket).map(sharedContext.labelOf) : [];
             const today = nowIso().slice(0, 10);

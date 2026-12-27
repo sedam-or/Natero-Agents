@@ -49,6 +49,24 @@ function divisionOfTask(room, task) {
   return task.division || divisionOf(agentById(room, task.assigned_agent_id));
 }
 
+/**
+ * The ticket a piece of delegated work is about. A prompt often names others too, such as the
+ * finished one it builds on, so the receiver's own open ticket wins, then the first open one named.
+ */
+function mentionedTicket(room, { ticket, text, agentId }) {
+  const wanted = findTask(room, ticket);
+  if (wanted) return labelOf(wanted);
+  const words = String(text || '').toLowerCase().split(/[^a-z0-9-]+/);
+  const named = list(room.tasks)
+    .map((t) => ({ t, at: words.indexOf(labelOf(t).toLowerCase()) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at)
+    .map((x) => x.t);
+  const open = named.filter((t) => t.status !== 'done');
+  const hit = open.find((t) => t.assigned_agent_id === agentId) || open[0] || named[0];
+  return hit ? labelOf(hit) : null;
+}
+
 function findTask(room, ref) {
   const needle = String(ref || '').trim().toLowerCase();
   if (!needle) return null;
@@ -545,6 +563,7 @@ function buildAgentBrief(room, agent, { ticket = null } = {}) {
 }
 
 module.exports = {
+  mentionedTicket,
   MEMORY_SCOPES,
   NOTE_KINDS,
   divisionOf,

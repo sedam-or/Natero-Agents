@@ -494,8 +494,19 @@ function keepUnnamedSettings(proposed, existing) {
   return out;
 }
 
+/** Architects often leave the wing out. The role says where the agent belongs. */
+function wingFor(agent) {
+  if (agent?.coordinator) return 'executive';
+  const text = `${agent?.role || ''} ${agent?.name || ''}`.toLowerCase();
+  if (/\b(ceo|cto|cfo|coo|chief|founder|product|strategy)\b/.test(text)) return 'executive';
+  if (/\b(security|appsec|pentest\w*)\b/.test(text)) return 'security';
+  if (/\b(qa|test\w*|quality|verif\w*|review\w*)\b/.test(text)) return 'qa';
+  if (/\b(growth|marketing|sales|seo|gtm|content|brand)\b/.test(text)) return 'growth';
+  if (/\b(ops|devops|sre|infra\w*|release|platform)\b/.test(text)) return 'ops';
+  return 'development';
+}
+
 const UNLIMITED_SCOPE = Object.freeze({
-  wing: 'development',
   access: 'read-write',
   allowedPaths: [],
   deniedPaths: [],
@@ -590,7 +601,7 @@ function validateBlueprint(blueprint, { existingAgents = [] } = {}) {
     const rawScope = isPlainObject(a.scope) ? a.scope : {};
     const wing = typeof rawScope.wing === 'string' && ALLOWED_WINGS_SET.has(rawScope.wing.trim())
       ? rawScope.wing.trim()
-      : 'development';
+      : wingFor(a);
     const access = typeof rawScope.access === 'string' && ALLOWED_ACCESS_SET.has(rawScope.access.trim())
       ? rawScope.access.trim()
       : 'read-only';
@@ -957,7 +968,7 @@ function applyBlueprintToRoom(room, blueprint, options = {}) {
           }),
           capabilities: spec.capabilities,
         },
-        scope: !existing.scope && JSON.stringify(spec.scope) === JSON.stringify(UNLIMITED_SCOPE) ? existing.scope : spec.scope,
+        scope: !existing.scope && JSON.stringify({ ...spec.scope, wing: undefined }) === JSON.stringify(UNLIMITED_SCOPE) ? existing.scope : spec.scope,
         // Preserve existing chat session ID so context is never wiped on updates!
         last_session_id: existing.last_session_id ?? null,
         updated_at: now,

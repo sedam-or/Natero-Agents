@@ -99,7 +99,7 @@ function registerMcpServers(bin, cwd, servers, { run = execFileSync } = {}) {
 const NATERO_RULES = {
   allow: [
     'mcp__natero__*',
-    ...['git status', 'git log', 'git diff', 'git show', 'git add', 'git commit', 'node --test', 'node --check', 'npm test', 'npm run test', 'npm run lint', 'npm run build', 'pytest', 'cargo test', 'go test'].map((c) => `Shell(${c}:*)`),
+    ...['git status', 'git log', 'git diff', 'git show', 'git worktree list', 'git rev-parse', 'git ls-files', 'git branch --show-current', 'git add', 'git commit', 'node --test', 'node --check', 'npm test', 'npm run test', 'npm run lint', 'npm run build', 'pytest', 'cargo test', 'go test'].map((c) => `Shell(${c}:*)`),
   ],
   ask: ['Shell(git push:*)'],
   deny: ['Read(**/.env)', 'Read(**/.env.*)', 'Read(**/*.pem)', 'Read(**/*.key)'],
