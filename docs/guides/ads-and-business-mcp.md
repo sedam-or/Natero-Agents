@@ -1,6 +1,10 @@
-# OPC Business Cockpit, Tufte SVG Charts & Ads/Revenue MCP
+# Business numbers
 
-Natero `v2.2.0` turns the **Cockpit** pillar into a zero-fake-data **One-Person Company (OPC) Business & Delivery Command Center**. It combines local multi-agent delivery throughput with live read-only telemetry from **Meta Ads**, **Google Ads**, **Google Analytics 4 (GA4)**, **PostHog**, and **Stripe Billing**.
+![The Cockpit without a connected source](../assets/natero-v230-cockpit.webp)
+
+The Cockpit shows ticket numbers from the project itself. Business numbers appear after an agent has read them from a source you connected and stored them with `metrics_record`. Every number shows its source. Without data it says "No data yet".
+
+Natero turns the **Cockpit** pillar into a zero-fake-data **One-Person Company (OPC) Business & Delivery Command Center**. It combines local multi-agent delivery throughput with live read-only telemetry from **Meta Ads**, **Google Ads**, **Google Analytics 4 (GA4)**, **PostHog**, and **Stripe Billing**.
 
 ## 1. Zero-Dependency Edward Tufte SVG Charts (Strict CSP L3)
 
@@ -17,7 +21,7 @@ All Cockpit charts (`desktop/src/components/OpcInsightsDashboard.tsx`) are rende
 
 ## 2. Telemetry Ingestion Ledger (`.natero/metrics/events.ndjson`)
 
-Metrics synced from connected Business MCP servers are appended to `<workspace>/.natero/metrics/events.ndjson` via `desktop/electron/insights/metrics-engine.cjs`.
+Metrics recorded by agents are appended to `<workspace>/.natero/metrics/events.ndjson` via `desktop/electron/insights/metrics-engine.cjs`.
 
 Each line is strictly schema-validated:
 
@@ -50,7 +54,7 @@ Open **Hub → Tools & Ads MCP → Business & Ads MCP** to configure any of the 
 
 ### Secret Hygiene Enforcement
 
-`validateSecretRef()` refuses raw credentials pasted into config fields, including Stripe restricted/secret keys (`rk_live_`, `sk_live_`), Meta tokens (`EAA...`), Google OAuth tokens (`ya29.`), and Google API keys (`AIza...`). Credentials must always be referenced through an external secret broker URI (`env://`, `op://`, `infisical://`, `keychain://`).
+`validateSecretRef()` refuses raw credentials pasted into config fields, including Stripe restricted/secret keys (`rk_live_`, `sk_live_`), Meta tokens (`EAA...`), Google OAuth tokens (`ya29.`), and Google API keys (`AIza...`). Put the token in an environment variable and enter its name, for example `env://STRIPE_RESTRICTED_KEY`.
 
 ## 4. Propose → Confirm Mutation Gate (HMAC-SHA256, 120s TTL)
 

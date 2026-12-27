@@ -1,10 +1,8 @@
-# ⚡ Getting Started
+# Getting started
 
-Install **Natero** in under two minutes on **Linux (`.AppImage`)** or **Windows 11/10 (`.exe`)**, verify download integrity, and open your first project folder.
+Install Natero on Linux or Windows, check the download, and open your first project folder.
 
-**Navigation:** [🏠 Docs Home](./index.md) · **Next:** [🎓 Your First Multi-Agent Project →](./tutorials/01-first-multi-agent-project.md)
-
-![Natero Light Mode Project Launcher](./assets/natero-projects-light.png)
+**Navigation:** [Docs Home](./index.md) · **Next:** [Your First Multi-Agent Project →](./tutorials/01-first-multi-agent-project.md)
 
 ## 1. System Requirements
 
@@ -14,7 +12,10 @@ Install **Natero** in under two minutes on **Linux (`.AppImage`)** or **Windows 
 | **Windows 11 / 10 (x64)** | `Natero.Setup.<version>.exe` *(recommended)* | Windows 10 1809+ (build 18309+) or Windows 11; per-user install (**no administrator rights required**) |
 | **Windows Portable (x64)** | `Natero.<version>.exe` | Self-extracting single-file build (slower cold start on first launch) |
 
-> **AI CLIs (optional):** Natero orchestrates any installed local CLI (`agy`, `claude`, `codex`, `opencode`, `gemini`, `kiro-cli`, `aider`, `copilot`, `goose`, `qwen`). If none are installed yet, Natero falls back cleanly to your native OS shell (`bash`/`zsh` on Linux, `pwsh`/`powershell` on Windows).
+You also need:
+
+- **Git**, so that every ticket can have its own copy of the project.
+- **At least one AI CLI** that you are signed in to, for example `agy`, `cmd` (CommandCode), `claude`, `codex` or `opencode`. Version 2.3.0 was tested with teams on Antigravity CLI 1.6.4 and CommandCode 1.100.3.
 
 ## 2. Download & Install
 
@@ -44,9 +45,10 @@ chmod +x Natero-*-x86_64.AppImage
 ## 3. First Launch Checklist
 
 1. Click **Open Project Folder** (`Ctrl+O`) and pick any local repository.
-2. Check the **Local Agent CLIs** strip to confirm which CLIs were auto-detected in your `PATH`.
-3. Click **Light** or **Dark** in the top bar — terminal ANSI contrast adapts automatically for readable output in both themes.
-4. Choose a starter team or add individual agents with custom roles, prompts, and memory modes.
+2. Choose **Set up team** in the status line and describe what you want to build.
+3. Read the proposal and approve it. Nothing is saved before that.
+
+If something does not work, open **Doctor** in the top bar.
 
 ---
 

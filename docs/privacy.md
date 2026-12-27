@@ -1,4 +1,4 @@
-# 🔒 Natero Privacy Policy & Play Data Safety
+# Natero Privacy Policy & Play Data Safety
 
 **Effective Date:** December 20, 2026
 **Applies To:** Natero Desktop (`.AppImage`, `.exe`), Remote Web Companion, and Natero Android Companion (`direct` `.apk`, `play` `.aab`).

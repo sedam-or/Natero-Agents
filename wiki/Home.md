@@ -1,22 +1,22 @@
-# Natero Wiki (`v2.2.0`)
+# Natero wiki
 
-Welcome to the **Natero** community wiki — the **100% Free & Open-Source (`Apache-2.0`)** local-first **One-Person Company (OPC) Multi-Agent Command Center** for **Linux (`.AppImage`)** and **Windows (`.exe`)**.
+Natero is a free, open-source desktop app for Linux and Windows that runs AI command-line tools as one team on your computer.
 
-![Natero v2.2.0 OPC Business Cockpit](../docs/assets/natero-v22-cockpit-dark.png)
+![The board of a sample project](../docs/assets/natero-v230-board.webp)
 
-## Start Here (`v2.2.0`)
+## Start here
 
-- **[Getting Started](Getting-Started.md)** — Install Natero on Linux or Windows, verify SHA-256 checksums, and launch without an account.
-- **[CommandCode CLI & OmniRoute Failover](../docs/guides/commandcode-and-failover.md)** — Zero-downtime 5-state circuit breaker, Node `>= 22.22.2` resolver, Data-Tier Firewall, and warm handoffs.
-- **[OPC Business Cockpit & Ads/Revenue MCP](../docs/guides/ads-and-business-mcp.md)** — Zero-dependency Tufte SVG charts, Blended MER drift alerts, Creative Fatigue Index, Funnel Leaks, and HMAC `Propose → Confirm` gates.
-- **[Knowledge Vault](../docs/guides/knowledge-vault.md)**: the linked Obsidian vault of each project.
-- **[State Machines & Architectural Invariants](../docs/guides/state-machines.md)** — Exact statecharts, limits, and failure modes for humans and AI agents.
-- **[CLI (`natero-ctl`) & MCP Reference](../docs/reference/env-and-mcp.md)** — All 22 MCP tools and CLI subcommands.
-- **[Troubleshooting & Self-Healing Doctor](../docs/troubleshooting.md)** — Diagnose and repair host issues via `natero_doctor` and `REM-*` fixes.
+- [Getting started](Getting-Started.md)
+- [Your first project](../docs/tutorials/01-first-multi-agent-project.md)
+- [Working with a team](../docs/guides/multi-agent-workflows.md)
+- [CLIs, models and quota](../docs/guides/commandcode-and-failover.md)
+- [Knowledge vault](../docs/guides/knowledge-vault.md)
+- [Commands, MCP tools and variables](../docs/reference/env-and-mcp.md)
+- [Troubleshooting](../docs/troubleshooting.md)
 
-## Quick Links
+## Links
 
-- [Latest Releases](https://github.com/sedam-or/Natero-Agents/releases/latest)
-- [14-Chapter Documentation Book](https://natero.web.id/docs/)
-- [Issue Tracker](https://github.com/sedam-or/Natero-Agents/issues)
-- [Security Policy](../SECURITY.md)
+- [Latest release](https://github.com/sedam-or/Natero-Agents/releases/latest) and [changelog](../CHANGELOG.md)
+- [Documentation online](https://natero.web.id/docs/)
+- [Report a problem](https://github.com/sedam-or/Natero-Agents/issues)
+- [Security policy](../SECURITY.md)

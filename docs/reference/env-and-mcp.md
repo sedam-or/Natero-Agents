@@ -35,7 +35,7 @@ Every agent launched inside Natero receives a scoped local control plane over Un
 | 11 | `tasks_handoff` | Submit a structured handoff (`featureSummary`, `residualRisks`, `testInstructions`) | Max-cycles guarded |
 | 12 | `mail_send` | Send structured inter-agent or founder escalation mail | Prompt-injection scanned |
 | 13 | `milestones_create` | Create a macro milestone with objective and success criteria | Coordinator |
-| 14 | `reports_publish` | Publish a concise CEO milestone or escalation report | Coordinator |
+| 14 | `report_publish` | Publish a concise CEO milestone or escalation report | Coordinator |
 | 15 | `tools_authorize` | Request authorization for an external MCP tool action | Human-gated on destructive actions |
 | 16 | `preview_list` | List deliverable images, videos, SVGs, and live dev URLs | Read-only |
 | 17 | `natero_doctor` | Run full host diagnostics (Node compat, CLIs, OmniRoute, MCP, Obsidian, Git) | Read-only |
@@ -45,9 +45,13 @@ Every agent launched inside Natero receives a scoped local control plane over Un
 | 21 | `metrics_query` | Query OPC Unit Economics (MER, CAC, LTV), Creative Fatigue, and Funnel Leaks | Read-only |
 | 22 | `knowledge_search`, `knowledge_read` | Search and read the linked project knowledge graph | Read-only |
 | 23 | `context_get` | Read your current brief: milestone, ticket, dependencies, notes and news from other agents | Read-only |
-| 24 | `tasks_update` | Leave a note on a ticket, report a blocker, ask the user a question, tick criteria or set dependencies | Notes: everyone; the rest: owner, division head or coordinator |
+| 24 | `tasks_move` | Move a ticket; refused while tickets it waits for are open | Owner, division head or coordinator |
+| 25 | `metrics_record` | Store a number read from a connected source, with its source and time | Write |
+| 26 | `tasks_update` | Leave a note on a ticket, report a blocker, ask the user a question, tick criteria or set dependencies | Notes: everyone; the rest: owner, division head or coordinator |
 
 See [Shared Context and Persistence](../guides/shared-context.md) for how these tools work together.
+
+The server also offers `blueprint_propose` and `blueprint_preview` to the Setup Architect, and `agents_create`, `agents_update`, `mail_list`, `reports_list`, `milestones_list`, `milestones_approve`, `milestones_transition`, `milestone_decompose`, `worktree_status`, `tools_list`, `integration_status`, `qa_run`, `security_scan`, `ci_status` and `ci_logs`. `tools/list` returns those an agent may use, with their parameters.
 
 *(Note: `natero-mcp.cjs` filters both `tools/list` and `tools/call` strictly against `NATERO_ALLOWED_TOOLS` when scoped.)*
 
@@ -62,7 +66,7 @@ natero-ctl agents output "Backend & API" --lines 120
 
 # Milestones, Kanban & Reports
 natero-ctl milestones list
-natero-ctl milestones create --title "v2.2 Launch" --goal "Zero downtime failover"
+natero-ctl milestones create --title "Launch" --goal "Events page is online"
 natero-ctl tasks list
 natero-ctl tasks add --title "Add CFI alert" --assign "Frontend Craft"
 natero-ctl tasks move <ticket-id> review
@@ -70,7 +74,7 @@ natero-ctl tasks note <ticket-id> "Signup endpoint is live" --kind result
 natero-ctl context --ticket <ticket-id>
 natero-ctl reports publish --title "Sprint 4 Complete" --summary "All 88 tests green"
 
-# v2.2.0 Diagnostics, Failover, OPC Insights, SDLC & Knowledge
+# Diagnostics, quota, numbers and knowledge
 natero-ctl doctor
 natero-ctl guide failover
 natero-ctl fix REM-NODE-OMNIROUTE --dry-run

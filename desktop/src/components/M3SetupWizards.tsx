@@ -171,7 +171,7 @@ export const M3_JOURNEYS: JourneySpec[] = [
     num: 5,
     category: 'enterprise',
     targetTime: '< 60 s',
-    title: { en: 'Secrets Broker (Zero-Read)', id: 'Broker Secret (Zero-Read)' },
+    title: { en: 'Secret manager', id: 'Pengelola rahasia' },
     summary: { en: 'OpenBao, Infisical, 1Password, or Vault via symbolic refs only.', id: 'OpenBao, Infisical, 1Password, atau Vault via referensi simbolik.' },
     errorKind: 'auth_401_403',
     steps: makeJourneySteps(

@@ -2,86 +2,82 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-natero-dark.svg">
-  <img src="docs/assets/banner-natero-light.svg" alt="Natero v2.2.0 — The Open-Source One-Person Company Multi-Agent Command Center" width="100%">
+  <img src="docs/assets/banner-natero-light.svg" alt="Natero: run a team of coding agents on your own computer" width="100%">
 </picture>
 
-<p><strong>One Founder. Two Isolated Worlds. Zero Context Rot. Zero Quota Downtime.</strong><br>
-A <strong>100% free, open-source (Apache-2.0)</strong> local-first desktop command center built for <strong>One-Person Company (OPC) founders</strong> and autonomous multi-agent teams. Run <strong>Business &amp; Growth Cockpit</strong> (Meta Ads, Google Ads, GA4, PostHog, Stripe MER/CFI charts) in total isolation from <strong>Engineering SDLC</strong> (Git worktrees, branches, commits, CommandCode &amp; OpenCode auto-failover via OmniRoute), unified with <strong>Milestones &amp; Kanban</strong>, <strong>Obsidian Knowledge Vault</strong>, <strong>Preview Studio</strong>, and a <strong>True 3D Architectural Telemetry Office</strong>.</p>
-
 [![Apache-2.0 License](https://img.shields.io/badge/license-Apache--2.0-157a4c.svg)](LICENSE)
-[![Release v2.2.0](https://img.shields.io/badge/release-v2.2.0-d9411e.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
-[![Linux AppImage](https://img.shields.io/badge/Linux-.AppImage-111318.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
-[![Windows exe](https://img.shields.io/badge/Windows-.exe-111318.svg)](https://github.com/sedam-or/Natero-Agents/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/sedam-or/Natero-Agents?color=d9411e)](https://github.com/sedam-or/Natero-Agents/releases/latest)
 [![Website](https://img.shields.io/badge/website-natero.web.id-111318.svg)](https://natero.web.id/)
-[![Documentation Book](https://img.shields.io/badge/docs-docs.natero.web.id-d9411e.svg)](https://natero.web.id/docs/)
+[![Docs](https://img.shields.io/badge/docs-natero.web.id%2Fdocs-111318.svg)](https://natero.web.id/docs/)
 
 </div>
 
----
+Natero is a free desktop app that runs the AI command-line tools you already use, such as Antigravity, CommandCode, Claude Code, Codex and OpenCode, as one team. You describe the work and approve a proposed team. Every ticket is worked on in its own copy of your project. You review the changes, then merge them.
 
-## Real v2.2.0 Desktop Walkthrough (Crisp 1080p · Zero Blurry GIFs)
+It needs no account and sends no telemetry. The CLIs talk to their own providers, with your own subscription.
 
-<div align="center">
-  <a href="docs/assets/natero-v22-workflow.mp4">
-    <img src="docs/assets/natero-v22-cockpit-dark.png" alt="Natero v2.2.0 OPC Business Cockpit — Zero-Dependency Tufte SVG Charts" width="100%">
-  </a>
-  <p><sub>Real 1080p CRF-18 workflow capture — <a href="docs/assets/natero-v22-workflow.mp4">Watch / Download full H.264 MP4</a> · <a href="https://natero.web.id/">Interactive Editorial Showcase on natero.web.id</a></sub></p>
-</div>
+[![The board of a sample project while an agent works on the first ticket](docs/assets/natero-v230-board.webp)](docs/assets/natero-v230-workflow.mp4)
 
-| Unified Milestones &amp; Linear-Clean Kanban | Isolated Engineering SDLC (Branches &amp; Worktrees) |
+[Watch a recorded run](docs/assets/natero-v230-workflow.mp4) (32 seconds, waiting time shortened). It shows Antigravity with Gemini 4 Neon and CommandCode with DeepSeek V4.1 Flash building an events page: three tickets, eight files, and 18 passing tests written by the agents.
+
+## How it works
+
+1. **Describe the project.** The Setup Architect proposes the agents, what each may touch, and the first tickets in order. Nothing is saved until you approve.
+2. **Let them work.** The lead hands out tickets. A ticket starts when the ones it waits for are done, and receives their files.
+3. **Answer when asked.** The status line tells you what is happening, who needs your permission, and what comes next.
+4. **Review.** See the files a ticket changed, approve it, or send it back with a note.
+5. **Merge.** One click puts finished tickets into the branch you have open. Nothing is pushed.
+
+| Proposal | Review |
 | :---: | :---: |
-| ![Unified Milestones and Kanban](docs/assets/natero-v22-kanban-unified.png) | ![Engineering SDLC Isolation](docs/assets/natero-v22-engineering-sdlc.png) |
+| ![A proposed team with its tickets](docs/assets/natero-v230-proposal.webp) | ![A ticket with its changed files and the approve button](docs/assets/natero-v230-review.webp) |
 
-| Studio: CommandCode CLI &amp; OmniRoute Failover | Knowledge Vault: Karpathy RAM Meter &amp; Obsidian |
+| Preview | 3D office |
 | :---: | :---: |
-| ![Studio and Failover](docs/assets/natero-v22-studio-failover.png) | ![Knowledge Vault and Obsidian](docs/assets/natero-v22-knowledge-obsidian.png) |
+| ![The finished page in Preview Studio](docs/assets/natero-v230-preview.webp) | ![The agents of a project in the 3D office](docs/assets/natero-v230-office.webp) |
 
-| True 3D Architectural Telemetry Office (Sky Dome &amp; 16-Step Staircase) |
-| :---: |
-| ![True 3D Interactive Office](docs/assets/natero-v22-office-3d.png) |
+## Install
 
----
+Download the file for your system from the [latest release](https://github.com/sedam-or/Natero-Agents/releases/latest).
 
-## Install Free (Linux &amp; Windows)
-
-| Platform | Package | Run |
+| System | File | Start |
 | --- | --- | --- |
-| **Linux (x64)** | [`Natero-2.2.0-x86_64.AppImage`](https://github.com/sedam-or/Natero-Agents/releases/latest) | `chmod +x Natero-*-x86_64.AppImage && ./Natero-*-x86_64.AppImage` |
-| **Windows 11 / 10 (x64, Recommended)** | [`Natero.Setup.2.2.0.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Per-user installer (VMware Win11 QA verified, no admin required) |
-| **Windows Portable (x64)** | [`Natero.2.2.0.exe`](https://github.com/sedam-or/Natero-Agents/releases/latest) | Zero-install portable executable |
+| Linux x64 | `Natero-<version>-x86_64.AppImage` | `chmod +x Natero-*-x86_64.AppImage && ./Natero-*-x86_64.AppImage` |
+| Windows 10 and 11 x64 | `Natero.Setup.<version>.exe` | Installs for your user, no administrator rights needed |
+| Windows x64, portable | `Natero.<version>.exe` | Runs without installing |
 
-Verify checksums before running:
+Check the download with the `SHA256SUMS` file of the release:
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
----
+You also need Git and at least one AI CLI that you are signed in to. See [Getting started](docs/getting-started.md).
 
-## Five Calm Pillars Built for One-Person Company Founders
+## What else is inside
 
-1. **Cockpit (OPC Business Insights + Unified Milestones &amp; Kanban + 3D Office):** Zero-dependency Edward Tufte SVG charts combining local agent delivery with live read-only **Meta Ads**, **Google Ads**, **GA4**, **PostHog**, and **Stripe** MCP telemetry (Avinash Kaushik Blended MER + 1.35× Attribution Drift alert, Byron Sharp Creative Fatigue Index, Peep Laja Funnel Leak Share, and HMAC-SHA256 `Propose → Confirm` mutation gates). Unified **Milestones ↔ Kanban** lineage ribbon with native drag-and-drop and a calm 5-tab top bar.
-2. **Engineering (Isolated SDLC Bulkhead):** Dedicated technical surface keeping Git branches, parallel `.worktrees/<ticket-id>` leases (24h TTL), Conventional Commits, draft changelogs, and technical handoff mail completely separated from marketing/ads threads to eliminate context rot.
-3. **Studio (CommandCode CLI + OmniRoute / 9Router Zero-Downtime Failover):** First-class **CommandCode CLI (`cmd`)**, **OpenCode**, **Antigravity (`agy`)**, **Claude Code**, **Codex**, and 22+ CLIs backed by a **5-state circuit breaker** (`CLOSED → DEGRADED → OPEN_COOLDOWN → HALF_OPEN_PROBE → EXHAUSTED_ALL`), Michael Nygard decorrelated jitter, single-flight canary mutex, Node `>= 22.22.2` resolver, strict **Data-Tier Firewall** (`Tier-A` private code NEVER downgrades to `Tier-C` ad-supported routes), and `natero.handoff/v2` warm handoffs.
-4. **Knowledge:** Memory, tickets, milestones and agents as a linked Obsidian vault in the project folder. Agents follow the links instead of searching blindly, and every memory change waits for your approval.
-5. **Hub (Inbox + Preview Studio + Tools &amp; Ads MCP + Inline Web) &amp; Self-Healing Doctor:** Unified review hub plus `natero_doctor`, `natero_setup_guide`, and dry-run `natero_fix_tool` (`REM-*`) so both humans and AI harnesses can diagnose and repair host configs deterministically.
+- **Quota:** when a CLI runs out, the agent can continue on another one with the same ticket and folder.
+- **Crash recovery:** interrupted tickets are offered again, with what was already finished.
+- **Shared knowledge:** memory, tickets and milestones are linked Obsidian notes inside the project. Agents open only the notes they need.
+- **Cockpit:** milestones, a board, and business numbers that agents read from sources you connect. Without a source it says "No data yet".
+- **Preview Studio:** look at pages, images and videos the agents made, and send your remarks back.
+- **Doctor:** checks your setup and suggests fixes that you confirm.
 
----
+## Good to know
 
-## Exhaustive Documentation (Built for Humans &amp; Autonomous AI Agents)
+- Natero uses the quota of your CLIs. A team of four uses more than one agent.
+- Agents that may write files start with their CLI's permission prompts switched off, except on CommandCode. Set an agent to read-only, or switch this off in Studio, to be asked.
+- The Windows files are not code-signed, so SmartScreen shows a warning. There is no macOS build.
+- A project without Git works, but tickets then share one folder and there is nothing to merge.
 
-- [Documentation Home &amp; Architecture Map](docs/index.md)
-- [3-Minute Quickstart](docs/getting-started.md)
-- [CommandCode CLI &amp; OmniRoute 5-State Failover](docs/guides/commandcode-and-failover.md)
-- [OPC Business Cockpit, Tufte SVG Charts &amp; Ads/Revenue MCP](docs/guides/ads-and-business-mcp.md)
-- [Knowledge Vault](docs/guides/knowledge-vault.md)
-- [Tools &amp; Ecosystem Hub (Figma, Penpot, Jira, Linear, Argo CD, Grafana, Custom MCP)](docs/guides/tools-hub.md)
-- [Cross-Role Preview Studio (Photo, Video &amp; Live Web)](docs/guides/preview-studio.md)
-- [State Machines &amp; Architectural Invariants Reference](docs/guides/state-machines.md)
-- [CLI (`natero-ctl`), 22 MCP Tools &amp; Environment Reference](docs/reference/env-and-mcp.md)
-- [Troubleshooting &amp; Self-Healing Doctor Runbook](docs/troubleshooting.md)
-- [Live Multi-Page Docs Book (`natero.web.id/docs`)](https://natero.web.id/docs/) · [LLM Discovery Index (`llms.txt`)](llms.txt)
+## Documentation
 
-## License
+- [Getting started](docs/getting-started.md) and [your first project](docs/tutorials/01-first-multi-agent-project.md)
+- [Working with a team](docs/guides/multi-agent-workflows.md), [shared context](docs/guides/shared-context.md), [knowledge vault](docs/guides/knowledge-vault.md)
+- [CLIs, models and quota](docs/guides/commandcode-and-failover.md), [business numbers](docs/guides/ads-and-business-mcp.md), [tools](docs/guides/tools-hub.md), [previews](docs/guides/preview-studio.md)
+- [Commands, MCP tools and variables](docs/reference/env-and-mcp.md), [states](docs/guides/state-machines.md), [troubleshooting](docs/troubleshooting.md), [FAQ](docs/faq.md)
+- [Changelog](CHANGELOG.md) and [llms.txt](llms.txt) for AI assistants
 
-**Apache-2.0** — 100% free and open source forever. Zero cloud subscriptions, zero forced accounts, zero telemetry.
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Natero is licensed under [Apache-2.0](LICENSE).

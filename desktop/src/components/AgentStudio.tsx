@@ -448,7 +448,7 @@ export const AgentStudio: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label>OmniRoute / 9Router Local Endpoint</label>
+                <label>Local router address (OmniRoute or 9Router)</label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
                     className="input mono"

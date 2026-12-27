@@ -1,6 +1,22 @@
-# CommandCode CLI & Zero-Downtime OmniRoute / 9Router Failover
+# CLIs, models and quota
 
-Natero `v2.2.0` ships first-class support for **CommandCode CLI (`cmd`)** alongside **OpenCode**, **Antigravity (`agy`)**, **Claude Code**, **Codex**, and **22+ additional AI CLIs**, backed by a deterministic **5-state model & provider failover router** (`desktop/electron/cli/model-failover-router.cjs`).
+Natero runs AI CLIs that are installed on your computer. This page describes how it chooses models, what happens when a quota ends, and the details for CommandCode and OmniRoute.
+
+## Models
+
+The model field in **Studio** and in the Setup Architect lists what the CLI offers on your account (Antigravity, CommandCode and OpenCode). A name that the CLI does not know is refused with suggestions, before the agent starts.
+
+## When a quota ends
+
+Natero recognises the message of the CLI, marks the agent as **Out of quota**, and offers **Switch CLI**. The agent continues on the next CLI in its list with the same ticket, the same folder, a summary of the project, and the last lines of its screen. In **Studio** you can let an agent switch by itself.
+
+## Permissions on CommandCode
+
+Natero writes rules to `.commandcode/settings.local.json` in the agent's folder. Reading, tests and local commits run without asking. `git push` always asks. `.env` and key files are refused. Each agent has its own conversation.
+
+## CommandCode and OmniRoute in detail
+
+Natero supports **CommandCode CLI (`cmd`)** alongside **OpenCode**, **Antigravity (`agy`)**, **Claude Code**, **Codex**, and **22+ additional AI CLIs**, backed by a deterministic **5-state model & provider failover router** (`desktop/electron/cli/model-failover-router.cjs`).
 
 This reference is written for both One-Person Company (OPC) founders and autonomous AI agents configuring or debugging Natero without prior context.
 
@@ -8,7 +24,7 @@ This reference is written for both One-Person Company (OPC) founders and autonom
 
 Natero automatically detects `cmd` in `PATH` (or via a custom executable override in **Studio**) and configures it as a Tier-A engineering & growth runtime.
 
-| Property | Exact Natero `v2.2.0` Value |
+| Property | Value |
 | --- | --- |
 | Provider ID | `commandcode` |
 | Binary / Alias | `cmd` |

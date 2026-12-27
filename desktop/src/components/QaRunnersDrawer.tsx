@@ -144,13 +144,12 @@ export const QaRunnersDrawer: React.FC<Props> = ({
   };
 
   return (
-    <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="QA, CI & Enterprise Integrations Hub" onClick={onClose}>
+    <div className="m3-backdrop" role="dialog" aria-modal="true" aria-label="Checks and integrations" onClick={onClose}>
       <div className="m5-modal-card" style={{ maxWidth: 860 }} onClick={(e) => e.stopPropagation()}>
         <div className="m5-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <MonitorPlay size={18} color="var(--accent)" aria-hidden={true} />
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>QA, CI/CD &amp; Enterprise Integrations Hub</h2>
-            <span className="mini-chip">Zero-Read Brokers</span>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Checks and integrations</h2>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close QA and Enterprise Hub">
             <X size={16} />
@@ -261,7 +260,7 @@ export const QaRunnersDrawer: React.FC<Props> = ({
         {tab === 'enterprise' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-              Active Zero-Read Secret Brokers: <span className="mono">{brokers.join(', ') || '8 adapters ready'}</span>
+              Supported secret managers: <span className="mono">{brokers.join(', ') || 'none found'}</span>
             </div>
             <div className="ent-grid">
               {integrations.map((intg) => (

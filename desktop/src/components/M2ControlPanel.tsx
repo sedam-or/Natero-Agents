@@ -226,7 +226,7 @@ export function M2ControlPanel({ onClose }: Props) {
               <div className="m2-banner ok">
                 <KeyRound size={14} />
                 <div>
-                  <strong>Zero-Read Secret Broker Architecture</strong>
+                  <strong>How secrets are handled</strong>
                   <div className="m2-subtext">
                     Secrets are injected ephemerally into sanitized child environments and masked in stdout/stderr/MCP/logs (raw, URL-encoded, Base64, token regexes). Never written to disk.
                   </div>

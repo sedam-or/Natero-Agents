@@ -137,7 +137,7 @@ export const MailInbox: React.FC<Props> = ({
             <div className="field">
               <label>From</label>
               <select className="select" value={from} onChange={(e) => setFrom(e.target.value)}>
-                <option value="Boss">Boss (Human)</option>
+                <option value="Boss">You</option>
                 {room.agents.map((a) => (
                   <option key={a.id} value={a.name}>
                     {a.name}

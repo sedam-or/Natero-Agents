@@ -144,7 +144,7 @@ const MinimalDonutSvg: React.FC<{
                 fill="none"
                 stroke={s.color}
                 strokeWidth="14"
-                strokeDasharray={`${dash} ${circ - dash}`}
+                strokeDasharray={frac === 1 ? undefined : `${Math.max(0, dash - 2)} ${circ - Math.max(0, dash - 2)}`}
                 strokeDashoffset={-offset}
                 transform="rotate(-90 64 64)"
               />
@@ -428,12 +428,12 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             <div className="opc-empty-guide">
               <strong>No visitor numbers yet</strong>
               <ol>
-                <li>Connect <b>Google Analytics 4 MCP</b> (`uvx analytics-mcp`) or <b>PostHog MCP</b> in Hub → Tools.</li>
-                <li>Connect <b>Stripe MCP</b> (restricted read-only key) for verified paid conversions.</li>
+                <li>Connect <b>Google Analytics 4</b> or <b>PostHog</b> in Hub → Tools.</li>
+                <li>Connect <b>Stripe</b> with a read-only key to count payments.</li>
                 <li>Ask an agent, for example: “Read last week's visits, signups and payments and record them.”</li>
               </ol>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenToolsHub('ga4')}>
-                Connect GA4 / PostHog MCP <ArrowRight size={12} />
+                Connect a source <ArrowRight size={12} />
               </button>
             </div>
           )}
@@ -477,16 +477,16 @@ export const OpcInsightsDashboard: React.FC<Props> = ({
             <div className="opc-empty-guide">
               <strong>No ad numbers yet</strong>
               <ol>
-                <li>Enable <b>Meta Ads MCP</b> (Official `mcp.facebook.com/ads` or Pipeboard 11-platform).</li>
-                <li>Enable <b>Google Ads MCP</b> (`googleads/google-ads-mcp` GAQL read-only + Propose→Confirm).</li>
+                <li>Connect <b>Meta Ads</b> in Hub → Tools.</li>
+                <li>Connect <b>Google Ads</b>, which starts with read-only access.</li>
                 <li>Then ask an agent to read the ad sets and record them. Budgets never change without your approval.</li>
               </ol>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenToolsHub('meta_ads')}>
-                  <Sparkles size={12} /> Connect Meta Ads MCP
+                  <Sparkles size={12} /> Connect Meta Ads
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => onOpenToolsHub('google_ads')}>
-                  Connect Google Ads MCP
+                  Connect Google Ads
                 </button>
               </div>
             </div>
