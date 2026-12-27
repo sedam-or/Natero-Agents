@@ -145,6 +145,10 @@ jobs:
         run: npm run test:coverage
       - name: Build renderer bundle
         run: npm run build:renderer
+      - name: Drive the real window end to end
+        run: |
+          node node_modules/electron/install.js
+          xvfb-run -a npm run test:e2e
       - name: Enforce renderer bundle size budget
         working-directory: .
         run: node scripts/check-bundle-budget.mjs

@@ -374,7 +374,7 @@ export const TeamSetupWizard: React.FC<Props> = ({
                           alignItems: 'center',
                           gap: 6,
                           fontWeight: 600,
-                          fontSize: 12.2,
+                          fontSize: 12,
                         }}
                       >
                         <span className="mini-dot" style={{ background: role.color }} />
@@ -562,12 +562,12 @@ export const TeamSetupWizard: React.FC<Props> = ({
                                     Ready
                                   </span>
                                 ) : (
-                                  <span style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
+                                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                                     missing
                                   </span>
                                 )}
                               </div>
-                              <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                                 {p.binary}
                               </span>
                             </button>

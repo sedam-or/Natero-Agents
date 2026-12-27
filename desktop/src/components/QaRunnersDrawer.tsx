@@ -191,12 +191,12 @@ export const QaRunnersDrawer: React.FC<Props> = ({
               {tools.map((t) => (
                 <div key={t.id} className="m5-runner-item">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontWeight: 600, fontSize: 12.2, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <span style={{ fontWeight: 600, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <Terminal size={12} /> {t.label}
                     </span>
                     <span className={`mini-chip ${t.available ? 'live' : ''}`}>{t.available ? 'ready' : 'missing'}</span>
                   </div>
-                  <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                  <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
                     {t.version || `${t.category} CLI not found in PATH`}
                   </div>
                 </div>
@@ -275,7 +275,7 @@ export const QaRunnersDrawer: React.FC<Props> = ({
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
                     {intg.lastMessage}
                   </div>
-                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
                     Human-gated: <span className="mono">{intg.humanGatedActions.join(', ')}</span>
                   </div>
                   {editingIntgId === intg.id ? (
@@ -331,10 +331,10 @@ export const QaRunnersDrawer: React.FC<Props> = ({
               {runners.map((r) => (
                 <div key={r.id} className="m5-runner-item">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <span style={{ fontWeight: 600, fontSize: 12.2 }}>{r.label}</span>
+                    <span style={{ fontWeight: 600, fontSize: 12 }}>{r.label}</span>
                     <span className={`mini-chip ${r.available ? 'live' : ''}`}>{r.available ? 'ready' : 'missing'}</span>
                   </div>
-                  <p style={{ fontSize: 11.2, color: 'var(--text-secondary)', margin: '4px 0 0' }}>{r.description}</p>
+                  <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: '4px 0 0' }}>{r.description}</p>
                 </div>
               ))}
             </div>

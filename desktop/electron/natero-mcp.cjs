@@ -652,7 +652,7 @@ const TOOLS = [
   },
   {
     name: 'failover_status',
-    description: 'Inspect live OmniRoute / 9Router circuit-breaker route states (CLOSED, DEGRADED, OPEN_COOLDOWN, HALF_OPEN_PROBE, EXHAUSTED_ALL).',
+    description: 'Show for each agent which CLI it runs on, its backup CLIs in order, and which CLIs ran out of quota since Natero started.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {

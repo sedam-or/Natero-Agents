@@ -26,7 +26,6 @@ import {
   Search,
   Shield,
   Sliders,
-  Smartphone,
   Square,
   Sun,
   Terminal,
@@ -70,7 +69,6 @@ import {
 import { getRoleAvatarUrl } from './utils/roleAvatar';
 import { SetupArchitectPane } from './components/SetupArchitectPane';
 import { QaRunnersDrawer } from './components/QaRunnersDrawer';
-import { M6RemoteDrawer } from './components/M6RemoteDrawer';
 import { CommandCenterPane } from './components/CommandCenterPane';
 import { TooltipProvider } from './components/TooltipProvider';
 import { RecoveryScreen, RoleImportDialog, SafetyBanners } from './components/SafetyPanels';
@@ -168,7 +166,6 @@ export default function App() {
   const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
-  const [remoteOpen, setRemoteOpen] = useState(false);
   const [reviews, setReviews] = useState<DiversityReviewItem[]>(INITIAL_REVIEWS);
   const [ledger, setLedger] = useState<LedgerDecisionEntry[]>(INITIAL_LEDGER);
   const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
@@ -1640,17 +1637,6 @@ export default function App() {
                     className="topbar-more-item"
                     onClick={() => {
                       setMoreMenuOpen(false);
-                      setRemoteOpen(true);
-                    }}
-                  >
-                    <Smartphone size={13} color="var(--accent)" /> Remote &amp; Mobile
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="topbar-more-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
                       setSetupJourneyId(null);
                       setSetupOpen(true);
                     }}
@@ -1703,7 +1689,7 @@ export default function App() {
                         >
                           <Code2 size={12} />
                           <span>{ide.label}</span>
-                          <span className="mono" style={{ marginLeft: 'auto', opacity: 0.65, fontSize: 10 }}>
+                          <span className="mono" style={{ marginLeft: 'auto', opacity: 0.65, fontSize: 11 }}>
                             {ide.binary}
                           </span>
                         </button>
@@ -1757,11 +1743,11 @@ export default function App() {
                 const now = new Date().toISOString();
                 const item: TaskItem = {
                   id: crypto.randomUUID(),
-                  ticket_id: `GTM-CFI-${String(activeRoom.tasks.length + 1).padStart(2, '0')}`,
+                  ticket_id: `ADS-${String(activeRoom.tasks.length + 1).padStart(2, '0')}`,
                   milestone_id: activeRoom.milestones?.[0]?.id || null,
                   sprint_label: `S${activeRoom.sprint_number || 1}`,
-                  title: `Refresh fatigued creative: ${entity}`,
-                  description: `Creative Fatigue Index reached ${(cfi * 100).toFixed(0)}%. Produce 2 fresh hook variations and deliver assets to Preview Studio.`,
+                  title: `Make new versions of the ad: ${entity}`,
+                  description: `People respond to this ad less than before (fatigue ${(cfi * 100).toFixed(0)}%). Make two new versions and put them in Preview Studio.`,
                   status: 'todo',
                   assigned_agent_id: activeRoom.agents.find((a) => a.division === 'business' || /growth|design/i.test(a.role))?.id || null,
                   cycle_count: 0,
@@ -2249,8 +2235,7 @@ export default function App() {
                 !setupOpen &&
                 !ledgerOpen &&
                 !architectOpen &&
-                !qaOpen &&
-                !remoteOpen
+                !qaOpen
               }
               onNotify={notify}
             />
@@ -2436,15 +2421,6 @@ export default function App() {
         onClose={() => setQaOpen(false)}
       />
 
-      <M6RemoteDrawer
-        open={remoteOpen}
-        workspacePath={activeRoom.workspace_path}
-        projectName={activeRoom.name}
-        agents={activeRoom.agents}
-        statusByAgent={statusByAgent}
-        onNotify={notify}
-        onClose={() => setRemoteOpen(false)}
-      />
 
       {delegationToast && (
         <div className="delegation-toast">

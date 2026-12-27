@@ -684,7 +684,7 @@ export const CommandCenterPane: React.FC<Props> = ({
                             </div>
                           ))}
                           {ms.proposed_tasks!.length > 4 && (
-                            <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                               +{ms.proposed_tasks!.length - 4} more tasks
                             </div>
                           )}
@@ -773,7 +773,7 @@ export const CommandCenterPane: React.FC<Props> = ({
                           <span className={`mini-chip ${rep.verdict === 'approve' ? 'live' : 'warn'}`}>
                             {rep.verdict}
                           </span>
-                          <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                             {formatRelativeTime(rep.created_at)}
                           </span>
                         </div>

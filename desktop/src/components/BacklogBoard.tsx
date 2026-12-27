@@ -550,7 +550,7 @@ export const BacklogBoard: React.FC<Props> = ({
                               <button
                                 type="button"
                                 className="btn btn-sm"
-                                style={{ fontSize: 10.5, padding: '2px 7px' }}
+                                style={{ fontSize: 11, padding: '2px 7px' }}
                                 onClick={() =>
                                   onEscalateTaskDecision(
                                     task.id,
@@ -576,7 +576,7 @@ export const BacklogBoard: React.FC<Props> = ({
                             {assigned ? (
                               <span className="mini-chip">{assigned.name}</span>
                             ) : (
-                              <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Unassigned</span>
+                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Unassigned</span>
                             )}
                             <button
                               type="button"

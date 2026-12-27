@@ -291,7 +291,7 @@ export const AgentStudio: React.FC<Props> = ({
           <div className="natero-orient-left">
             <Sparkles size={14} />
             <span>
-              <strong>Agent Studio Guide (Full Agnostic Control):</strong> Configure Persona, System Prompt ({bootTokens.toLocaleString()} tok), Division Bulkhead, CLI Engine (incl. <strong>CommandCode CLI</strong>), and <strong>OmniRoute/9Router Auto-Switch Failover</strong>. Changes save live; restart any active CLI session to load updated boot prompts.
+              Set what this agent does, which CLI and model it runs on, and what it may touch. Changes are saved as you type. A running agent picks them up after a restart.
             </span>
           </div>
           <button type="button" className="natero-orient-close" onClick={closeShowStudioGuide}>
@@ -593,10 +593,10 @@ export const AgentStudio: React.FC<Props> = ({
                           Ready
                         </span>
                       ) : (
-                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>missing</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>missing</span>
                       )}
                     </div>
-                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                       {p.binary}
                     </span>
                   </button>
@@ -1381,7 +1381,7 @@ export const AgentStudio: React.FC<Props> = ({
                         <Trash2 size={12} />
                       </button>
                     </div>
-                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 12.2 }}>{n.content}</div>
+                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{n.content}</div>
                   </div>
                 ))}
               </div>

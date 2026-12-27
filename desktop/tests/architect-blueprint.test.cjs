@@ -311,3 +311,15 @@ test('an agent without a wing is placed by its role', () => {
   assert.equal(res.ok, true, JSON.stringify(res.errors));
   assert.deepEqual(res.value.agents.map((a) => a.scope.wing), ['executive', 'development', 'qa', 'custom']);
 });
+
+test('proposed tasks can wait for earlier ones, and nothing else', () => {
+  const agents = [{ action: 'create', name: 'Dev', role: 'backend', provider: 'antigravity', system_prompt: 'x' }];
+  const plan = (tasks) => ({ schemaVersion: 1, summary: 'T', agents, tasks });
+  const good = plan([{ title: 'Build' }, { title: 'Test', depends_on: ['build'] }]);
+  const applied = applyBlueprintToRoom({ ...BASE_ROOM, agents: [] }, good, { approved: true });
+  assert.equal(applied.ok, true, applied.error);
+  const [build, check] = applied.room.tasks;
+  assert.deepEqual(check.depends_on, [build.id]);
+  assert.equal(validateBlueprint(plan([{ title: 'Test', depends_on: ['Build'] }, { title: 'Build' }])).ok, false);
+  assert.equal(validateBlueprint(plan([{ title: 'Test', depends_on: ['Test'] }])).ok, false);
+});

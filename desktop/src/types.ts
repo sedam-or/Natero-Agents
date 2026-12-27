@@ -61,7 +61,7 @@ export interface ArchitectBlueprint {
   relations?: ArchitectRelation[];
   agents: ArchitectBlueprintAgent[];
   shared_memory: Array<{ key: string; content: string; tags?: string[] }>;
-  tasks: Array<{ title: string; description: string; assign_to?: string }>;
+  tasks: Array<{ title: string; description: string; assign_to?: string; depends_on?: string[] }>;
 }
 
 export interface ArchitectExecutiveSummaryComputed {
