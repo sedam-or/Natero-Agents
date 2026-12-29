@@ -173,6 +173,24 @@ function recordCheck(room, task, input, agent, now = new Date().toISOString()) {
 }
 
 /** Refuses review until the checks are there. The user can always decide otherwise in the app. */
+/** After a passed check: who has to know, so a ticket with several checks does not stop after the first. */
+function afterPass(room, task, checkedBy) {
+  const label = task.ticket_id || task.id;
+  const next = openChecks(task)[0];
+  if (!next) {
+    const maker = (room.agents || []).find((a) => a.id === (task.maker_agent_id || task.assigned_agent_id));
+    return maker ? { agent: maker, onlyIfRunning: true, text: `All checks of ${label} passed. If the ticket has steps left that waited for them, do those now. If not, there is nothing to do.` } : null;
+  }
+  const who = checkersFor(room, task, next.id);
+  // The same person may do several checks; the answer to this call already tells them what is open.
+  if (who.some((a) => a.id === checkedBy?.id)) return null;
+  if (who.length === 0) return { user: `Nobody on the team can do the ${CHECKS[next.id].label} check. Check it yourself, or add an agent for it.` };
+  return {
+    agent: who[0],
+    text: `${label} now waits for your ${CHECKS[next.id].label} check. ${CHECKS[next.id].proof} Record it with the Natero tool tasks_check: ticket "${label}", check "${next.id}", verdict "pass" with evidence, or "fail" with a note.`,
+  };
+}
+
 function gate(room, task, agent) {
   const open = openChecks(task);
   if (!agent || open.length === 0) return { ok: true };
@@ -203,4 +221,4 @@ function briefLines(agent, task = null) {
 
 const view = () => DIVISIONS.map(({ match, ...d }) => d);
 
-module.exports = { DIVISIONS, CHECKS, divisionFor, checksFor, openChecks, checkersFor, recordCheck, gate, briefLines, view };
+module.exports = { DIVISIONS, CHECKS, divisionFor, checksFor, openChecks, checkersFor, recordCheck, afterPass, gate, briefLines, view };

@@ -108,3 +108,26 @@ test('a ticket that had gone quiet is watched again once an agent writes about i
   assert.equal(stuck.task.stalled_at, null);
   assert.equal(stuck.task.blocked_reason, 'Needs a login.');
 });
+
+test('a ticket with two checks goes on to the second checker, then back to its maker', () => {
+  const { holderOf } = require('../electron/orchestration/stall-watch.cjs');
+  const agents = [
+    { id: 'm', name: 'Rani', role: 'growth marketing' },
+    { id: 'l', name: 'Sinta', role: 'legal' },
+    { id: 'b', name: 'Tari', role: 'brand design' },
+  ];
+  const t = { id: 't', ticket_id: 'KS-1', status: 'in-progress', assigned_agent_id: 'm', maker_agent_id: 'm', checks: d.checksFor({ title: 'Kampanye iklan' }), handoff_history: [{ fromAgent: 'Rani', toAgent: 'Sinta', timestamp: '2026-12-29T00:00:00Z', status: 'delivered' }] };
+  const r = { agents, tasks: [t] };
+  assert.equal(holderOf(r, t).name, 'Sinta');
+  assert.equal(d.recordCheck(r, t, { check: 'claims', verdict: 'pass', evidence: ['harga.csv'] }, agents[1], '2026-12-29T00:01:00Z').ok, true);
+  const next = d.afterPass(r, t, agents[1]);
+  assert.equal(next.agent.name, 'Tari');
+  assert.match(next.text, /check "brand"/);
+  assert.equal(holderOf(r, t).name, 'Tari', 'the watch follows the ticket');
+  d.recordCheck(r, t, { check: 'brand', verdict: 'pass', evidence: ['panduan.md'] }, agents[2], '2026-12-29T00:02:00Z');
+  const done = d.afterPass(r, t, agents[2]);
+  assert.equal(done.agent.name, 'Rani');
+  assert.equal(done.onlyIfRunning, true);
+  const alone = { ...t, checks: d.checksFor({ title: 'Kampanye iklan' }) };
+  assert.match(d.afterPass({ agents: agents.slice(0, 1) }, alone, null).user, /Nobody on the team/);
+});

@@ -16,7 +16,13 @@ function holderOf(room, task) {
   const byName = (n) => (room.agents || []).find((a) => a.name.toLowerCase() === String(n || '').toLowerCase());
   const last = (task.handoff_history || []).filter((h) => h.status !== 'quarantined').at(-1);
   const failedAfter = last && (task.checks || []).some((c) => c.status === 'failed' && c.at > last.timestamp);
-  if (last && !failedAfter && openChecks(task).length) return byName(last.toAgent) || null;
+  const open = openChecks(task);
+  if (last && !failedAfter && open.length) {
+    const receiver = byName(last.toAgent);
+    const didTheirs = receiver && (task.checks || []).some((c) => c.status === 'passed' && c.by_id === receiver.id && c.at > last.timestamp);
+    const next = checkersFor(room, task, open[0].id);
+    return didTheirs && !next.some((a) => a.id === receiver.id) ? next[0] || null : receiver || null;
+  }
   return (room.agents || []).find((a) => a.id === task.assigned_agent_id) || null;
 }
 

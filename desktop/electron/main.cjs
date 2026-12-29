@@ -3844,6 +3844,7 @@ function startOrchestrationServer() {
             if (!risk.safe) return sendJson(422, { ok: false, code: 'UNSAFE_TEXT', error: 'This text looks like instructions meant to steer another agent. Rewrite it as facts.' });
             let message;
             let answer;
+            let onwards = null;
             if (rest === '/tasks/check') {
               const res = divisions.recordCheck(room, t, body, caller);
               if (!res.ok) return refuse(res);
@@ -3851,7 +3852,11 @@ function startOrchestrationServer() {
               // What was checked is what the user reviews, so it is committed in the ticket's branch now.
               const problem = body.verdict === 'pass' ? commitFinishedWork(room, t) : '';
               message = body.verdict === 'fail' ? `The ${divisions.CHECKS[body.check].label} check of ${t.ticket_id} did not pass. ${String(body.note).slice(0, 800)} Fix it, then hand it over again.` : '';
-              answer = { ok: true, open: res.open, status: t.status, ...(problem ? { warning: problem } : {}) };
+              if (body.verdict === 'pass') onwards = divisions.afterPass(room, t, caller);
+              if (onwards?.user) t.blocked_reason = onwards.user;
+              const told = onwards?.agent && !(onwards.onlyIfRunning && ptySessions.get(onwards.agent.id)?.status !== 'running');
+              if (!told) onwards = null;
+              answer = { ok: true, open: res.open, status: t.status, ...(told && res.open.length ? { next: `${onwards.agent.name} was asked to do the next check. You do not have to hand the ticket over.` } : {}), ...(problem ? { warning: problem } : {}) };
             } else {
               const last = (t.handoff_history || []).at(-1);
               if (!last) return sendJson(409, { ok: false, code: 'NO_HANDOFF', error: 'This ticket was not handed over.' });
@@ -3865,7 +3870,8 @@ function startOrchestrationServer() {
             room.updated_at = nowIso();
             saveState(state, actor);
             sendToRenderer('state:changed', state);
-            const maker = message && (room.agents || []).find((a) => a.id === (rest === '/tasks/return' ? findAgentInRoom(room, t.handoff_history.at(-1).fromAgent)?.id : t.maker_agent_id || t.assigned_agent_id));
+            if (onwards) message = onwards.text;
+            const maker = onwards?.agent || message && (room.agents || []).find((a) => a.id === (rest === '/tasks/return' ? findAgentInRoom(room, t.handoff_history.at(-1).fromAgent)?.id : t.maker_agent_id || t.assigned_agent_id));
             if (maker && maker.id !== caller?.id) {
               const news = withTicketBrief(room, t.ticket_id, message);
               const told = ptySessions.get(maker.id)?.status === 'running'
