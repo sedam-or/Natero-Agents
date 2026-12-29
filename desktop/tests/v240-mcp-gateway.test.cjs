@@ -113,7 +113,7 @@ test('only agents with the right role see or call the connection', async (t) => 
 
 test('addresses named by a server cannot lead into the local network', async () => {
   for (const ip of ['10.0.0.1', '127.0.0.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:192.168.1.1', '100.64.0.1']) assert.equal(isPrivateAddress(ip), true, ip);
-  assert.equal(isPrivateAddress('93.184.216.34'), false);
+  assert.equal(isPrivateAddress('203.0.113.10'), false);
   const calls = [];
   const f = createGuardedFetch({ fetchFn: async (u) => calls.push(String(u)), lookup: async () => [{ address: '10.0.0.5' }] });
   await assert.rejects(f('https://rebind.example/x'), /private network/);
