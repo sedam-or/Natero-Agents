@@ -3846,7 +3846,7 @@ function startOrchestrationServer() {
             sendToRenderer('state:changed', state);
             const maker = message && (room.agents || []).find((a) => a.id === (rest === '/tasks/return' ? findAgentInRoom(room, t.handoff_history.at(-1).fromAgent)?.id : t.maker_agent_id || t.assigned_agent_id));
             if (maker && maker.id !== caller?.id) {
-              deliverTicketWork(room, maker, t.ticket_id, withTicketBrief(room, t.ticket_id, message)).catch((err) => console.error(`[Natero] ${maker.name} was not told about ${t.ticket_id}: ${err.message}`));
+              deliverTicketWork(room, maker, t.ticket_id, withTicketBrief(room, t.ticket_id, message)).catch((err) => console.error('[Natero] An agent was not told about its ticket:', String(err.message).replace(/[\r\n]+/g, ' ')));
             }
             return sendJson(200, answer);
           }
@@ -4043,7 +4043,13 @@ function startOrchestrationServer() {
           }
 
           if (rest === '/render' && req.method === 'POST') {
-            pageRenderer ||= createPageRenderer({ BrowserWindow, session: require('electron').session, findFfmpeg: () => resolveBinary('ffmpeg') });
+            pageRenderer ||= createPageRenderer({
+              BrowserWindow,
+              session: require('electron').session,
+              hasFfmpeg: () => Boolean(resolveBinary('ffmpeg')),
+              // The renderer cannot start programs. It gets this one, without a shell.
+              startFfmpeg: (args) => spawn(resolveBinary('ffmpeg'), args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true }),
+            });
             // An agent in its own branch renders there, so its files land in its own work.
             const own = sessionAuth.isHeadlessTest ? null : ptySessions.get(sessionAuth.agentId)?.cwd;
             const res = await pageRenderer(own || room.workspace_path, body);

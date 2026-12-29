@@ -144,3 +144,9 @@ test('every tool Natero offers can be used by someone, except the user\'s own de
   assert.deepEqual(offered.filter((n) => !TOOL_PRESETS.coordinator.includes(n)), ['milestones_approve']);
   for (const preset of ['read-only-reviewer', 'scoped-ic', 'coordinator']) assert.ok(TOOL_PRESETS[preset].includes('connections_call'), preset);
 });
+
+test('natero-ctl without a command explains how it is used', async () => {
+  const { runCli } = require('../electron/natero-ctl.cjs');
+  await assert.rejects(runCli([]), /Usage: natero-ctl tool list/);
+  await assert.rejects(runCli(['tasks']), /Usage: natero-ctl tool list/);
+});

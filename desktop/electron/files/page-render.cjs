@@ -8,7 +8,6 @@
  * does not depend on its speed. FFmpeg makes the file; it is used when installed, not shipped.
  */
 
-const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
@@ -63,15 +62,14 @@ const frameScript = (t) => `(async () => {
   await new Promise((r) => requestAnimationFrame(() => r()));
 })()`;
 
-function createPageRenderer({ BrowserWindow, session, findFfmpeg }) {
+function createPageRenderer({ BrowserWindow, session, startFfmpeg, hasFfmpeg }) {
   let busy = Promise.resolve();
   let count = 0;
 
   async function render(workspaceRoot, input) {
     const job = validate(workspaceRoot, input);
     if (!job.ok) return job;
-    const ffmpeg = job.format === 'mp4' ? findFfmpeg() : null;
-    if (job.format === 'mp4' && !ffmpeg) return { ok: false, error: 'FFmpeg is needed for a video and is not installed. PNG and PDF work without it.' };
+    if (job.format === 'mp4' && !hasFfmpeg()) return { ok: false, error: 'FFmpeg is needed for a video and is not installed. PNG and PDF work without it.' };
 
     const own = session.fromPartition(`page-render-${process.pid}-${(count += 1)}`, { cache: false });
     const root = fs.realpathSync(workspaceRoot);
@@ -118,7 +116,7 @@ function createPageRenderer({ BrowserWindow, session, findFfmpeg }) {
         const size = job.paper || { width: job.width / 96, height: job.height / 96 };
         fs.writeFileSync(job.out, await wc.printToPDF({ pageSize: size, printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, preferCSSPageSize: !job.paper, generateTaggedPDF: true }));
       } else if (job.format === 'mp4') {
-        await video(job, ffmpeg, wc, shot);
+        await video(job, wc, shot);
       } else {
         if (Number(input.at) > 0) await wc.executeJavaScript(frameScript(Number(input.at)));
         fs.writeFileSync(job.out, await shot(job.format === 'jpg' ? 'jpeg' : 'png'));
@@ -137,13 +135,13 @@ function createPageRenderer({ BrowserWindow, session, findFfmpeg }) {
     }
   }
 
-  async function video(job, ffmpeg, wc, shot) {
+  async function video(job, wc, shot) {
     const args = ['-y', '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(job.fps), '-i', 'pipe:0'];
     if (job.audio) args.push('-i', job.audio);
     args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart');
     if (job.audio) args.push('-c:a', 'aac', '-b:a', '192k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,apad', '-ar', '48000');
     args.push('-t', String(job.seconds), job.out);
-    const proc = spawn(ffmpeg, args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+    const proc = startFfmpeg(args);
     let tail = '';
     proc.stderr.on('data', (d) => {
       tail = (tail + d).slice(-400);

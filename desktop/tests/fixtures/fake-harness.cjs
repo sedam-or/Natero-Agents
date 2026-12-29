@@ -4,7 +4,11 @@ const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const [cli, state, ...args] = process.argv.slice(2);
 const out = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
-const save = (a) => fs.writeFileSync(state, JSON.stringify([...(fs.existsSync(state) ? JSON.parse(fs.readFileSync(state, 'utf8')) : []), a]));
+const saved = [];
+const save = (a) => {
+  saved.push(a);
+  fs.writeFileSync(state, JSON.stringify(saved));
+};
 const tools = { list_campaigns: { name: 'list_campaigns', inputSchema: { type: 'object' } }, create_campaign: { name: 'create_campaign', inputSchema: { type: 'object' } } };
 if (cli === 'codex') {
   require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {

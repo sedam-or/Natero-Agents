@@ -214,7 +214,7 @@ function callTool(name, json, env) {
 async function runCli(argv = process.argv.slice(2), env = process.env) {
   const [group, action, ...rest] = argv;
   if (!group) {
-    throw new Error('Usage: natero-ctl tool list, natero-ctl tool <name> '<json>', or natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]');
+    throw new Error("Usage: natero-ctl tool list, natero-ctl tool <name> '<json>', or natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]");
   }
   const roomId = String(env.NATERO_ROOM_ID || '').trim();
   const prefix = roomId ? `/api/rooms/${encodeURIComponent(roomId)}` : '';
@@ -250,7 +250,7 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
     return apiCall('POST', `${prefix}/knowledge/search`, { query: q, limit: Number(parseFlag(rest, '--limit', '8')) || 8 }, env);
   }
   if (!action && group !== 'context') {
-    throw new Error('Usage: natero-ctl tool list, natero-ctl tool <name> '<json>', or natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]');
+    throw new Error("Usage: natero-ctl tool list, natero-ctl tool <name> '<json>', or natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]");
   }
 
   if (group === 'agents') {
