@@ -512,7 +512,7 @@ test('real window: delegated tickets are worked on in their own folder, never in
   git('commit', '-q', '--allow-empty', '-m', 'start');
   fs.writeFileSync(
     path.join(bin, 'claude'),
-    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nlog='${dir}/'"$NATERO_AGENT_NAME"'.log'\nprintf 'cred=%s %s\\ncwd=%s\\n' "$NATERO_AGENT_TOKEN" "$NATERO_CTL_SOCKET" "$PWD" >> "$log"\necho '> ready'\nwhile IFS= read -r line; do printf 'TYPED %s\\n' "$line" >> "$log"; done\n`,
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nlog='${dir}/'"$NATERO_AGENT_NAME"'.log'\nprintf 'cred=%s %s\\ncwd=%s\\n' "$NATERO_AGENT_TOKEN" "$NATERO_CTL_SOCKET" "$PWD" >> "$log"\nprintf 'args=%s\\n' "$*" >> "$log"\necho '> ready'\nwhile IFS= read -r line; do printf 'TYPED %s\\n' "$line" >> "$log"; done\n`,
     { mode: 0o755 }
   );
   const agent = (id, name, coordinator) => ({
@@ -545,6 +545,9 @@ test('real window: delegated tickets are worked on in their own folder, never in
   assert.equal(next.body.status, 'queued');
   await until('second folder', () => fs.readFileSync(log('Dev'), 'utf8').includes(`cwd=${path.join(project, '.worktrees', 'DEM-S1-02')}\n`));
   assert.ok(!fs.readFileSync(log('Dev'), 'utf8').includes(`cwd=${project}\n`));
+  // Files from the user stay in the project folder, and the agent may open them from its own.
+  assert.ok(fs.readFileSync(log('Dev'), 'utf8').includes(`--add-dir=${path.join(project, '.natero', 'files')} `));
+  assert.ok(!fs.readFileSync(log('Lead'), 'utf8').includes('--add-dir'));
   assert.deepEqual(app.pageErrors, []);
 });
 

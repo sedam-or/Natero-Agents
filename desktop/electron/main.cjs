@@ -1817,6 +1817,21 @@ function buildBootSystemPrompt(room, agent, ticketRef = null) {
 }
 
 /**
+ * An agent that works in a ticket's folder may open what the user attached without asking each time.
+ * The files lie in the project folder, which the CLI otherwise treats as somewhere else.
+ */
+function filesDirFor(room, cwd) {
+  if (!room.workspace_path || path.resolve(cwd) === path.resolve(room.workspace_path)) return null;
+  const dir = path.join(room.workspace_path, attachments.DIR);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Build real interactive CLI argv including Default Turbo Mode ON, native MCP injection,
  * --add-dir context, and automatic session resume.
  */
@@ -1827,6 +1842,7 @@ function buildInteractiveCmd(room, agent, opts) {
     sysPrompt,
     promptFile,
     agyContextDir = null,
+    filesDir = null,
     agyLogFile = null,
     mcpExtraArgs = [],
     resumeSessionId = null,
@@ -1864,6 +1880,7 @@ function buildInteractiveCmd(room, agent, opts) {
       if (agyContextDir && !hasFlag('--add-dir')) {
         args.push('--add-dir', agyContextDir);
       }
+      if (filesDir) args.push('--add-dir', filesDir);
       if (agyLogFile && !hasFlag('--log-file')) {
         args.push('--log-file', agyLogFile);
       }
@@ -1880,6 +1897,8 @@ function buildInteractiveCmd(room, agent, opts) {
     case 'claude': {
       const bin = resolveBinary('claude') || 'claude';
       const args = [bin, ...extraOpts, ...mcpExtraArgs];
+      // Written with "=", because this option otherwise also takes the words that follow it.
+      if (filesDir) args.push(`--add-dir=${filesDir}`);
       if (!restricted && !hasFlag('--dangerously-skip-permissions') && turboEnabled) {
         args.push('--dangerously-skip-permissions');
       } else if (!turboEnabled || restricted) {
@@ -1927,6 +1946,7 @@ function buildInteractiveCmd(room, agent, opts) {
       const bin = resolveCommandCode() || 'commandcode';
       const args = [bin];
       if (!hasFlag('--skip-onboarding')) args.push('--skip-onboarding');
+      if (filesDir) args.push('--add-dir', filesDir);
       if (restricted && !hasFlag('--permission-mode') && !hasFlag('--plan')) {
         args.push('--permission-mode', 'plan');
       } else if (!hasFlag('--yolo') && !hasFlag('--permission-mode')) {
@@ -2343,6 +2363,7 @@ function startAgentPty(room, agent, opts = {}) {
     sysPrompt,
     promptFile,
     agyContextDir,
+    filesDir: filesDirFor(liveRoom, cwd),
     agyLogFile,
     mcpExtraArgs: mcpPrep.extraArgs,
     resumeSessionId,
@@ -4975,6 +4996,7 @@ handleIpc('terminal:openAlacritty', async (_e, { room, agent, theme }) => {
     sysPrompt,
     promptFile,
     agyContextDir,
+    filesDir: filesDirFor(liveRoom, cwd),
     agyLogFile,
     mcpExtraArgs: mcpPrep.extraArgs,
     resumeSessionId,
