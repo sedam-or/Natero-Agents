@@ -375,3 +375,11 @@ test('text that CommandCode folds into its first words counts as typed, another 
   assert.equal(showsTyped('❯ [Insiden: s… +1L] ', text), true);
   assert.equal(showsTyped('❯ [Laporan: x… +1L] ', text), false);
 });
+
+test('CommandCode asking to work outside its folder is a question for the user', () => {
+  const { PERMISSION_PROMPT_RE } = require('../electron/orchestration/agent-activity.cjs');
+  const asked = 'Execute Shell Command\nCommand Code needs to execute cd /p && git log.\n\n⚠ Outside the workspace: /p\n\n❯ 1. Yes\n  2. No, or tell Command Code what to do instead…';
+  assert.match(asked, PERMISSION_PROMPT_RE);
+  assert.match('❯ 1. Yes\n  2. No, or tell Command Code what to do instead…', PERMISSION_PROMPT_RE);
+  assert.doesNotMatch('Command Code ran git log. No changes are needed.', PERMISSION_PROMPT_RE);
+});
