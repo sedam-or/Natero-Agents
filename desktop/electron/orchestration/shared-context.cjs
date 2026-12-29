@@ -454,6 +454,8 @@ function updateTask(room, task, input, agent, now = new Date().toISOString()) {
       },
     ].slice(-MAX_NOTES);
   }
+  // News on a ticket that had gone quiet: it moves again, and the watch over it starts anew.
+  if (task.stalled_at) Object.assign(patch, { stalled_at: null, blocked_reason: patch.blocked_reason ?? null });
   Object.assign(task, patch, { updated_at: now });
   return { ok: true, task };
 }

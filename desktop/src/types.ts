@@ -616,6 +616,7 @@ export interface NateroAPI {
   files: {
     add: (roomId: string, file: File) => Promise<{ ok: boolean; file?: AttachedFile; error?: string }>;
     saveDerived: (payload: { roomId: string; id: string; text: string; images: Array<{ bytes: Uint8Array; label: string }>; note: string }) => Promise<{ ok: boolean; file?: AttachedFile; error?: string }>;
+    list: (payload: { roomId: string; ids: string[] }) => Promise<{ ok: boolean; files: AttachedFile[] }>;
     remove: (payload: { roomId: string; id: string }) => Promise<{ ok: boolean; error?: string }>;
     open: (payload: { workspaceRoot: string; relPath: string }) => Promise<{ ok: boolean; url?: string; error?: string }>;
   };

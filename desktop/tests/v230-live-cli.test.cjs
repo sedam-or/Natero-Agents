@@ -362,3 +362,16 @@ test('preview: a page is shown with its own files, and nothing else is reachable
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the last error a CLI printed is found, and ordinary text about errors is not', () => {
+  const { lastErrorIn } = require('../electron/orchestration/agent-activity.cjs');
+  assert.equal(lastErrorIn('working\n ⚠ Error: Connection error.\n Type "continue" to try again.\n❯ Ask your question...'), 'Error: Connection error.');
+  assert.equal(lastErrorIn('I fixed the Error: handling in cart.js\nAll tests pass'), null);
+});
+
+test('text that CommandCode folds into its first words counts as typed, another text does not', () => {
+  const { showsTyped } = require('../electron/orchestration/agent-activity.cjs');
+  const text = 'Insiden: situs tidak bisa dibuka\nCari sebabnya.';
+  assert.equal(showsTyped('❯ [Insiden: s… +1L] ', text), true);
+  assert.equal(showsTyped('❯ [Laporan: x… +1L] ', text), false);
+});

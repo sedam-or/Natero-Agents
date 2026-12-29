@@ -187,6 +187,7 @@ const api = {
       return ipcRenderer.invoke('files:add', { roomId, name: file.name || 'pasted.png', sourcePath, bytes: sourcePath ? undefined : new Uint8Array(await file.arrayBuffer()) });
     },
     saveDerived: (payload) => ipcRenderer.invoke('files:saveDerived', payload),
+    list: (payload) => ipcRenderer.invoke('files:list', payload),
     remove: (payload) => ipcRenderer.invoke('files:remove', payload),
     open: (payload) => ipcRenderer.invoke('files:open', payload),
   },

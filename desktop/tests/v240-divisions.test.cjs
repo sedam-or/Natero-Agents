@@ -95,3 +95,16 @@ test('stall watch: one reminder, then the user is told, and never a loop', () =>
   memory.clear();
   assert.equal(at(REMIND_AFTER_MS).length, 0, 'waits for the user, not stalled');
 });
+
+test('a ticket that had gone quiet is watched again once an agent writes about it', () => {
+  const { updateTask } = require('../electron/orchestration/shared-context.cjs');
+  const dev = { id: 'd', name: 'Dewi', role: 'developer' };
+  const quiet = () => ({ id: 't', ticket_id: 'KS-1', status: 'in-progress', assigned_agent_id: 'd', notes: [], stalled_at: 'x', blocked_reason: 'Dewi stopped.' });
+  const told = updateTask({ agents: [dev], tasks: [] }, quiet(), { note: 'Fixed and tested.' }, dev);
+  assert.equal(told.ok, true, told.error);
+  assert.equal(told.task.stalled_at, null);
+  assert.equal(told.task.blocked_reason, null);
+  const stuck = updateTask({ agents: [dev], tasks: [] }, quiet(), { blocked_reason: 'Needs a login.' }, dev);
+  assert.equal(stuck.task.stalled_at, null);
+  assert.equal(stuck.task.blocked_reason, 'Needs a login.');
+});

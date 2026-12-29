@@ -42,6 +42,13 @@ function activityOf({ startedAt, firstByteAt, lastByteAt, asking = false, quota 
   return quota ? 'quota' : 'waiting';
 }
 
+/** The last error that the CLI itself printed on a line of its own, such as "Error: Connection error." */
+function lastErrorIn(plain) {
+  const lines = String(plain).split(/\r?\n/).slice(-80);
+  const line = lines.reverse().find((l) => /^\W*(api\s+)?error:\s*\S/i.test(l));
+  return line ? line.replace(/^\W+/, '').replace(/\s+/g, ' ').trim().slice(0, 160) : null;
+}
+
 const squeeze = (s) => String(s).replace(/[\s\u2500-\u257f\u2800-\u28ff│>]+/g, '');
 
 /**
@@ -53,8 +60,12 @@ function showsTyped(plain, text) {
   const seen = squeeze(plain);
   const wanted = squeeze(text);
   if (!wanted) return true;
+  // CommandCode folds a pasted text of several lines into "[First words… +3L]".
+  for (const [, start] of String(plain).matchAll(/\[([^[\]\n]{2,60}?)\s*(?:…|\.{3})\s*\+\s*\d+\s*L(?:ines?)?\s*\]/gi)) {
+    if (wanted.startsWith(squeeze(start))) return true;
+  }
   const n = Math.min(14, wanted.length);
   return seen.includes(wanted.slice(0, n)) || seen.includes(wanted.slice(-n));
 }
 
-module.exports = { showsTyped, quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE, QUIET_AFTER_MS };
+module.exports = { showsTyped, lastErrorIn, quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE, QUIET_AFTER_MS };

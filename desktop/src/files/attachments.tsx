@@ -59,10 +59,15 @@ export function useAttachments(roomId: string, workspaceRoot: string, onNotify: 
     if (item.file) void window.nateroAPI.files.remove({ roomId, id: item.file.id });
   };
 
+  /** Shows files that were attached earlier. */
+  const restore = (files: AttachedFile[]) =>
+    setItems((prev) => [...files.filter((f) => !prev.some((p) => p.file?.id === f.id)).map((file) => ({ key: file.id, name: file.name, state: 'ready' as const, file })), ...prev]);
+
   return {
     items,
     attach,
     remove,
+    restore,
     clear: () => setItems([]),
     waiting: items.some((i) => i.state === 'saving' || i.state === 'reading'),
     ready: items.filter((i) => i.state === 'ready' && i.file),

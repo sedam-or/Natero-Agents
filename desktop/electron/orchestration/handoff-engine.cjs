@@ -288,6 +288,7 @@ function validateAndRecordHandoff({
     // Work that still has to be checked is not ready for the user yet.
     status: quarantined ? task.status : openChecks(task).length > 0 ? 'in-progress' : 'review',
     handoff_history: [...history, entry],
+    ...(task.stalled_at && !quarantined ? { stalled_at: null, blocked_reason: null } : {}),
     updated_at: nowIso,
   };
 

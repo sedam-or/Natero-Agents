@@ -50,15 +50,23 @@ export function TicketChecks({ roomId, task, onNotify }: { roomId: string; task:
 
 export function TicketFiles({ roomId, workspaceRoot, task, onNotify }: { roomId: string; workspaceRoot: string; task: TaskItem; onNotify: (msg: string) => void }) {
   const picker = useRef<HTMLInputElement>(null);
-  const { items, attach, remove, ready } = useAttachments(roomId, workspaceRoot, onNotify);
+  const { items, attach, remove, restore, ready } = useAttachments(roomId, workspaceRoot, onNotify);
+  const [loaded, setLoaded] = useState(!task.file_ids?.length);
   const ids = ready.map((i) => i.file!.id).join(',');
-  const saved = useRef(task.file_ids || []);
   useEffect(() => {
-    const now = [...new Set([...saved.current, ...(ids ? ids.split(',') : [])])];
-    if (now.length !== (task.file_ids || []).length) void window.nateroAPI.setTicketFiles({ roomId, taskId: task.id, fileIds: now });
+    if (loaded) return;
+    void window.nateroAPI.files.list({ roomId, ids: task.file_ids ?? [] }).then((res) => {
+      restore(res.files);
+      setLoaded(true);
+    });
+    // Once per ticket: the parent gives every ticket its own copy of this component.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (loaded && ids !== (task.file_ids ?? []).join(',')) void window.nateroAPI.setTicketFiles({ roomId, taskId: task.id, fileIds: ids ? ids.split(',') : [] });
     // Runs when a file is ready; the ticket itself is updated by this call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids]);
+  }, [ids, loaded]);
   return (
     <div
       className="ho-sub"
@@ -69,7 +77,7 @@ export function TicketFiles({ roomId, workspaceRoot, task, onNotify }: { roomId:
         void attach([...e.dataTransfer.files]);
       }}
     >
-      <strong>Files{saved.current.length + ready.length > 0 ? ` (${saved.current.length + ready.length})` : ''}</strong>
+      <strong>Files{ready.length > 0 ? ` (${ready.length})` : ''}</strong>
       <AttachmentList items={items} remove={remove} />
       <input ref={picker} type="file" multiple hidden onChange={(e) => (void attach([...(e.target.files ?? [])]), (e.target.value = ''))} />
       <button type="button" className="btn btn-sm" onClick={() => picker.current?.click()}>

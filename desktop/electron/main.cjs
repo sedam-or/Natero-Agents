@@ -75,7 +75,7 @@ const sharedContext = require('./orchestration/shared-context.cjs');
 const milestoneEngine = require('./orchestration/milestone-engine.cjs');
 const enterpriseHub = require('./integrations/enterprise-hub.cjs');
 const agentGuard = require('./security/agent-guard.cjs');
-const { showsTyped, quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE } = require('./orchestration/agent-activity.cjs');
+const { showsTyped, lastErrorIn, quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE } = require('./orchestration/agent-activity.cjs');
 const commandCode = require('./cli/commandcode.cjs');
 const toolHub = require('./integrations/tool-hub.cjs');
 const { createConnector, createSecretStore } = require('./integrations/mcp-connect.cjs');
@@ -3065,6 +3065,8 @@ function startOrchestrationServer() {
                 name: sessionAuth.agentName,
                 memory_mode: 'read',
                 scope: { wing: 'outside the team', access: 'read-only' },
+                // Natero itself gave this session its id. It may look and propose a team; the user applies it.
+                ...(sessionAuth.agentId === `architect-${sanitizeFileId(room.id)}` ? { allowed_natero_tools: agentManifest.TOOL_PRESETS['setup-architect'] } : {}),
               };
           const actor = sessionAuth.isHeadlessTest ? null : { id: sessionAuth.agentId, name: sessionAuth.agentName };
           const refuse = (res) => sendJson(res.status || 400, { ok: false, code: res.code, error: res.error });
@@ -4792,6 +4794,7 @@ handleIpc('files:add', (_e, { roomId, name, sourcePath, bytes } = {}) => {
   return res;
 });
 handleIpc('files:saveDerived', (_e, { roomId, ...rest } = {}) => attachments.saveDerived({ workspaceRoot: workspaceOf(roomId), ...rest }));
+handleIpc('files:list', (_e, { roomId, ids } = {}) => ({ ok: true, files: (Array.isArray(ids) ? ids : []).slice(0, 24).map((id) => attachments.readFile(workspaceOf(roomId), id)).filter(Boolean) }));
 handleIpc('files:remove', (_e, { roomId, id } = {}) => attachments.removeFile({ workspaceRoot: workspaceOf(roomId), id }));
 
 /** An address the window can stream from. The path must stay inside the project. */
@@ -6696,7 +6699,8 @@ app.whenReady().then(async () => {
         const now = loadState();
         const task = now.rooms.find((r) => r.id === room.id)?.tasks.find((t) => t.id === found.task.id);
         if (!task || task.updated_at !== found.task.updated_at) continue;
-        task.blocked_reason = found.text;
+        const error = lastErrorIn(stripAnsi((ptySessions.get(found.agent.id)?.buffer || []).slice(-200).join('')));
+        task.blocked_reason = error ? `${found.agent.name} stopped: "${error}". Try again, or give the ticket to an agent on another CLI.` : found.text;
         task.stalled_at = task.updated_at = nowIso();
         saveState(now);
         sendToRenderer('state:changed', now);
