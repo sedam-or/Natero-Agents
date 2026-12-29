@@ -4036,7 +4036,7 @@ function startOrchestrationServer() {
             if (!val.ok) return sendJson(400, val);
             const mdPath = milestoneEngine.mirrorReportToDisk(room.workspace_path, val.report);
             const stored = { ...val.report, disk_path: mdPath };
-            room.executive_reports = [...(room.executive_reports || []), stored];
+            room.executive_reports = milestoneEngine.addReport(room.executive_reports, stored);
             room.updated_at = nowIso();
             saveState(state, actor);
             sendToRenderer('state:changed', state);
@@ -6208,7 +6208,7 @@ handleIpc('reports:publish', (_e, payload) => {
   if (!val.ok) return val;
   const mdPath = milestoneEngine.mirrorReportToDisk(room.workspace_path, val.report);
   const stored = { ...val.report, disk_path: mdPath };
-  room.executive_reports = [...(room.executive_reports || []), stored];
+  room.executive_reports = milestoneEngine.addReport(room.executive_reports, stored);
   room.updated_at = nowIso();
   saveState(state);
   sendToRenderer('state:changed', state);

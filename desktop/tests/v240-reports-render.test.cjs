@@ -44,3 +44,13 @@ test('page render: only project files, known formats and sane sizes', (t) => {
   assert.equal(v({ out: 'o.mp4', seconds: 5, audio: 'none.wav' }).ok, false);
   assert.equal(v({ out: 'o.mp4', seconds: 5 }).ok, true);
 });
+
+test('report: waiting for a decision means naming it, and publishing again replaces the open one', () => {
+  const { validateExecutiveReport, addReport } = require('../electron/orchestration/milestone-engine.cjs');
+  const base = { trigger: 'sprint_review', title: 'Iklan Desember', verdict: 'needs_human_decision', executive_summary: 'x', author_agent: 'CEO Lead' };
+  assert.match(validateExecutiveReport(base).error, /does not say which/);
+  const first = validateExecutiveReport({ ...base, decisions_needed: ['Pindahkan budget?'] }).report;
+  const second = validateExecutiveReport({ ...base, title: 'iklan desember', decisions_needed: ['Pindahkan budget?', 'Jeda video?'] }).report;
+  assert.deepEqual(addReport([first], second).map((r) => r.id), [second.id]);
+  assert.equal(addReport([{ ...first, status: 'approved' }], second).length, 2, 'an answered report stays');
+});

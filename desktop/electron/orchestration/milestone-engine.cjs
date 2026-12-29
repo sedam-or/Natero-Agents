@@ -523,6 +523,12 @@ function buildDecisionQueue(room) {
 /**
  * Validate and publish a Major-Only Concise CEO Executive Report.
  */
+/** An agent that publishes the same report again improves it; the user should not find two. */
+function addReport(reports, report) {
+  const same = (r) => r.status === 'pending' && r.author_agent === report.author_agent && r.title.toLowerCase() === report.title.toLowerCase();
+  return [...(reports || []).filter((r) => !same(r)), report];
+}
+
 function validateExecutiveReport(payload = {}, { majorOnly = true } = {}) {
   const trigger = String(payload.trigger || '').trim();
   if (majorOnly && !MAJOR_REPORT_TRIGGERS.has(trigger)) {
@@ -557,6 +563,9 @@ function validateExecutiveReport(payload = {}, { majorOnly = true } = {}) {
     return { ok: false, error: `decisions_needed exceeds concise cap (${decisionsNeeded.length} > ${MAX_REPORT_DECISIONS})` };
   }
 
+  if (payload.verdict === 'needs_human_decision' && decisionsNeeded.length === 0) {
+    return { ok: false, error: 'This report waits for a decision but does not say which. Put it in decisions_needed, or choose another verdict.' };
+  }
   const verdict = REPORT_VERDICTS.has(payload.verdict) ? payload.verdict : 'needs_human_decision';
   const now = new Date().toISOString();
   const report = {
@@ -811,6 +820,7 @@ module.exports = {
   computeMilestoneRollup,
   transitionMilestoneStatus,
   buildDecisionQueue,
+  addReport,
   validateExecutiveReport,
   mirrorReportToDisk,
   applyMailAction,

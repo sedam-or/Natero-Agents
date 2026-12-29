@@ -890,7 +890,7 @@ export default function App() {
       verdict: 'needs_human_decision',
       executive_summary: summaryText,
       findings: lines.slice(-3).map((l) => l.slice(0, 140)),
-      decisions_needed: [],
+      decisions_needed: [`Should ${ceo.name} go on like this, or change something?`],
       evidence_refs: [`pty:${ceo.name}`],
       author_agent: ceo.name,
       majorOnly: true,
