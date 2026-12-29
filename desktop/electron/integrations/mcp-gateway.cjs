@@ -122,6 +122,15 @@ function textOf(result, redact) {
 const isSignIn = (err) =>
   err?.name === 'UnauthorizedError' || err?.status === 401 || err?.code === 401 || /\b401\b|unauthori[sz]ed/i.test(String(err?.message || ''));
 
+/** What is missing or misplaced in a call, in words the agent can act on. Empty when it may go out. */
+function problemWith(args, schema = {}) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return 'The inputs have to be an object.';
+  const known = Object.keys(schema?.properties || {});
+  const missing = (Array.isArray(schema?.required) ? schema.required : []).filter((k) => args[k] === undefined);
+  const strange = schema?.additionalProperties === false ? Object.keys(args).filter((k) => !known.includes(k)) : [];
+  return [missing.length ? `missing ${missing.join(', ')}.` : '', strange.length ? `it does not know ${strange.join(', ')}.` : ''].filter(Boolean).join(' ');
+}
+
 /**
  * @param {object} deps
  * @param {(tool: object, cwd: string) => Promise<{client: object, transport: object}>} deps.open opens a connection
@@ -257,6 +266,11 @@ function createGateway({ open, redact = (s) => s, now = () => Date.now(), connec
     const access = decideAccess(target, tool.acceptedTools, { accessMode: tool.accessMode, policy: tool.toolPolicy, trusted: tool.trusted !== false });
     if (access.access === 'closed') {
       return { ok: false, code: access.code, error: `${access.reason} The user can change this in Natero > Tools.`, log: done({ tool: tool.id, action: target.name, result: 'closed' }) };
+    }
+    // Checked before the user is asked: nobody should have to judge a call that cannot be right.
+    const wrong = problemWith(args, target.inputSchema);
+    if (wrong) {
+      return { ok: false, code: 'VALIDATION_ERROR', error: `"${target.name}" was not run: ${wrong} Its inputs: ${JSON.stringify(target.inputSchema?.properties || {}).slice(0, 1200)}`, log: done({ tool: tool.id, action: target.name, result: 'closed' }) };
     }
     const argsHash = hash(args).slice(0, 12);
     const again = unresolved.find((u) => u.tool === tool.id && u.action === target.name && u.args === argsHash);

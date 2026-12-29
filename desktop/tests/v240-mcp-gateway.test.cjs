@@ -150,3 +150,37 @@ test('natero-ctl without a command explains how it is used', async () => {
   await assert.rejects(runCli([]), /Usage: natero-ctl tool list/);
   await assert.rejects(runCli(['tasks']), /Usage: natero-ctl tool list/);
 });
+
+test('a call without its inputs is refused before the user is asked', async (t) => {
+  const { gateway, tool, dir, call } = setup(t);
+  tool.acceptedTools = (await gateway.inspect('r1', tool, dir)).tools;
+  let asked = 0;
+  const res = await call('create_campaign', {}, () => ((asked += 1), { approved: true }));
+  assert.equal(res.code, 'VALIDATION_ERROR');
+  assert.match(res.error, /missing name/);
+  assert.equal(asked, 0);
+});
+
+test('inputs in the wrong place are named to the agent, not dropped', async (t) => {
+  const { spawn } = require('node:child_process');
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'electron', 'natero-mcp.cjs')], {
+    env: { ...process.env, NATERO_ROOM_ID: 'r1', NATERO_AGENT_TOKEN: 'x', NATERO_CTL_URL: 'http://127.0.0.1:9', NATERO_CTL_SOCKET: '', NATERO_ALLOWED_TOOLS: 'connections_call' },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  t.after(() => child.kill());
+  const lines = require('node:readline').createInterface({ input: child.stdout });
+  const ask = (id, args) =>
+    new Promise((resolve) => {
+      const on = (line) => {
+        const m = JSON.parse(line);
+        if (m.id !== id) return;
+        lines.off('line', on);
+        resolve(m.result.content[0].text);
+      };
+      lines.on('line', on);
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'connections_call', arguments: args } })}\n`);
+    });
+  assert.match(await ask(1, { name: 'ads__create', budget: 5 }), /inside "args".*budget/);
+  assert.match(await ask(2, { name: 'ads__create', args: 'no json' }), /has to be an object/);
+  assert.doesNotMatch(await ask(3, { name: 'ads__create', arguments: '{"budget":5}' }), /VALIDATION_ERROR/);
+});

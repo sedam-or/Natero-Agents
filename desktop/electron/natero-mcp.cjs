@@ -1320,7 +1320,7 @@ async function handleToolCall(name, args) {
       return await httpRequest('GET', `/api/rooms/${rId}/gateway/tools?query=${encodeURIComponent(String(args.query || ''))}`, undefined, 60_000);
 
     case 'connections_call':
-      return await callConnection(args.name, args.args);
+      return await callConnection(args.name, inputsOf(args));
 
     case 'page_render':
       return await httpRequest('POST', `/api/rooms/${rId}/render`, args, 900_000);
@@ -1366,6 +1366,20 @@ async function handleToolCall(name, args) {
 }
 
 const OUTSIDE = /^[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/;
+
+/** Models also write the inputs as "arguments" or as text. Anything else is said aloud, never dropped. */
+function inputsOf({ name, ...rest }) {
+  const keys = Object.keys(rest);
+  const key = ['args', 'arguments', 'input', 'inputs', 'params', 'parameters'].find((k) => rest[k] !== undefined);
+  const others = keys.filter((k) => k !== key);
+  if (others.length) throw new Error(`VALIDATION_ERROR: Nothing was run. Put the inputs of "${name}" inside "args", for example {"name": "${name}", "args": {"${others[0]}": …}}.`);
+  if (typeof rest[key] !== 'string') return rest[key];
+  try {
+    return JSON.parse(rest[key]);
+  } catch {
+    throw new Error('VALIDATION_ERROR: Nothing was run. "args" has to be an object.');
+  }
+}
 
 async function callConnection(name, args) {
   const res = await httpRequest('POST', `/api/rooms/${encodeURIComponent(ROOM_ID)}/gateway/call`, { name, args: args || {} }, 330_000);
