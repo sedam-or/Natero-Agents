@@ -85,6 +85,7 @@ const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
 const attachments = require('./files/attachments.cjs');
 const divisions = require('./orchestration/divisions.cjs');
+const stallWatch = require('./orchestration/stall-watch.cjs');
 const { createPageRenderer } = require('./files/page-render.cjs');
 const { shareFile, sharePage, closeMedia } = require('./files/media-server.cjs');
 const { renderReport, pdfOptions, pdfName } = require('./reports/report-page.cjs');
@@ -552,7 +553,32 @@ const TOOL_FOR_ACTION = new Map([
   ['/tasks', 'tasks_add'],
   ['/tasks/move', 'tasks_move'],
   ['/tasks/update', 'tasks_update'],
+  ['/tasks/handoff', 'tasks_handoff'],
+  ['/tasks/check', 'tasks_check'],
+  ['/tasks/return', 'tasks_return'],
+  ['/agents/output', 'agents_output'],
+  ['/blueprint/preview', 'blueprint_preview'],
+  ['/blueprint/propose', 'blueprint_propose'],
+  ['/ci/logs', 'ci_logs'],
+  ['/ci/status', 'ci_status'],
+  ['/fix', 'natero_fix_tool'],
+  ['/gateway/call', 'connections_call'],
+  ['/insights/record', 'metrics_record'],
+  ['/knowledge/search', 'knowledge_search'],
+  ['/mail', 'mail_send'],
+  ['/memory', 'memory_save'],
+  ['/milestones', 'milestones_create'],
+  ['/milestones/decompose', 'milestone_decompose'],
+  ['/milestones/transition', 'milestones_transition'],
+  ['/qa/run', 'qa_run'],
+  ['/render', 'page_render'],
+  ['/reports', 'report_publish'],
+  ['/security/scan', 'security_scan'],
+  ['/tools/authorize', 'tools_authorize'],
+  ['/tools/probe', 'tools_authorize'],
 ]);
+// Open to every agent of the project: saying hello, asking the guard, and asking what only a person decides.
+const OPEN_ACTIONS = new Set(['/mcp/hello', '/firewall/check', '/milestones/approve', '/memory/sync']);
 
 function describeLoggedAction(rest, body) {
   const detail = body.ticket || body.title || body.subject || body.agent || body.name || body.key || body.id || '';
@@ -877,7 +903,7 @@ function prepareAgyContextDir(room, agent, sysPrompt) {
       '',
       '## Operating Rules Inside Natero',
       '- You are **NOT** running as standalone/vanilla Antigravity CLI; you are a persistent Natero agent.',
-      '- Your native **`natero` MCP server** tools (`agents_list`, `agents_delegate`, `agents_send`, `agents_output`, `agents_create`, `agents_update`, `agents_stop`, `blueprint_preview`, `blueprint_propose`, `memory_list`, `memory_save`, `knowledge_read`, `knowledge_search`, `tasks_list`, `tasks_add`, `tasks_move`, `mail_send`, `mail_list`) are ALREADY attached in this workspace.',
+      `- Your native **\`natero\` MCP server** tools are ALREADY attached in this workspace: ${agentManifest.resolveAllowedToolsForAgent(agent).map((t) => `\`${t}\``).join(', ')}.`,
       '- Call any of them with `call_mcp_tool`, ServerName `natero` and the tool name, for example ToolName `blueprint_propose`. They are not listed as separate tools. `natero-ctl` in the shell does the same job when your shell can see it.',
       '- Whenever the user asks about contacting, checking, activating, or delegating to other agents, NEVER waste time scanning `~/.gemini/config/skills/` or local skill directories.',
     ].join('\n');
@@ -3036,6 +3062,9 @@ function startOrchestrationServer() {
 
           // The tool list also holds for natero-ctl and direct requests, not only for MCP.
           const neededTool = TOOL_FOR_ACTION.get(rest) || (req.method === 'PATCH' && rest.startsWith('/agents/') ? 'agents_update' : null);
+          if (caller && !neededTool && req.method !== 'GET' && !OPEN_ACTIONS.has(rest)) {
+            return sendJson(403, { ok: false, code: 'TOOL_DENIED_BY_SCOPE', error: 'Agents may not use this.' });
+          }
           if (caller && neededTool && req.method !== 'GET' && !agentManifest.resolveAllowedToolsForAgent(caller).includes(neededTool)) {
             return sendJson(403, { ok: false, code: 'TOOL_DENIED_BY_SCOPE', error: `${caller.name} may not use ${neededTool}.` });
           }
@@ -3182,7 +3211,7 @@ function startOrchestrationServer() {
                 max_context_tokens: null,
                 terminal_scrollback_lines: null,
                 auto_pause_minutes: null,
-                unlimited: true,
+                unlimited: false,
               },
               provider: body.provider || 'antigravity',
               cli_command: body.cli_command || null,
@@ -5853,7 +5882,7 @@ handleIpc('architect:startSession', async (_e, payload) => {
       max_context_tokens: null,
       terminal_scrollback_lines: null,
       auto_pause_minutes: null,
-      unlimited: true,
+      unlimited: false,
     },
     provider,
     cli_command: null,
@@ -6625,10 +6654,40 @@ app.whenReady().then(async () => {
     try {
       const st = loadState();
       for (const r of st.rooms || []) {
-        if (r && r.workspace_path) worktreeManager.reapExpiredWorktrees(r.workspace_path);
+        const inUse = [...ptySessions.values()].filter((s) => s.status === 'running').map((s) => s.cwd);
+        if (r && r.workspace_path) worktreeManager.reapExpiredWorktrees(r.workspace_path, { inUse });
       }
     } catch {}
   };
+  const stallMemory = new Map();
+  const watchForStalls = () => {
+    let st;
+    try {
+      st = loadState();
+    } catch {
+      return;
+    }
+    const quietSince = (id) => {
+      const s = ptySessions.get(id);
+      return s && s.status === 'running' && s.provider !== 'shell' && sessionActivity(s) === 'waiting' ? Date.now() - (s.lastVisibleAt || s.startedAt) : null;
+    };
+    for (const room of st.rooms || []) {
+      for (const found of stallWatch.check(room, { quietSince, memory: stallMemory })) {
+        if (found.kind === 'remind') {
+          enqueueWarmDelivery(found.agent.id, ptySessions.get(found.agent.id), found.text).catch((err) => console.warn(`[Natero] Reminder not delivered: ${err.message}`));
+          continue;
+        }
+        const now = loadState();
+        const task = now.rooms.find((r) => r.id === room.id)?.tasks.find((t) => t.id === found.task.id);
+        if (!task || task.updated_at !== found.task.updated_at) continue;
+        task.blocked_reason = found.text;
+        task.stalled_at = task.updated_at = nowIso();
+        saveState(now);
+        sendToRenderer('state:changed', now);
+      }
+    }
+  };
+  setInterval(watchForStalls, 20_000).unref();
   setTimeout(runSafeReaper, 15_000).unref();
   setInterval(runSafeReaper, 30 * 60 * 1000).unref();
   if (process.env.NATERO_HEADLESS_CTL_TEST === '1') {

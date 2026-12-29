@@ -57,6 +57,7 @@ export interface ToolRecord {
   bridgeCli?: string;
   bridgeServer?: string;
   oauthClientId?: string;
+  trustReads?: boolean;
   acceptedTools?: ToolSummary[];
   pendingChange?: { added: string[]; changed: string[]; removed: string[]; tools: ToolSummary[] } | null;
   toolPolicy?: Record<string, 'read' | 'ask' | 'block'>;
@@ -766,10 +767,26 @@ export function ToolsHubPane({ roomId, agents, log = [], onToolEvent }: ToolsHub
             {(selectedTool.acceptedTools || []).length > 0 && (
               <section className="tool-step" aria-label="What agents may do">
                 <h4>What agents may do</h4>
+                {selectedTool.id.startsWith('custom-') && !selectedTool.trustReads && (
+                  <div className="tool-run-note">
+                    You added this server yourself, so even reading asks first.{' '}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        const res = await bridge().configure({ roomId, id: selectedTool.id, patch: { trustReads: true } });
+                        const tested = res.ok ? await bridge().probe({ roomId, id: selectedTool.id }) : res;
+                        if (tested.tools) setTools(tested.tools);
+                      }}
+                    >
+                      Let reading run without asking
+                    </button>
+                  </div>
+                )}
                 <ul className="tool-list">
                   {selectedTool.acceptedTools!.map((t) => {
                     const policy = selectedTool.toolPolicy?.[t.name];
-                    const value = policy || (t.kind === 'read' ? 'read' : 'ask');
+                    const value = policy || (t.kind === 'read' && (!selectedTool.id.startsWith('custom-') || selectedTool.trustReads) ? 'read' : 'ask');
                     return (
                       <li key={t.name}>
                         <div>

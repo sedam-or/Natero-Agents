@@ -371,6 +371,10 @@ function moveTask(room, task, requested, agent, now = new Date().toISOString()) 
     return fail('NOT_YOUR_TICKET', `${labelOf(task)} belongs to ${owner}. Leave a note with tasks_update instead.`, 403);
   }
   if (status === task.status) return { ok: true, task };
+  if (task.stalled_at) {
+    task.blocked_reason = null;
+    task.stalled_at = null;
+  }
   if (status !== 'todo') {
     const waiting = openDependencies(room, task);
     if (waiting.length > 0) {

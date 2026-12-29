@@ -222,6 +222,7 @@ function connectionFields(cur) {
     pendingChange: cur.pendingChange || null,
     toolPolicy: cur.toolPolicy && typeof cur.toolPolicy === 'object' ? cur.toolPolicy : {},
     settings: cur.settings && typeof cur.settings === 'object' ? cur.settings : {},
+    trustReads: cur.trustReads === true,
     serverVersion: String(cur.serverVersion || ''),
     oauthClientId: String(cur.oauthClientId || ''),
   };
@@ -339,6 +340,7 @@ function pickConnectionPatch(patch, item) {
   if (patch.bridgeServer !== undefined) out.bridgeServer = String(patch.bridgeServer).trim();
   // Another way to connect shows another list of tools, so the old agreement no longer counts.
   if (['route', 'bridgeCli', 'bridgeServer'].some((k) => out[k] !== undefined && out[k] !== (item[k] || ''))) out.acceptedTools = [];
+  if (patch.trustReads !== undefined) out.trustReads = patch.trustReads === true;
   if (patch.oauthClientId !== undefined) out.oauthClientId = String(patch.oauthClientId).trim().slice(0, 200);
   if (patch.settings && typeof patch.settings === 'object') {
     out.settings = { ...item.settings };
@@ -363,6 +365,7 @@ function toConnection(tool) {
     args: own || (tool.customArgs || []).length > 0 ? tool.customArgs || [] : template.args || [],
     env: template.env || {},
     secretEnv: (spec && spec.secretEnv) || '',
+    trusted: Boolean(spec && spec.id !== 'custom-mcp') || tool.trustReads === true,
   };
 }
 

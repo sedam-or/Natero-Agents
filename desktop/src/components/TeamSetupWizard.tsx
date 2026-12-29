@@ -247,7 +247,7 @@ export const TeamSetupWizard: React.FC<Props> = ({
         max_context_tokens: null,
         terminal_scrollback_lines: null,
         auto_pause_minutes: null,
-        unlimited: true,
+        unlimited: false,
       },
       provider: d.provider,
       cli_command: null,

@@ -61,7 +61,7 @@ function openPreview({ workspaceRoot, relPath }) {
     if (!file.ok || !type || !TYPES[path.extname(file.absPath).toLowerCase()]) return deny(404);
     fs.readFile(file.absPath, (err, data) => {
       if (err) return deny(404);
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; form-action 'none'; frame-src 'none'; object-src 'none'" });
       res.end(req.method === 'HEAD' ? undefined : data);
     });
   });

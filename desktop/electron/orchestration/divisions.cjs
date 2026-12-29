@@ -164,6 +164,10 @@ function recordCheck(room, task, input, agent, now = new Date().toISOString()) {
   task.checks = list.some((c) => c.id === id) ? list.map((c) => (c.id === id ? entry : c)) : [...list, entry];
   // Work that changes after a check has to be checked again, so a failed ticket goes back open.
   if (entry.status === 'failed') task.status = 'in-progress';
+  if (task.stalled_at) {
+    task.blocked_reason = null;
+    task.stalled_at = null;
+  }
   task.updated_at = now;
   return { ok: true, task, open: openChecks(task).map((c) => c.id) };
 }
@@ -193,7 +197,7 @@ function briefLines(agent, task = null) {
     out.push(`Start only with: ${d.starts} Deliver: ${d.delivers} Ask the user about: ${d.asks}`);
   }
   const open = task ? openChecks(task) : [];
-  if (open.length) out.push(`Before review this ticket needs: ${open.map((c) => `${CHECKS[c.id].label} (${CHECKS[c.id].proof})`).join(' ')} Someone who did not make it records each with tasks_check.`);
+  if (open.length) out.push(`Before review this ticket needs: ${open.map((c) => `${CHECKS[c.id].label} (${CHECKS[c.id].proof})`).join(' ')} Someone who did not make it records each with the Natero tool tasks_check (ticket, check: ${open.map((c) => c.id).join(' or ')}, verdict, evidence). A note alone does not count.`);
   return out;
 }
 

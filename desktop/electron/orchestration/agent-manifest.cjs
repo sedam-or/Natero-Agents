@@ -397,7 +397,7 @@ function importManifestIntoRoom(room, rawManifest) {
           max_context_tokens: null,
           terminal_scrollback_lines: null,
           auto_pause_minutes: null,
-          unlimited: true,
+          unlimited: false,
         },
         provider: entry.provider,
         cli_command: null,

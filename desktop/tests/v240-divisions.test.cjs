@@ -72,3 +72,26 @@ test('a handoff to a checker does not count as ready, and carries sources and qu
   assert.deepEqual(res.value.entry.openQuestions, ['Tanggal akhir promo?']);
   assert.match(ctx.buildAgentBrief(room(t), by('law'), { ticket: t }), /Legal and GRC works[\s\S]*Before review this ticket needs/);
 });
+
+test('stall watch: one reminder, then the user is told, and never a loop', () => {
+  const { check, REMIND_AFTER_MS, REPORT_AFTER_MS } = require('../electron/orchestration/stall-watch.cjs');
+  const start = Date.parse('2026-12-29T00:00:00Z');
+  const t = ticket({ checks: d.checksFor({ title: 'Deploy to production' }), updated_at: new Date(start).toISOString(), handoff_history: [{ fromAgent: 'Rani', toAgent: 'Bima', timestamp: new Date(start).toISOString(), status: 'delivered' }] });
+  const r = room(t);
+  const memory = new Map();
+  const at = (ms, quiet = ms) => check(r, { quietSince: () => quiet, memory, now: start + ms });
+  assert.equal(at(10_000).length, 0);
+  assert.equal(at(REMIND_AFTER_MS, null).length, 0, 'still working');
+  const first = at(REMIND_AFTER_MS);
+  assert.equal(first[0].kind, 'remind');
+  assert.equal(first[0].agent.name, 'Bima');
+  assert.match(first[0].text, /tasks_check: ticket "KOP-S1-01", check "qa"/);
+  assert.equal(at(REMIND_AFTER_MS + 1000).length, 0, 'not twice');
+  assert.equal(at(REMIND_AFTER_MS + REPORT_AFTER_MS)[0].kind, 'report');
+  t.blocked_reason = 'x';
+  assert.equal(at(10 * REPORT_AFTER_MS).length, 0);
+  t.blocked_reason = null;
+  r.approvals = [{ status: 'pending', agentId: 'qa' }];
+  memory.clear();
+  assert.equal(at(REMIND_AFTER_MS).length, 0, 'waits for the user, not stalled');
+});

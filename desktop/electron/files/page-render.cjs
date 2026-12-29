@@ -82,7 +82,9 @@ function createPageRenderer({ BrowserWindow, session, findFfmpeg }) {
       if (details.url.startsWith('file:')) {
         try {
           const real = fs.realpathSync(fileURLToPath(details.url.split(/[?#]/)[0]));
-          allowed = real === root || real.startsWith(root + path.sep);
+          const inside = path.relative(root, real);
+          // Hidden files hold secrets and history, and a picture could carry them out.
+          allowed = inside !== '' && !inside.startsWith('..') && !path.isAbsolute(inside) && (inside.startsWith(path.join('.natero', 'files') + path.sep) || !inside.split(path.sep).some((p) => p.startsWith('.'))) && !/\.(pem|key|p12|pfx)$/i.test(inside);
         } catch {
           allowed = false;
         }
