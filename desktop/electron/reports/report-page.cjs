@@ -76,18 +76,20 @@ function chart(metric, words, number) {
   const points = metric.series;
   const W = 640;
   const H = 210;
-  const L = 64;
-  const R = 76;
   const T = 18;
   const B = 34;
   const values = points.map((p) => p.value);
   const scale = ticks(Math.min(0, ...values), Math.max(0, ...values));
   const lo = scale[0];
   const hi = scale[scale.length - 1];
+  const show = (v) => number.format(v);
+  // Room for the longest number beside the plot, at about 8 units a character.
+  const room = (list) => Math.max(...list.map((v) => show(v).length)) * 8 + 16;
+  const L = Math.max(64, room(scale));
+  const R = Math.max(76, metric.chart === 'bar' ? 0 : room([values[values.length - 1]]));
   const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
   const slot = (W - L - R) / points.length;
   const x = (i) => (metric.chart === 'bar' || points.length === 1 ? L + slot * (i + 0.5) : L + ((W - L - R) * i) / (points.length - 1));
-  const show = (v) => number.format(v);
   const every = Math.ceil(points.length / 7);
   const last = points.length - 1;
   const grid = scale.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'axis' : 'grid'}"/><text x="${L - 10}" y="${y(v) + 4}" text-anchor="end">${esc(show(v))}</text>`).join('');
@@ -162,8 +164,7 @@ header{border-radius:14px;padding:26pt 28pt;-webkit-print-color-adjust:exact;pri
 .body{padding:0}.answer{font-size:14pt}h2{font-size:16pt;break-after:avoid}section{margin-top:22pt}li,.numbers>div{break-inside:avoid}
 .decide{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.big{font-size:21pt}dt,.note,.sources,.sources span,table{font-size:10.5pt}
 .mark,.dot{-webkit-print-color-adjust:exact;print-color-adjust:exact}details{display:none}
-.long nav{display:block;margin-top:22pt}.long nav ol{columns:2;column-gap:28pt;padding-left:18pt}.long nav a{color:var(--ink);text-decoration:none}
-.long #first{break-before:page}
+.long nav{display:block;margin-top:22pt;break-inside:avoid}.long nav ol{columns:2;column-gap:28pt;padding-left:18pt}.long nav a{color:var(--ink);text-decoration:none}
 }`;
 
 function renderReport(report, { project = '' } = {}) {
@@ -187,12 +188,16 @@ function renderReport(report, { project = '' } = {}) {
   const sources = (report.sources || []).map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noreferrer">${esc(s.title)}</a>` : esc(s.title)}${s.note ? `<span>${esc(s.note)}</span>` : ''}</li>`);
   if (evidence.length || sources.length) add('sources', `<ol class="sources">${[...sources, ...evidence].join('')}</ol>`);
   const long = parts.length >= 5;
-  const section = (p, i) => `<section id="${long && i === 1 ? 'first' : p.key}"${p.extra} aria-labelledby="h-${p.key}"><h2 id="h-${p.key}">${p.title}</h2>${p.html}</section>`;
+  // What the user has to decide belongs on the first page, before the list of what follows.
+  const lead = parts.filter((p) => p.key === 'decisions');
+  const rest = parts.filter((p) => p.key !== 'decisions');
+  const section = (p) => `<section id="${p.key}"${p.extra} aria-labelledby="h-${p.key}"><h2 id="h-${p.key}">${p.title}</h2>${p.html}</section>`;
   return `<!doctype html><html lang="${words.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(report.title)}</title><style>${fonts()}${CSS}</style></head>
 <body${long ? ' class="long"' : ''}><main><header><p>${words.report}${project ? ` · ${esc(project)}` : ''} · ${esc(when)}</p><h1>${esc(report.title)}</h1><p>${words.by} ${esc(report.author_agent || 'CEO Lead')}</p><span class="verdict">${words.verdict[report.verdict] || words.verdict.needs_human_decision}</span></header>
 <div class="body"><section aria-labelledby="h-answer"><h2 id="h-answer">${words.answer}</h2><p class="answer">${esc(report.executive_summary)}</p></section>
-<nav aria-label="${words.contents}"><h2>${words.contents}</h2><ol>${parts.map((p) => `<li><a href="#h-${p.key}">${p.title}</a></li>`).join('')}</ol></nav>
-${parts.map(section).join('\n')}</div></main></body></html>`;
+${lead.map(section).join('')}
+<nav aria-label="${words.contents}"><h2>${words.contents}</h2><ol>${rest.map((p) => `<li><a href="#h-${p.key}">${p.title}</a></li>`).join('')}</ol></nav>
+${rest.map(section).join('\n')}</div></main></body></html>`;
 }
 
 function pdfOptions(report, { project = '' } = {}) {

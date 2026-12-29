@@ -54,3 +54,21 @@ test('report: waiting for a decision means naming it, and publishing again repla
   assert.deepEqual(addReport([first], second).map((r) => r.id), [second.id]);
   assert.equal(addReport([{ ...first, status: 'approved' }], second).length, 2, 'an answered report stays');
 });
+
+test('report: the decision comes right after the conclusion, before the contents', () => {
+  const html = renderReport({ ...base, ...normalizeExtras({}), verdict: 'needs_human_decision', findings: ['f'], done: ['d'], problems: ['p'], unknowns: ['u'], decisions_needed: ['Lanjut?'] });
+  const at = (text) => html.indexOf(text);
+  assert.ok(at('id="h-answer"') < at('id="h-decisions"') && at('id="h-decisions"') < at('<nav ') && at('<nav ') < at('id="h-findings"'));
+  assert.doesNotMatch(html, /href="#h-decisions"/);
+});
+
+test('report: long numbers fit beside the chart', () => {
+  for (const chart of ['bar', 'line']) {
+    const html = renderReport({ ...base, ...normalizeExtras({ metrics: [{ label: 'Biaya', value: 'x', chart, series: [{ label: 'a', value: 2980000000 }, { label: 'b', value: 3340000000 }] }] }) });
+    const ends = [...html.matchAll(/<text x="([\d.]+)" y="[\d.]+" text-anchor="end">([^<]+)</g)];
+    assert.ok(ends.length >= 3);
+    for (const [, x, text] of ends) assert.ok(Number(x) >= text.length * 7, `${text} starts left of the page`);
+    const end = html.match(/class="strong" x="([\d.]+)" y="[\d.]+">([^<]+)</);
+    if (chart === 'line') assert.ok(Number(end[1]) + end[2].length * 7 <= 640);
+  }
+});
