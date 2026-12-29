@@ -63,6 +63,15 @@ export const RecoveryScreen: React.FC<{ onRestored: (state: AppState) => void }>
 };
 
 /** Questions from agents and tickets that were cut off, above whatever tab is open. */
+function prettyValues(args: string): string {
+  try {
+    const parsed = JSON.parse(args);
+    return Object.keys(parsed).length === 0 ? 'No values' : JSON.stringify(parsed, null, 2);
+  } catch {
+    return args;
+  }
+}
+
 export const SafetyBanners: React.FC<{ room: Room; onNotify: (msg: string) => void; onOpenAgent: (id: string) => void; onOpenMemory: () => void }> = ({
   room,
   onNotify,
@@ -104,8 +113,17 @@ export const SafetyBanners: React.FC<{ room: Room; onNotify: (msg: string) => vo
       {pending.map((a) => (
         <div key={a.id} className="safety-banner">
           <div>
-            <strong>{a.agent_name} wants to run “{a.action}” on {a.target}</strong>
-            <span>{a.reason || 'No reason given'} · A yes counts once, for 15 minutes.</span>
+            <strong>
+              {a.agent_name} wants to run “{a.details?.tool ?? a.action}” on {a.details?.connection ?? a.target}
+            </strong>
+            {a.details ? (
+              <>
+                <span>{a.reason ? `${a.reason} ` : ''}A yes counts once, for 15 minutes, and only for these values:</span>
+                <pre className="approval-values">{prettyValues(a.details.args)}</pre>
+              </>
+            ) : (
+              <span>{a.reason || 'No reason given'} · A yes counts once, for 15 minutes.</span>
+            )}
           </div>
           <button type="button" className="btn btn-sm" disabled={busy === a.id} onClick={() => decide(a, false)}>Reject</button>
           <button type="button" className="btn btn-sm btn-primary" disabled={busy === a.id} onClick={() => decide(a, true)}>Allow once</button>

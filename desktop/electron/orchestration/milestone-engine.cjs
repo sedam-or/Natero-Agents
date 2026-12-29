@@ -48,6 +48,8 @@ const MAJOR_REPORT_TRIGGERS = new Set([
 
 const REPORT_VERDICTS = new Set(['approve', 'revise', 'block', 'needs_human_decision']);
 
+const { normalizeExtras } = require('../reports/report-page.cjs');
+
 const MAX_REPORT_SUMMARY_CHARS = 450;
 const MAX_REPORT_FINDINGS = 5;
 const MAX_REPORT_DECISIONS = 3;
@@ -572,6 +574,7 @@ function validateExecutiveReport(payload = {}, { majorOnly = true } = {}) {
     evidence_refs: Array.isArray(payload.evidence_refs)
       ? payload.evidence_refs.map((e) => String(e || '').trim()).filter(Boolean).slice(0, 10)
       : [],
+    ...normalizeExtras(payload),
     status: 'pending',
     created_at: now,
   };
@@ -622,6 +625,15 @@ function mirrorReportToDisk(workspacePath, report) {
       lines.push('## Key Findings', '');
       for (const f of report.findings) lines.push(`- ${f}`);
       lines.push('');
+    }
+    for (const [title, items] of [
+      ['Key Numbers', (report.metrics || []).map((m) => `${m.label}: ${m.value}${m.change ? ` (${m.change})` : ''}${m.source ? `, source: ${m.source}` : ''}`)],
+      ['Done', report.done || []],
+      ['Problems', report.problems || []],
+      ['Not Certain', report.unknowns || []],
+      ['Sources', (report.sources || []).map((x) => `${x.title}${x.url ? ` ${x.url}` : ''}`)],
+    ]) {
+      if (items.length > 0) lines.push(`## ${title}`, '', ...items.map((i) => `- ${i}`), '');
     }
     if (report.decisions_needed.length > 0) {
       lines.push('## Decisions Needed', '');

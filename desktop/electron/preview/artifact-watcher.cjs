@@ -46,6 +46,7 @@ const MIME_MAP = {
   '.svg': 'image/svg+xml',
   '.gif': 'image/gif',
   '.avif': 'image/avif',
+  '.pdf': 'application/pdf',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
@@ -59,6 +60,7 @@ function classifyExtension(ext) {
   if (PHOTO_EXTS.has(e)) return 'photo';
   if (VIDEO_EXTS.has(e)) return 'video';
   if (WEB_EXTS.has(e)) return 'web';
+  if (e === '.pdf') return 'pdf';
   return null;
 }
 
@@ -577,7 +579,7 @@ function getGitHeadFileBase64({ workspaceRoot, relPath } = {}) {
   });
 }
 
-function buildRevisionMailPayload({ deliverable = {}, note = '', approved = false, timestampSec = null, viewport = '', targetAgent = '', from = 'Founder' } = {}) {
+function buildRevisionMailPayload({ deliverable = {}, note = '', approved = false, timestampSec = null, page = null, viewport = '', targetAgent = '', from = 'Founder' } = {}) {
   const rel = deliverable.relPath || deliverable.name || 'deliverable';
   const kind = deliverable.kind || 'artifact';
   const meta = [];
@@ -587,6 +589,7 @@ function buildRevisionMailPayload({ deliverable = {}, note = '', approved = fals
     const ss = (total % 60).toFixed(2).padStart(5, '0');
     meta.push(`Timestamp: @${mm}:${ss}`);
   }
+  if (Number.isInteger(page) && page > 0) meta.push(`Page: ${page}`);
   if (viewport) meta.push(`Viewport: ${viewport}`);
   if (deliverable.dimensions) meta.push(`Dimensions: ${deliverable.dimensions.width}x${deliverable.dimensions.height}`);
 

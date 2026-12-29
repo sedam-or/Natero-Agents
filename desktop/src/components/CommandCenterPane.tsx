@@ -35,6 +35,8 @@ import {
 } from '../types';
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import { VirtualOfficePane } from './VirtualOfficePane';
+import { MessageComposer } from './MessageComposer';
+import { ReportReader } from './ReportReader';
 import { OpcInsightsDashboard } from './OpcInsightsDashboard';
 
 type CommandSubTab = 'overview' | 'kanban' | 'collaboration' | 'office';
@@ -418,6 +420,13 @@ export const CommandCenterPane: React.FC<Props> = ({
       {/* SUB-TAB 1: OVERVIEW & OPC INSIGHTS */}
       {subTab === 'overview' && (
         <div className="cmd-center-body">
+          <MessageComposer
+            roomId={room.id}
+            workspaceRoot={room.workspace_path}
+            agent={room.agents.find((a) => a.coordinator) ?? null}
+            placeholder="Ask your CEO Lead, or say what you want done"
+            onNotify={onNotify}
+          />
           <OpcInsightsDashboard
             room={room}
             onOpenToolsHub={(toolId) => onOpenToolsHub?.(toolId)}
@@ -480,6 +489,11 @@ export const CommandCenterPane: React.FC<Props> = ({
                           data-tip="Approve Decision|Approve item and unblock downstream workflow"
                         >
                           <CheckCircle2 size={12} /> Approve
+                        </button>
+                      )}
+                      {item.kind === 'report' && (
+                        <button type="button" className="btn btn-sm" onClick={() => setActiveReport(reports.find((r) => r.id === item.targetId) ?? null)}>
+                          Read report
                         </button>
                       )}
                       <button
@@ -1028,63 +1042,7 @@ export const CommandCenterPane: React.FC<Props> = ({
       )}
 
       {/* Executive Report Reader Modal */}
-      {activeReport && (
-        <div className="m3-backdrop" role="dialog" aria-modal="true" onClick={() => setActiveReport(null)}>
-          <div className="m5-modal-card" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
-            <div className="m5-modal-header">
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="mini-chip">{activeReport.trigger.replace(/_/g, ' ')}</span>
-                  <span className={`mini-chip ${activeReport.verdict === 'approve' ? 'live' : 'warn'}`}>
-                    {activeReport.verdict}
-                  </span>
-                </div>
-                <h2 style={{ margin: '6px 0 0', fontSize: 16 }}>{activeReport.title}</h2>
-              </div>
-              <button type="button" className="icon-btn" onClick={() => setActiveReport(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="ceo-report-body">
-              <p className="ceo-report-lead">{activeReport.executive_summary}</p>
-              {activeReport.findings.length > 0 && (
-                <div>
-                  <h4>Key Findings</h4>
-                  <ul>
-                    {activeReport.findings.map((f, i) => (
-                      <li key={i}>{f}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {activeReport.decisions_needed.length > 0 && (
-                <div>
-                  <h4>Decisions Needed</h4>
-                  <ul>
-                    {activeReport.decisions_needed.map((d, i) => (
-                      <li key={i}>{d}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {activeReport.evidence_refs.length > 0 && (
-                <div className="chip-wrap">
-                  {activeReport.evidence_refs.map((e, i) => (
-                    <span key={i} className="mini-chip mono">
-                      {e}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {activeReport.disk_path && (
-                <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  Mirrored to: {activeReport.disk_path}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {activeReport && <ReportReader roomId={room.id} report={activeReport} onClose={() => setActiveReport(null)} onNotify={onNotify} />}
     </div>
   );
 };

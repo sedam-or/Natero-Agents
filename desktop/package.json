@@ -24,11 +24,14 @@
     "build:win": "vite build && electron-builder --win nsis portable --x64"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/three": "^0.188.0",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-web-links": "^0.11.0",
     "@xterm/xterm": "^5.5.0",
+    "cross-spawn": "^7.1.2",
     "lucide-react": "^0.475.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.188.0"
@@ -63,7 +66,8 @@
       "electron/natero-ctl",
       "electron/natero-ctl.cjs",
       "electron/natero-ctl.cmd",
-      "electron/natero-mcp.cjs"
+      "electron/natero-mcp.cjs",
+      "electron/natero-bridge-guard.cjs"
     ],
     "linux": {
       "target": [

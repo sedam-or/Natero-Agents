@@ -23,7 +23,18 @@ const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 const GENERATED_SKILL_MARK = 'description: Canonical Natero + Antigravity 2.0 role profile';
 const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/;
 
+// Reading, plus outside connections: the gateway asks the user before anything is changed there.
+const EVERYONE = Object.freeze(['connections_find', 'connections_call', 'tools_list', 'preview_list', 'milestones_list', 'reports_list', 'metrics_query', 'failover_status']);
+
 const ALL_NATERO_TOOLS = Object.freeze([
+  ...EVERYONE,
+  'metrics_record',
+  'milestones_create',
+  'milestones_transition',
+  'tools_authorize',
+  'natero_doctor',
+  'natero_setup_guide',
+  'natero_fix_tool',
   'agents_list',
   'agents_create',
   'agents_update',
@@ -58,6 +69,8 @@ const ALL_NATERO_TOOLS_SET = new Set(ALL_NATERO_TOOLS);
 
 const TOOL_PRESETS = Object.freeze({
   'read-only-reviewer': [
+    ...EVERYONE,
+    'metrics_record',
     'agents_list',
     'context_get',
     'memory_list',
@@ -76,6 +89,9 @@ const TOOL_PRESETS = Object.freeze({
     'integration_status',
   ],
   'scoped-ic': [
+    ...EVERYONE,
+    'metrics_record',
+    'tools_authorize',
     'agents_list',
     'context_get',
     'memory_list',

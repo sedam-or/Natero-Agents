@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ReportReader } from './ReportReader';
 import { Agent, ExecutiveReport, MailMessage, Room, formatRelativeTime } from '../types';
 
 export type InboxTab = 'all' | 'unread' | 'approvals' | 'reports';
@@ -35,6 +36,7 @@ interface Props {
   ) => Promise<void>;
   onCaptureCeoReport: () => Promise<void>;
   onOpenConsoleForAgent?: (agentId: string) => void;
+  onNotify: (msg: string) => void;
 }
 
 function isUnreadPending(m: MailMessage): boolean {
@@ -59,6 +61,7 @@ export const MailInbox: React.FC<Props> = ({
   onDecideMail,
   onCaptureCeoReport,
   onOpenConsoleForAgent,
+  onNotify,
 }) => {
   const [from, setFrom] = useState('Boss');
   const [to, setTo] = useState('inbox');
@@ -502,59 +505,7 @@ export const MailInbox: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Executive Report Reader Modal */}
-      {selectedReport && (
-        <div className="m3-backdrop" role="dialog" aria-modal="true" onClick={() => setSelectedReport(null)}>
-          <div className="m5-modal-card" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
-            <div className="m5-modal-header">
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="mini-chip">{selectedReport.trigger.replace(/_/g, ' ')}</span>
-                  <span className={`mini-chip ${selectedReport.verdict === 'approve' ? 'live' : 'warn'}`}>
-                    {selectedReport.verdict}
-                  </span>
-                </div>
-                <h2 style={{ margin: '6px 0 0', fontSize: 16 }}>{selectedReport.title}</h2>
-              </div>
-              <button type="button" className="icon-btn" onClick={() => setSelectedReport(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="ceo-report-body">
-              <p className="ceo-report-lead">{selectedReport.executive_summary}</p>
-              {selectedReport.findings.length > 0 && (
-                <div>
-                  <h4>Key Findings</h4>
-                  <ul>
-                    {selectedReport.findings.map((f, i) => (
-                      <li key={i}>{f}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {selectedReport.decisions_needed.length > 0 && (
-                <div>
-                  <h4>Decisions Needed</h4>
-                  <ul>
-                    {selectedReport.decisions_needed.map((d, i) => (
-                      <li key={i}>{d}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {selectedReport.evidence_refs.length > 0 && (
-                <div className="chip-wrap">
-                  {selectedReport.evidence_refs.map((e, i) => (
-                    <span key={i} className="mini-chip mono">
-                      {e}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {selectedReport && <ReportReader roomId={room.id} report={selectedReport} onClose={() => setSelectedReport(null)} onNotify={onNotify} />}
     </div>
   );
 };

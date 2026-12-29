@@ -39,6 +39,7 @@ function requestApproval(room, request, now = Date.now()) {
     ...wanted,
     agent_name: String(request.agentName || 'Agent').slice(0, 80),
     reason: String(request.reason || '').slice(0, 600),
+    ...(request.details ? { details: request.details } : {}),
     status: 'pending',
     created_at: new Date(now).toISOString(),
     expires_at: null,

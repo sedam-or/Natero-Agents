@@ -78,8 +78,14 @@ const agentGuard = require('./security/agent-guard.cjs');
 const { quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE } = require('./orchestration/agent-activity.cjs');
 const commandCode = require('./cli/commandcode.cjs');
 const toolHub = require('./integrations/tool-hub.cjs');
+const { createConnector, createSecretStore } = require('./integrations/mcp-connect.cjs');
+const { createToolService, resolveSecretRef } = require('./integrations/tool-service.cjs');
+const { createBridge } = require('./integrations/harness-bridge.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
+const attachments = require('./files/attachments.cjs');
+const { shareFile, sharePage, closeMedia } = require('./files/media-server.cjs');
+const { renderReport, pdfOptions, pdfName } = require('./reports/report-page.cjs');
 const { openPreview, closePreview } = require('./preview/static-server.cjs');
 const artifactWatcher = require('./preview/artifact-watcher.cjs');
 const failoverRouter = require('./cli/model-failover-router.cjs');
@@ -231,6 +237,35 @@ function resolveDataDir() {
 const DATA_DIR = resolveDataDir();
 const STATE_PATH = path.join(DATA_DIR, 'state.json');
 const RUNTIME_DIR = path.join(DATA_DIR, 'runtime');
+
+let toolService = null;
+/** Made on first use, because the operating system's keyring is only there after the app is ready. */
+function tools() {
+  if (toolService) return toolService;
+  const { safeStorage } = require('electron');
+  const store = createSecretStore({ file: path.join(DATA_DIR, 'tool-secrets.json'), safeStorage });
+  const readOp = (ref) =>
+    new Promise((resolve, reject) =>
+      require('child_process').execFile('op', ['read', '--no-newline', ref], { timeout: 20_000, windowsHide: true }, (err, out) =>
+        err ? reject(new Error('1Password could not read this secret.')) : resolve(out)
+      )
+    );
+  const connector = createConnector({
+    store,
+    version: app.getVersion(),
+    resolveSecret: (ref) => resolveSecretRef(ref, { store, readOp }),
+    openExternal: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : Promise.reject(new Error('The sign-in page is not https.'))),
+  });
+  const nodeBin = resolveBinary('node');
+  const bridge = createBridge({
+    resolveBin: resolveBinary,
+    guard: getStagedRuntimeFile('natero-bridge-guard.cjs'),
+    nodeBin: nodeBin || process.execPath,
+    guardEnv: nodeBin ? {} : { ELECTRON_RUN_AS_NODE: '1' },
+  });
+  toolService = createToolService({ connector, bridge, store, dataDir: DATA_DIR, readOp });
+  return toolService;
+}
 const DIST_DIR = path.resolve(path.join(__dirname, '..', 'dist'));
 const DIST_INDEX = path.join(DIST_DIR, 'index.html');
 
@@ -252,7 +287,7 @@ function stagePersistentRuntime() {
   try {
     ensureDir(STAGED_RUNTIME_BIN_DIR, 0o700);
     const srcDir = getElectronDir();
-    const files = ['natero-mcp.cjs', 'natero-ctl', 'natero-ctl.cjs', 'natero-ctl.cmd', 'security/agent-guard.cjs', 'security/boundary-firewall.cjs'];
+    const files = ['natero-mcp.cjs', 'natero-bridge-guard.cjs', 'natero-ctl', 'natero-ctl.cjs', 'natero-ctl.cmd', 'security/agent-guard.cjs', 'security/boundary-firewall.cjs'];
     for (const name of files) {
       const src = path.join(srcDir, name);
       const dst = path.join(STAGED_RUNTIME_BIN_DIR, name);
@@ -1182,7 +1217,6 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
   const useElectronAsNode = nodeBin === process.execPath;
   const mcpScript = getStagedRuntimeFile('natero-mcp.cjs');
   const nonSecretEnv = useElectronAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : undefined;
-  const scopedToolMcps = toolHub.generateScopedMcpEntries(room?.tools || [], agent?.role || '');
 
   if (provider === 'antigravity' || provider === 'agy') {
     try {
@@ -1212,6 +1246,8 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
           : {};
       delete prevServers.agentsroom;
       delete prevServers.melviro;
+      // Older versions wrote outside tools here, around the approvals. They now go through Natero.
+      for (const t of room?.tools || []) if (prevServers[t.id]?.accessMode) delete prevServers[t.id];
       const nateroEntry = {
         command: nodeBin,
         args: [mcpScript],
@@ -1225,7 +1261,6 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
         ...existing,
         mcpServers: {
           ...filteredPrev,
-          ...scopedToolMcps,
           ...(allowNatero ? { natero: nateroEntry } : {}),
         },
       };
@@ -1289,7 +1324,6 @@ function prepareMcpForAgent(provider, cwd, room, agent, promptFile) {
     try {
       const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
       const servers = {
-        ...scopedToolMcps,
         ...(allowNatero
           ? { natero: { command: nodeBin, args: [mcpScript], ...(nonSecretEnv ? { env: nonSecretEnv } : {}) } }
           : {}),
@@ -1442,7 +1476,6 @@ function canResumeSession(provider, cwd, sessionId) {
       const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
       const nextCfg = {
         mcpServers: {
-          ...scopedToolMcps,
           ...(allowNatero
             ? {
                 natero: {
@@ -3883,9 +3916,7 @@ function startOrchestrationServer() {
           }
 
           if (rest === '/tools/probe' && req.method === 'POST') {
-            const res = await toolHub.probeToolLive(room.tools || [], body.toolId || body.id, {
-              cwd: room.workspace_path || process.cwd(),
-            });
+            const res = await tools().probe(room, body.toolId || body.id, room.workspace_path || process.cwd());
             if (!res.ok) return sendJson(400, res);
             room.tools = res.tools;
             room.updated_at = nowIso();
@@ -3898,6 +3929,46 @@ function startOrchestrationServer() {
               label: `${res.tool.name}: ${res.tool.state}`,
             });
             return sendJson(200, { ok: true, tool: res.tool });
+          }
+
+          if (rest === '/gateway/tools' && req.method === 'GET') {
+            const query = urlObj.searchParams.get('query');
+            const cwd = room.workspace_path || process.cwd();
+            return sendJson(200, query === null ? await tools().agentTools(room, caller, cwd) : await tools().find(room, caller, query, cwd));
+          }
+
+          if (rest === '/gateway/call' && req.method === 'POST') {
+            let created = false;
+            const ask = (question) => {
+              // Starting a server can take a while; the question goes into the state as it is now.
+              const current = loadState();
+              const currentRoom = current.rooms.find((r) => r.id === room.id) || room;
+              const asked = requestApproval(currentRoom, { ...question, agentId: sessionAuth.agentId || null, agentName: sessionAuth.agentName });
+              created = created || asked.created === true;
+              if (asked.approved || asked.created) {
+                saveState(current, actor);
+                sendToRenderer('state:changed', current);
+              }
+              return { approved: asked.approved, approvalId: asked.approval.id };
+            };
+            // The call may take minutes, so each line goes into the state as it is at that moment.
+            const record = (entry) => {
+              const fresh = loadState();
+              const freshRoom = fresh.rooms.find((r) => r.id === room.id);
+              if (!freshRoom || !entry) return;
+              const last = freshRoom.tool_log || [];
+              const open = last.findLastIndex((e) => e.at === entry.at && e.tool === entry.tool && e.action === entry.action && e.agent === entry.agent);
+              freshRoom.tool_log = (open < 0 ? [...last, entry] : last.map((e, i) => (i === open ? entry : e))).slice(-200);
+              saveState(fresh, actor);
+              sendToRenderer('state:changed', fresh);
+            };
+            const res = await tools().call(room, caller, String(body.name || ''), body.args, { ask, begin: record }, room.workspace_path || process.cwd());
+            record(res.log);
+            if (created || res.code === 'RESULT_UNKNOWN') {
+              emitOfficeTelemetry({ kind: 'blocked', agentId: sessionAuth.agentId || null, agentName: sessionAuth.agentName || 'Agent', label: `Waiting: ${body.name}` });
+            }
+            const { log: _log, ...answer } = res;
+            return sendJson(200, answer);
           }
 
           if (rest === '/tools/authorize' && req.method === 'POST') {
@@ -4369,7 +4440,9 @@ handleIpc('approvals:decide', (_e, payload) => {
     delivered = true;
     const text =
       status === 'approved'
-        ? `The user approved "${action}" on ${target}, once, for the next 15 minutes. Call tools_authorize again, then continue.`
+        ? res.approval.details
+          ? `The user approved "${res.approval.details.tool}" on ${res.approval.details.connection}, once, for the next 15 minutes and only with the same values. Call it again with exactly those values, then continue.`
+          : `The user approved "${action}" on ${target}, once, for the next 15 minutes. Call tools_authorize again, then continue.`
         : `The user rejected "${action}" on ${target}. Do not do it. Continue with what does not need it.`;
     enqueueWarmDelivery(agentId, session, text, { noEnter: false }).catch((err) =>
       console.warn(`[Natero] Could not deliver the approval answer: ${err.message}`)
@@ -4564,12 +4637,67 @@ handleIpc('pty:start', (_e, { room, agent, cols, rows, initialPrompt, forceResta
   return startAgentPty(room, agent, { cols, rows, initialPrompt, forceRestart, forceFreshSession, ticketId, cwdOverride });
 });
 
-handleIpc('agents:message', async (_e, { roomId, agentId, text, ticketId, cwdOverride } = {}) => {
+function workspaceOf(roomId) {
+  const room = findLiveRoom(roomId);
+  return room ? resolveValidWorkspacePath(room) : null;
+}
+
+handleIpc('files:add', (_e, { roomId, name, sourcePath, bytes } = {}) => {
+  const workspaceRoot = workspaceOf(roomId);
+  if (!workspaceRoot) return { ok: false, error: 'This project has no folder yet, so files have no place to go.' };
+  const res = attachments.addFile({ workspaceRoot, name, sourcePath: sourcePath || undefined, bytes: bytes ? Buffer.from(bytes) : undefined });
+  if (res.ok) ensureGitInfoExclude(workspaceRoot, '.natero/');
+  return res;
+});
+handleIpc('files:saveDerived', (_e, { roomId, ...rest } = {}) => attachments.saveDerived({ workspaceRoot: workspaceOf(roomId), ...rest }));
+handleIpc('files:remove', (_e, { roomId, id } = {}) => attachments.removeFile({ workspaceRoot: workspaceOf(roomId), id }));
+
+/** An address the window can stream from. The path must stay inside the project. */
+handleIpc('files:open', (_e, { workspaceRoot, relPath } = {}) => {
+  const file = artifactWatcher.resolveConfinedPath(workspaceRoot, relPath);
+  return file.ok ? shareFile(file.absPath) : { ok: false, error: file.error };
+});
+
+function findReport(roomId, reportId) {
+  const room = findLiveRoom(roomId);
+  const report = room?.executive_reports?.find((r) => r.id === reportId);
+  return report ? { room, report, url: sharePage(renderReport(report, { project: room.name })) } : null;
+}
+
+handleIpc('reports:open', async (_e, { roomId, reportId } = {}) => {
+  const found = findReport(roomId, reportId);
+  return found ? { ok: true, url: await found.url } : { ok: false, error: 'This report no longer exists.' };
+});
+
+async function reportPdf(found) {
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+  try {
+    await win.loadURL(await found.url);
+    return await win.webContents.printToPDF(pdfOptions(found.report, { project: found.room.name }));
+  } finally {
+    win.destroy();
+  }
+}
+
+handleIpc('reports:savePdf', async (_e, { roomId, reportId } = {}) => {
+  const found = findReport(roomId, reportId);
+  if (!found) return { ok: false, error: 'This report no longer exists.' };
+  const picked = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: path.join(app.getPath('documents'), pdfName(found.report)),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (picked.canceled || !picked.filePath) return { ok: true, canceled: true };
+  fs.writeFileSync(picked.filePath, await reportPdf(found));
+  return { ok: true, path: picked.filePath };
+});
+
+handleIpc('agents:message', async (_e, { roomId, agentId, text, ticketId, cwdOverride, fileIds } = {}) => {
   const room = findLiveRoom(roomId);
   const agent = room?.agents.find((a) => a.id === agentId);
   if (!agent) return { ok: false, error: 'This agent no longer exists.' };
-  if (!String(text || '').trim()) return { ok: false, error: 'The message is empty.' };
-  return deliverMessage(room, agent, text, { ticketId, cwdOverride, forceRestart: Boolean(cwdOverride) });
+  const files = Array.isArray(fileIds) && fileIds.length ? attachments.describeForAgent(workspaceOf(roomId), fileIds) : '';
+  if (!String(text || '').trim() && !files) return { ok: false, error: 'The message is empty.' };
+  return deliverMessage(room, agent, [String(text || '').trim(), files].filter(Boolean).join('\n\n'), { ticketId, cwdOverride, forceRestart: Boolean(cwdOverride) });
 });
 
 handleIpc('pty:write', (_e, { agentId, data }) => {
@@ -6010,9 +6138,7 @@ handleIpc('tools:probe', async (_e, payload) => {
   const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
   if (rIdx < 0) return { ok: false, error: 'Room not found.' };
   const room = state.rooms[rIdx];
-  const res = await toolHub.probeToolLive(room.tools || room.enterprise_integrations || [], payload?.id, {
-    cwd: room.workspace_path || process.cwd(),
-  });
+  const res = await tools().probe(room, payload?.id, room.workspace_path || process.cwd());
   if (!res.ok) return res;
   room.tools = res.tools;
   room.updated_at = nowIso();
@@ -6031,12 +6157,41 @@ handleIpc('tools:authorize', (_e, payload) => {
   return toolHub.authorizeToolAction(payload || {});
 });
 
-handleIpc('tools:generateMcp', (_e, payload) => {
+/** A sign-in or a test can take minutes; only the tools are then written into the newest state. */
+async function changeTools(payload, change) {
+  const room = (loadState().rooms || []).find((r) => r.id === payload?.roomId);
+  if (!room) return { ok: false, error: 'Room not found.' };
+  const res = await change(room, room.workspace_path || process.cwd());
+  if (!res.ok || !res.tools) return res;
   const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
-  const entries = toolHub.generateScopedMcpEntries(room?.tools || [], payload?.agentRole || '');
-  return { ok: true, mcpServers: entries };
-});
+  const now = state.rooms.find((r) => r.id === room.id);
+  if (!now) return { ok: false, error: 'Room not found.' };
+  now.tools = res.tools;
+  now.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return res;
+}
+
+handleIpc('tools:bridgeServers', (_e, payload) => tools().bridgeServers(payload?.cli, payload?.cwd || app.getPath('home')));
+handleIpc('tools:accept', (_e, payload) => changeTools(payload, (room, cwd) => tools().accept(room, payload.id, cwd)));
+handleIpc('tools:signOut', (_e, payload) => changeTools(payload, (room) => tools().signOut(room, payload.id)));
+handleIpc('tools:signIn', (_e, payload) =>
+  changeTools(payload, async (room, cwd) => {
+    const res = await tools().signIn(room, payload.id, cwd);
+    return res.ok ? tools().probe(room, payload.id, cwd) : res;
+  })
+);
+handleIpc('tools:saveToken', (_e, payload) =>
+  changeTools(payload, async (room, cwd) => {
+    const saved = tools().saveToken(room, payload.id, payload.token);
+    if (!saved.ok) return saved;
+    const set = toolHub.configureTool(room.tools || [], payload.id, { secretRef: saved.secretRef });
+    if (!set.ok) return set;
+    room.tools = set.tools;
+    return { ...(await tools().probe(room, payload.id, cwd)), persistent: saved.persistent };
+  })
+);
 
 // ---- v2.0.0 Preview Studio IPC ----
 handleIpc('preview:discover', async (_e, payload) => {
@@ -6397,6 +6552,8 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  toolService?.closeAll();
+  closeMedia();
   closePreview();
   cleanupAllSessions();
 });

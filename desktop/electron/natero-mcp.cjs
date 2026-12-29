@@ -453,7 +453,7 @@ const TOOLS = [
   {
     name: 'report_publish',
     description:
-      'Publish a concise Major-Only CEO Executive Report (milestone_complete, sprint_review, blocker_escalation, or human_decision_required). Enforces <= 450 chars summary, <= 5 findings, <= 3 decisions and mirrors to .natero/reports/<id>.md.',
+      'Publish a report the user reads as a page and can save as PDF. Write in the language of the user. Start with the conclusion (at most 450 characters), at most 5 findings and 3 decisions. Give every number its source; never estimate a number or fill a gap in a series.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -472,6 +472,28 @@ const TOOLS = [
         findings: { type: 'array', items: { type: 'string' }, description: 'Up to 5 key findings.' },
         decisions_needed: { type: 'array', items: { type: 'string' }, description: 'Up to 3 Boss decisions needed.' },
         evidence_refs: { type: 'array', items: { type: 'string' }, description: 'File paths, ticket IDs, or SHA-256 evidence IDs.' },
+        language: { type: 'string', enum: ['id', 'en'] },
+        metrics: {
+          type: 'array',
+          description: 'Up to 6 key numbers.',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              value: { type: 'string', description: 'As it should be read, e.g. "Rp1,2 juta".' },
+              change: { type: 'string', description: 'Compared with what, e.g. "naik 12% dari November".' },
+              source: { type: 'string', description: 'Where the number comes from.' },
+              unit: { type: 'string' },
+              chart: { type: 'string', enum: ['line', 'bar'] },
+              series: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'number' } }, required: ['label', 'value'] } },
+            },
+            required: ['label', 'value'],
+          },
+        },
+        done: { type: 'array', items: { type: 'string' }, description: 'What is finished.' },
+        problems: { type: 'array', items: { type: 'string' } },
+        unknowns: { type: 'array', items: { type: 'string' }, description: 'What is not certain or not checked.' },
+        sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, note: { type: 'string' } }, required: ['title'] } },
         milestone_id: { type: 'string' },
         ticket_id: { type: 'string' },
         mail_id: { type: 'string' },
@@ -607,6 +629,31 @@ const TOOLS = [
         reason: { type: 'string', description: 'Brief rationale.' },
       },
       required: ['tool_id', 'action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'connections_find',
+    description:
+      'Search the outside tools the user connected in Natero (design, tickets, ads, analytics, payments and more). Returns their names and inputs. Then run one with connections_call.',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'What you want to do, e.g. "list campaigns".' } },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'connections_call',
+    description:
+      'Run one outside tool found with connections_find. Reading runs at once. Anything that changes, publishes or spends waits for the user; call it again with the same values after they agree.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Exact name from connections_find, e.g. linear__list_issues.' },
+        args: { type: 'object', description: 'Inputs as that tool describes them.' },
+      },
+      required: ['name'],
       additionalProperties: false,
     },
   },
@@ -1116,6 +1163,7 @@ async function handleToolCall(name, args) {
         findings: Array.isArray(a.findings) ? a.findings : [],
         decisions_needed: Array.isArray(a.decisions_needed) ? a.decisions_needed : [],
         evidence_refs: Array.isArray(a.evidence_refs) ? a.evidence_refs : [],
+        ...Object.fromEntries(['language', 'metrics', 'done', 'problems', 'unknowns', 'sources'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])),
         milestone_id: a.milestone_id || null,
         ticket_id: a.ticket_id || null,
         mail_id: a.mail_id || null,
@@ -1209,6 +1257,12 @@ async function handleToolCall(name, args) {
         reason: args.reason || '',
       });
 
+    case 'connections_find':
+      return await httpRequest('GET', `/api/rooms/${rId}/gateway/tools?query=${encodeURIComponent(String(args.query || ''))}`, undefined, 60_000);
+
+    case 'connections_call':
+      return await callConnection(args.name, args.args);
+
     case 'preview_list':
       return await httpRequest('GET', `/api/rooms/${rId}/preview`);
 
@@ -1249,6 +1303,31 @@ async function handleToolCall(name, args) {
   }
 }
 
+const OUTSIDE = /^[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/;
+
+async function callConnection(name, args) {
+  const res = await httpRequest('POST', `/api/rooms/${encodeURIComponent(ROOM_ID)}/gateway/call`, { name, args: args || {} }, 330_000);
+  if (!res.ok) throw new Error(`${res.code ? `${res.code}: ` : ''}${res.error || res.text || 'The call failed.'}`);
+  return {
+    content: [
+      { type: 'text', text: res.text || 'Done.' },
+      ...(res.images || []).map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType })),
+    ],
+  };
+}
+
+const ownTools = () => TOOLS.filter((t) => isToolAllowed(t.name));
+
+/** Connected tools join the list. If Natero is slow or away, its own tools still answer. */
+async function listTools() {
+  const own = ownTools();
+  const outside = await Promise.race([
+    httpRequest('GET', `/api/rooms/${encodeURIComponent(ROOM_ID)}/gateway/tools`).catch(() => null),
+    new Promise((resolve) => setTimeout(resolve, 4000, null).unref()),
+  ]);
+  return [...own, ...((outside && outside.tools) || [])];
+}
+
 async function handleMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
   const { id, method, params } = msg;
@@ -1282,7 +1361,7 @@ async function handleMessage(msg) {
 
     case 'tools/list':
       firePresenceBeacon();
-      replyResult(id, { tools: TOOLS.filter((t) => isToolAllowed(t.name)) });
+      replyResult(id, { tools: isToolAllowed('connections_call') ? await listTools() : ownTools() });
       return;
 
     case 'tools/call': {
@@ -1296,7 +1375,8 @@ async function handleMessage(msg) {
         });
         return;
       }
-      if (!isToolAllowed(toolName)) {
+      const outside = OUTSIDE.test(toolName) && !TOOLS.some((t) => t.name === toolName);
+      if (!isToolAllowed(outside ? 'connections_call' : toolName)) {
         replyResult(id, {
           content: [
             {
@@ -1309,7 +1389,8 @@ async function handleMessage(msg) {
         return;
       }
       try {
-        const res = await handleToolCall(toolName, toolArgs);
+        const res = outside ? await callConnection(toolName, toolArgs) : await handleToolCall(toolName, toolArgs);
+        if (res && Array.isArray(res.content)) return void replyResult(id, res);
         replyResult(id, {
           content: [
             {

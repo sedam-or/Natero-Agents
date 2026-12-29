@@ -3,6 +3,7 @@ import {
   Check,
   Code2,
   Eye,
+  FileText,
   Film,
   Globe,
   Image as ImageIcon,
@@ -24,9 +25,11 @@ import {
 } from 'lucide-react';
 import { ActionButton } from './ActionButton';
 
+const PdfReader = React.lazy(() => import('./PdfReader').then((m) => ({ default: m.PdfReader })));
+
 export interface PreviewDeliverable {
   id: string;
-  kind: 'photo' | 'video' | 'web';
+  kind: 'photo' | 'video' | 'web' | 'pdf';
   relPath: string;
   absPath: string;
   name: string;
@@ -83,7 +86,7 @@ export function PreviewStudioPane({
 }: PreviewStudioPaneProps) {
   const [deliverables, setDeliverables] = useState<PreviewDeliverable[]>([]);
   const [liveUrls, setLiveUrls] = useState<LiveDevUrl[]>([]);
-  const [filterKind, setFilterKind] = useState<'all' | 'photo' | 'video' | 'web'>('all');
+  const [filterKind, setFilterKind] = useState<'all' | 'photo' | 'video' | 'web' | 'pdf'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeLiveUrl, setActiveLiveUrl] = useState<string>('');
 
@@ -194,6 +197,17 @@ export function PreviewStudioPane({
         current = false;
       };
     }
+    // Video and PDF are streamed: no size limit, and a video can be moved forward at once.
+    if (selected.kind === 'video' || selected.kind === 'pdf') {
+      let current = true;
+      window.nateroAPI.files.open({ workspaceRoot: root, relPath: selected.relPath }).then(
+        (res) => current && (res.ok && res.url ? setMediaDataUrl(res.url) : setMediaError(res.error || 'Could not open this file')),
+        (err) => current && setMediaError(String(err?.message || err))
+      );
+      return () => {
+        current = false;
+      };
+    }
     api.preview
       .readFile({ workspaceRoot: root, relPath: selected.relPath })
       .then((res) => {
@@ -254,7 +268,7 @@ export function PreviewStudioPane({
         <div className="preview-studio__side-head">
           <div>
             <h3>Preview Studio</h3>
-            <p className="micro-label">Photo · Video · Live Web</p>
+            <p className="micro-label">Photo · Video · PDF · Web</p>
           </div>
           <ActionButton variant="ghost" size="sm" icon={<RefreshCw size={13} />} onAction={discover} silent>
             Scan
@@ -262,7 +276,7 @@ export function PreviewStudioPane({
         </div>
 
         <div className="preview-studio__tabs" role="tablist">
-          {(['all', 'photo', 'video', 'web'] as const).map((k) => (
+          {(['all', 'photo', 'video', 'pdf', 'web'] as const).map((k) => (
             <button
               key={k}
               type="button"
@@ -271,7 +285,7 @@ export function PreviewStudioPane({
               className={`filter-chip ${filterKind === k ? 'active' : ''}`}
               onClick={() => setFilterKind(k)}
             >
-              {k === 'all' ? `All (${deliverables.length})` : k}
+              {k === 'all' ? `All (${deliverables.length})` : k === 'pdf' ? 'PDF' : k}
             </button>
           ))}
         </div>
@@ -319,6 +333,8 @@ export function PreviewStudioPane({
                   <ImageIcon size={14} />
                 ) : item.kind === 'video' ? (
                   <Film size={14} />
+                ) : item.kind === 'pdf' ? (
+                  <FileText size={14} />
                 ) : (
                   <Globe size={14} />
                 )}
@@ -464,7 +480,7 @@ export function PreviewStudioPane({
         )}
 
         {/* Main Viewport Canvas */}
-        <div className={`preview-studio__canvas preview-bg--${backdrop}`}>
+        <div className={`preview-studio__canvas preview-bg--${backdrop} ${selected?.kind === 'pdf' && !activeLiveUrl ? 'preview-studio__canvas--pdf' : ''}`}>
           {mediaError ? (
             <div className="preview-error-card">{mediaError}</div>
           ) : activeLiveUrl ? (
@@ -510,6 +526,24 @@ export function PreviewStudioPane({
                 className="preview-photo-img"
                 style={{ transform: `scale(${zoom / 100})` }}
               />
+            )
+          ) : selected.kind === 'pdf' ? (
+            mediaDataUrl && (
+              <React.Suspense fallback={<p role="status">Opening…</p>}>
+                <PdfReader
+                  url={mediaDataUrl}
+                  name={selected.name}
+                  onSend={(comments) =>
+                    onSendRevision({
+                      deliverable: selected,
+                      note: comments.map((c) => `Page ${c.page}${c.quote ? `, "${c.quote}"` : ''}: ${c.note}`).join('\n'),
+                      timestampSec: null,
+                      viewport: '',
+                      targetAgent,
+                    })
+                  }
+                />
+              </React.Suspense>
             )
           ) : selected.kind === 'video' ? (
             <video

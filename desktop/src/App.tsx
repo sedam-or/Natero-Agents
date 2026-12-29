@@ -66,11 +66,12 @@ import { TooltipProvider } from './components/TooltipProvider';
 import { RecoveryScreen, RoleImportDialog, SafetyBanners } from './components/SafetyPanels';
 import { createStateSync } from './state-sync';
 import { NateroLogoMark } from './components/NateroLogoMark';
-import { ToolsHubPane } from './components/ToolsHubPane';
 import { PreviewStudioPane } from './components/PreviewStudioPane';
 import { EngineeringPane } from './components/EngineeringPane';
 import { OrientationBar } from './components/OrientationBar';
 import { nextStep, type AgentActivity, type NextAction } from './utils/next-step';
+
+const ToolsHubPane = React.lazy(() => import('./components/ToolsHubPane').then((m) => ({ default: m.ToolsHubPane })));
 
 type ScreenMode = 'projects' | 'workspace';
 type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'browser';
@@ -2112,6 +2113,7 @@ export default function App() {
               room={activeRoom}
               selectedAgent={selectedAgent}
               initialFilter={inboxFocusTab}
+              onNotify={notify}
               onSendMail={(from, to, subject, body) => {
                 const now = new Date().toISOString();
                 updateActiveRoom((r) => ({
@@ -2190,11 +2192,14 @@ export default function App() {
           )}
 
           {activeTab === 'tools' && (
+            <React.Suspense fallback={<p role="status">Opening…</p>}>
             <ToolsHubPane
               roomId={activeRoom.id}
               agents={activeRoom.agents.map((a) => ({ id: a.id, name: a.name, role: a.role }))}
+              log={activeRoom.tool_log}
               onToolEvent={(msg) => notify(msg)}
             />
+            </React.Suspense>
           )}
 
           {activeTab === 'browser' && (

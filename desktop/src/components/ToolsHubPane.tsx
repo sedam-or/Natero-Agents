@@ -14,6 +14,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ActionButton, useActionReceipts } from './ActionButton';
+import type { ToolLogEntry } from '../types';
 
 export interface ToolRecord {
   id: string;
@@ -47,17 +48,52 @@ export interface ToolRecord {
   setupSteps: string[];
   dailyWorkflow: string;
   humanGatedActions: string[];
+  templateCommand?: string;
+  settingNames?: string[];
+  settings?: Record<string, string>;
+  needs?: string;
+  supportedClients?: string;
+  route?: string;
+  bridgeCli?: string;
+  bridgeServer?: string;
+  oauthClientId?: string;
+  acceptedTools?: ToolSummary[];
+  pendingChange?: { added: string[]; changed: string[]; removed: string[]; tools: ToolSummary[] } | null;
+  toolPolicy?: Record<string, 'read' | 'ask' | 'block'>;
 }
+
+interface ToolSummary {
+  name: string;
+  title: string;
+  description: string;
+  kind: 'read' | 'write' | 'unknown';
+}
+
+type ToolsResult = { ok: boolean; error?: string; tools?: ToolRecord[]; tool?: ToolRecord; persistent?: boolean };
+type ToolsBridge = Record<'configure' | 'probe' | 'accept' | 'signIn' | 'signOut' | 'saveToken', (p: Record<string, unknown>) => Promise<ToolsResult>>;
+const bridge = () => (window as unknown as { nateroAPI: { tools: ToolsBridge } }).nateroAPI.tools;
+
+const LOG_WORDS: Record<ToolLogEntry['result'], string> = {
+  read: 'Read',
+  done: 'Done after your yes',
+  asked: 'Waiting for you',
+  closed: 'Not allowed',
+  failed: 'Failed, nothing ran',
+  error: 'The tool reported an error',
+  unknown: 'Result unknown, check it',
+};
 
 export interface ToolsHubPaneProps {
   roomId: string;
   agents: Array<{ id: string; name: string; role: string }>;
+  log?: ToolLogEntry[];
   onToolEvent?: (msg: string) => void;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
   all: 'All Tools',
-  business: 'Business & Ads MCP',
+  business: 'Ads and business',
+  creative: 'Images, video, sound',
   design: 'Design & Prototyping',
   tracker: 'Issue Trackers',
   ci: 'Code & CI',
@@ -69,18 +105,18 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const STATE_META: Record<ToolRecord['state'], { label: string; tone: 'ok' | 'warn' | 'err' | 'neutral' }> = {
-  not_configured: { label: 'Not Configured', tone: 'neutral' },
-  setup_required: { label: 'Setup Required', tone: 'warn' },
-  configuring: { label: 'Saved · Unverified', tone: 'neutral' },
+  not_configured: { label: 'Not set up', tone: 'neutral' },
+  setup_required: { label: 'Something is missing', tone: 'warn' },
+  configuring: { label: 'Not tested', tone: 'neutral' },
   verifying: { label: 'Verifying…', tone: 'neutral' },
   connected_healthy: { label: 'Connected', tone: 'ok' },
-  degraded_retry: { label: 'Degraded · Retry', tone: 'warn' },
+  degraded_retry: { label: 'Not answering', tone: 'warn' },
   rate_limited: { label: 'Rate Limited', tone: 'warn' },
-  auth_expired: { label: 'Auth Expired', tone: 'err' },
+  auth_expired: { label: 'Sign-in needed', tone: 'warn' },
   paused_disabled: { label: 'Paused', tone: 'neutral' },
 };
 
-export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps) {
+export function ToolsHubPane({ roomId, agents, log = [], onToolEvent }: ToolsHubPaneProps) {
   const { pushReceipt } = useActionReceipts();
   const [tools, setTools] = useState<ToolRecord[]>([]);
   const [category, setCategory] = useState<string>('all');
@@ -102,6 +138,12 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
   const [draftCmd, setDraftCmd] = useState('');
   const [draftArgsText, setDraftArgsText] = useState('');
   const [draftAllowLocal, setDraftAllowLocal] = useState(false);
+  const [draftToken, setDraftToken] = useState('');
+  const [draftWay, setDraftWay] = useState('');
+  const [draftServer, setDraftServer] = useState('');
+  const [draftClientId, setDraftClientId] = useState('');
+  const [servers, setServers] = useState<Array<{ name: string; signIn: boolean }> | null>(null);
+  const [draftSettings, setDraftSettings] = useState<Record<string, string>>({});
 
   // Custom MCP quick modal state
   const [addingCustom, setAddingCustom] = useState(false);
@@ -136,6 +178,12 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
     setDraftCmd(selectedTool.customCommand || '');
     setDraftArgsText((selectedTool.customArgs || []).join(' '));
     setDraftAllowLocal(Boolean(selectedTool.allowLocalhostExplicit));
+    setDraftToken('');
+    setDraftWay(selectedTool.route === 'harness' ? selectedTool.bridgeCli || 'codex' : '');
+    setDraftServer(selectedTool.bridgeServer || '');
+    setDraftClientId(selectedTool.oauthClientId || '');
+    setServers(null);
+    setDraftSettings(selectedTool.settings || {});
     setPrereqResult(null);
 
     const api = (window as unknown as { nateroAPI?: { tools?: { checkPrereqs: (id: string) => Promise<{ ok: boolean; available: boolean; bin: string | null; message: string; resolvedPath?: string; installHint?: string }> } } }).nateroAPI;
@@ -183,6 +231,11 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
         customCommand: draftCmd.trim(),
         customArgs: draftArgsText.trim() ? draftArgsText.trim().split(/\s+/) : [],
         allowLocalhostExplicit: draftAllowLocal,
+        settings: draftSettings,
+        route: draftWay ? 'harness' : 'gateway',
+        bridgeCli: draftWay,
+        bridgeServer: draftServer.trim(),
+        oauthClientId: draftClientId,
         enabled: true,
       },
     });
@@ -220,6 +273,36 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
       };
     }
     return { ok: false, error: res?.error || 'Live probe failed' };
+  };
+
+  /** Save, then one step in the app itself: sign in, store a token or accept a changed list. */
+  const runStep = async (step: 'accept' | 'signIn' | 'signOut' | 'saveToken', done: string, extra: Record<string, unknown> = {}) => {
+    if (!selectedTool) return { ok: false, error: 'No tool selected' };
+    if (step === 'signIn' || step === 'saveToken') {
+      const saved = await handleSave();
+      if (!saved.ok) return saved;
+    }
+    const res = await bridge()[step]({ roomId, id: selectedTool.id, ...extra });
+    if (Array.isArray(res.tools)) setTools(res.tools);
+    if (step === 'saveToken') setDraftToken('');
+    if (!res.ok) return { ok: false, receiptTitle: selectedTool.name, error: res.error || 'That did not work' };
+    const healthy = step === 'signOut' || !res.tool || res.tool.state === 'connected_healthy';
+    return {
+      ok: healthy,
+      receiptTitle: healthy ? done : selectedTool.name,
+      receiptDetail: res.persistent === false ? 'This computer has no keyring, so the token is kept only until Natero closes.' : res.tool?.lastMessage || '',
+      error: healthy ? undefined : res.tool?.lastMessage,
+    };
+  };
+
+  const setPolicy = async (name: string, value: string) => {
+    if (!selectedTool) return;
+    const res = await bridge().configure({ roomId, id: selectedTool.id, patch: { toolPolicy: { [name]: value } } });
+    if (res.ok && res.tools) {
+      // Saving asks for a new test; the connection itself did not change.
+      const tested = await bridge().probe({ roomId, id: selectedTool.id });
+      setTools(tested.tools || res.tools);
+    } else pushReceipt({ status: 'error', title: 'Could not save', detail: res.error });
   };
 
   const handleTogglePause = async () => {
@@ -283,7 +366,7 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
         <div>
           <h2 className="tools-hub__title">Tools &amp; connections</h2>
           <p className="tools-hub__sub">
-            Connect Figma, Penpot, Jira, Linear, GitHub, Argo CD, Grafana, or any MCP server in three steps. Natero stores the name of your token, never the token itself.
+            Agents never see your sign-in or token: they ask Natero, and Natero asks you before anything is changed.
           </p>
         </div>
         <div className="tools-hub__header-right">
@@ -356,9 +439,9 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
                   <span className={`status-pill status-pill--${meta.tone}`}>{meta.label}</span>
                 </div>
                 <div className="tool-row__meta">
-                  <span className="mono">{tool.transport}</span>
+                  <span>{tool.route === 'harness' ? `Through ${tool.bridgeCli === 'claude' ? 'Claude Code' : 'Codex'}` : { 'remote-http': 'Online', stdio: 'On this computer', cli: 'Command line', webhook: 'Webhook' }[tool.transport]}</span>
                   <span>·</span>
-                  <span>{tool.accessMode === 'read-only' ? 'Read-Only' : 'Write-Gated'}</span>
+                  <span>{tool.accessMode === 'read-only' ? 'Read only' : 'Changes after your yes'}</span>
                   {tool.roleBindings.length > 0 && (
                     <>
                       <span>·</span>
@@ -403,7 +486,7 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
               <div className="tool-step__head">
                 <span className="tool-step__num">1</span>
                 <div>
-                  <h4>Prerequisite &amp; Local Runtime Check</h4>
+                  <h4>What this needs</h4>
                   <p>{selectedTool.setupSteps[0]}</p>
                 </div>
                 <ActionButton
@@ -465,6 +548,46 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
               </div>
 
               <div className="tool-form-grid">
+                {draftTransport !== 'cli' && draftTransport !== 'webhook' && (
+                  <label className="field">
+                    <span className="field__label">Way in</span>
+                    <select className="input" value={draftWay} onChange={(e) => (setDraftWay(e.target.value), setServers(null))}>
+                      <option value="">Natero connects by itself</option>
+                      <option value="codex">Through Codex, with your sign-in there</option>
+                      <option value="claude">Through Claude Code, with your sign-in there</option>
+                    </select>
+                  </label>
+                )}
+                {draftWay && (
+                  <div className="tool-form-row">
+                    <label className="field">
+                      <span className="field__label">Name of the connection in {draftWay === 'codex' ? 'Codex' : 'Claude Code'}</span>
+                      <input className="input mono" list="bridge-servers" value={draftServer} onChange={(e) => setDraftServer(e.target.value)} />
+                      <datalist id="bridge-servers">
+                        {(servers || []).map((s) => (
+                          <option key={s.name} value={s.name}>{s.signIn ? 'Sign-in needed' : 'Ready'}</option>
+                        ))}
+                      </datalist>
+                    </label>
+                    <div className="field field--end">
+                      <ActionButton
+                        variant="secondary"
+                        size="sm"
+                        loadingLabel="Asking the CLI…"
+                        onAction={async () => {
+                          const res = await (window as unknown as { nateroAPI: { tools: { bridgeServers: (p: { cli: string }) => Promise<{ ok: boolean; error?: string; servers?: Array<{ name: string; signIn: boolean }> }> } } }).nateroAPI.tools.bridgeServers({ cli: draftWay });
+                          if (!res.ok) return { ok: false, error: res.error };
+                          setServers(res.servers || []);
+                          return { ok: true, receiptTitle: `${res.servers?.length ?? 0} connections found`, receiptDetail: (res.servers || []).map((s) => s.name).join(', ') };
+                        }}
+                      >
+                        Show what is there
+                      </ActionButton>
+                    </div>
+                  </div>
+                )}
+                {!draftWay && (
+                <>
                 <label className="field">
                   <span className="field__label">Transport</span>
                   <select
@@ -479,8 +602,8 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
                   </select>
                 </label>
 
-                <label className="field">
-                  <span className="field__label">Endpoint URL (HTTPS or explicit localhost)</span>
+                {draftTransport !== 'stdio' && <label className="field">
+                  <span className="field__label">Address</span>
                   <input
                     type="text"
                     className="input mono"
@@ -488,20 +611,53 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
                     value={draftUrl}
                     onChange={(e) => setDraftUrl(e.target.value)}
                   />
-                </label>
+                </label>}
+                {draftTransport === 'remote-http' && selectedTool.supportedClients?.includes('own') && (
+                  <label className="field">
+                    <span className="field__label">ID of your own app, if the provider asks for one</span>
+                    <input className="input mono" value={draftClientId} onChange={(e) => setDraftClientId(e.target.value)} />
+                  </label>
+                )}
 
-                <label className="field">
-                  <span className="field__label">
-                    <Lock size={11} /> Name of the variable that holds your token
-                  </span>
-                  <input
-                    type="text"
-                    className="input mono"
-                    placeholder="env://JIRA_API_TOKEN"
-                    value={draftSecretRef}
-                    onChange={(e) => setDraftSecretRef(e.target.value)}
-                  />
-                </label>
+                {(selectedTool.settingNames || []).filter((n) => !/TOKEN|KEY|SECRET/.test(n)).map((name) => (
+                  <label className="field" key={name}>
+                    <span className="field__label">{name.replace(/_/g, ' ').toLowerCase()}</span>
+                    <input
+                      type="text"
+                      className="input mono"
+                      value={draftSettings[name] || ''}
+                      onChange={(e) => setDraftSettings((prev) => ({ ...prev, [name]: e.target.value }))}
+                    />
+                  </label>
+                ))}
+
+                {(draftTransport === 'remote-http' || draftTransport === 'stdio') && (
+                  <div className="tool-form-row">
+                    <label className="field">
+                      <span className="field__label">
+                        <Lock size={11} /> {draftTransport === 'remote-http' ? 'Token, if you do not sign in' : 'Token'}
+                      </span>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        className="input mono"
+                        placeholder={selectedTool.secretRef ? 'Saved. Type a new one to replace it' : 'Kept encrypted on this computer'}
+                        value={draftToken}
+                        onChange={(e) => setDraftToken(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field__label">Or where the token is kept</span>
+                      <input
+                        type="text"
+                        className="input mono"
+                        placeholder="env://JIRA_API_TOKEN or op://…"
+                        value={draftSecretRef}
+                        onChange={(e) => setDraftSecretRef(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                )}
 
                 {draftTransport === 'stdio' && (
                   <div className="tool-form-row">
@@ -530,35 +686,130 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
                   </div>
                 )}
 
-                <label className="checkbox-inline">
+                {draftTransport !== 'stdio' && <label className="checkbox-inline">
                   <input
                     type="checkbox"
                     checked={draftAllowLocal}
                     onChange={(e) => setDraftAllowLocal(e.target.checked)}
                   />
-                  <span>Allow explicit localhost endpoint (e.g. Penpot Plugin, local Grafana, Obsidian REST)</span>
-                </label>
+                  <span>The address is on this computer</span>
+                </label>}
+                </>
+                )}
               </div>
 
+              {!draftWay && draftTransport === 'stdio' && (draftCmd || selectedTool.templateCommand) && (
+                <p className="tool-run-note">
+                  Testing starts this program on your computer: <code>{draftCmd ? `${draftCmd} ${draftArgsText}`.trim() : selectedTool.templateCommand}</code>
+                </p>
+              )}
+              {selectedTool.supportedClients && <p className="tool-run-note">{selectedTool.supportedClients}</p>}
+
               <div className="tool-step__actions">
+                {!draftWay && draftToken && (
+                  <ActionButton variant="primary" size="sm" onAction={() => runStep('saveToken', 'Connected', { token: draftToken })}>
+                    Save token and test
+                  </ActionButton>
+                )}
+                {(draftWay || (draftTransport === 'remote-http' && !draftSecretRef && !draftToken)) && (
+                  <ActionButton variant="primary" size="sm" loadingLabel="Finish in your browser…" onAction={() => runStep('signIn', 'Signed in')}>
+                    {draftWay ? `Sign in through ${draftWay === 'codex' ? 'Codex' : 'Claude Code'}` : 'Sign in'}
+                  </ActionButton>
+                )}
+                {(selectedTool.secretRef || selectedTool.state === 'connected_healthy') && draftTransport === 'remote-http' && (
+                  <ActionButton variant="ghost" size="sm" onAction={() => runStep('signOut', 'Signed out')}>
+                    Sign out
+                  </ActionButton>
+                )}
                 <ActionButton
-                  variant="primary"
+                  variant="secondary"
                   icon={<Plug size={13} />}
-                  loadingLabel="Testing live handshake…"
+                  loadingLabel="Testing…"
                   successLabel="Connected"
                   onAction={handleProbe}
                 >
-                  Test Live Connection
+                  Test connection
                 </ActionButton>
               </div>
             </section>
+
+            {selectedTool.pendingChange && (
+              <section className="tool-step tool-step--warn" aria-label="Changed tools">
+                <h4>The provider changed its tools</h4>
+                <p>
+                  {[
+                    selectedTool.pendingChange.added.length ? `New: ${selectedTool.pendingChange.added.join(', ')}` : '',
+                    selectedTool.pendingChange.changed.length ? `Changed: ${selectedTool.pendingChange.changed.join(', ')}` : '',
+                  ].filter(Boolean).join('. ')}
+                  . Agents cannot use these until you accept them.
+                </p>
+                <ul className="tool-list">
+                  {selectedTool.pendingChange.tools
+                    .filter((t) => [...selectedTool.pendingChange!.added, ...selectedTool.pendingChange!.changed].includes(t.name))
+                    .map((t) => (
+                      <li key={t.name}>
+                        <div>
+                          <strong>{t.title}</strong>
+                          <span>{t.description}</span>
+                        </div>
+                      </li>
+                    ))}
+                </ul>
+                <div className="tool-step__actions">
+                  <ActionButton variant="primary" size="sm" onAction={() => runStep('accept', 'Accepted')}>
+                    Accept these tools
+                  </ActionButton>
+                </div>
+              </section>
+            )}
+
+            {(selectedTool.acceptedTools || []).length > 0 && (
+              <section className="tool-step" aria-label="What agents may do">
+                <h4>What agents may do</h4>
+                <ul className="tool-list">
+                  {selectedTool.acceptedTools!.map((t) => {
+                    const policy = selectedTool.toolPolicy?.[t.name];
+                    const value = policy || (t.kind === 'read' ? 'read' : 'ask');
+                    return (
+                      <li key={t.name}>
+                        <div>
+                          <strong>{t.title}</strong>
+                          <span>{t.description}</span>
+                        </div>
+                        <select className="input" aria-label={`Rule for ${t.title}`} value={value} onChange={(e) => setPolicy(t.name, e.target.value)}>
+                          {(t.kind !== 'write' || value === 'read') && <option value="read">Run without asking</option>}
+                          <option value="ask">{selectedTool.accessMode === 'write-gated' ? 'Ask me each time' : 'Off while read-only'}</option>
+                          <option value="block">Never</option>
+                        </select>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {log.some((e) => e.tool === selectedTool.id) && (
+              <section className="tool-step" aria-label="Recent use">
+                <h4>Recent use</h4>
+                <ul className="tool-log">
+                  {log.filter((e) => e.tool === selectedTool.id).slice(-8).reverse().map((e, i) => (
+                    <li key={`${e.at}-${i}`}>
+                      <time dateTime={e.at}>{new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+                      <span>{e.agent}</span>
+                      <code>{e.action}</code>
+                      <span>{LOG_WORDS[e.result] || e.result}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {/* Step 3: Role Scoping & Daily Workflow */}
             <section className="tool-step">
               <div className="tool-step__head">
                 <span className="tool-step__num">3</span>
                 <div>
-                  <h4>Assign Roles, Guardrails &amp; Daily Workflow</h4>
+                  <h4>Who may use it</h4>
                   <p>{selectedTool.setupSteps[2]}</p>
                 </div>
               </div>
@@ -572,20 +823,20 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
                       className={draftAccessMode === 'read-only' ? 'active' : ''}
                       onClick={() => setDraftAccessMode('read-only')}
                     >
-                      <ShieldCheck size={12} /> Read-Only Default
+                      <ShieldCheck size={12} /> Read only
                     </button>
                     <button
                       type="button"
                       className={draftAccessMode === 'write-gated' ? 'active' : ''}
                       onClick={() => setDraftAccessMode('write-gated')}
                     >
-                      <Wrench size={12} /> Write-Gated (Human Approval)
+                      <Wrench size={12} /> Changes after my yes
                     </button>
                   </div>
                 </div>
 
                 <div className="tool-scope-group">
-                  <span className="field__label">Bound Agent Roles (empty = all roles)</span>
+                  <span className="field__label">Roles that may use it (none chosen = everyone)</span>
                   <div className="role-chip-wrap">
                     {uniqueRoles.map((r) => (
                       <button
@@ -624,11 +875,11 @@ export function ToolsHubPane({ roomId, agents, onToolEvent }: ToolsHubPaneProps)
               <div className="tool-step__actions">
                 <ActionButton
                   variant="primary"
-                  loadingLabel="Saving & syncing…"
-                  successLabel="Synced to Workspace"
+                  loadingLabel="Saving…"
+                  successLabel="Saved"
                   onAction={handleSave}
                 >
-                  Save &amp; Sync to Agents
+                  Save
                 </ActionButton>
               </div>
             </section>
