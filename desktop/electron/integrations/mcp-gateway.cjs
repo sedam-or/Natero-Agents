@@ -137,11 +137,13 @@ function createGateway({ open, redact = (s) => s, now = () => Date.now(), connec
     const key = keyOf(scope, tool);
     const current = live.get(key);
     if (current) return current;
+    // A newer connection under the same name stays.
+    const forget = () => {
+      if (live.get(key) === pending) live.delete(key);
+    };
     const pending = (async () => {
       const { client } = await open(tool, cwd, { timeoutMs: connectTimeoutMs });
-      client.onclose = () => {
-        if (live.get(key) === pending) live.delete(key);
-      };
+      client.onclose = forget;
       const tools = [];
       let cursor;
       const seen = new Set();
@@ -159,7 +161,7 @@ function createGateway({ open, redact = (s) => s, now = () => Date.now(), connec
     try {
       return await pending;
     } catch (err) {
-      if (live.get(key) === pending) live.delete(key);
+      forget();
       throw err;
     }
   }

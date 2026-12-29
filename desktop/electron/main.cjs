@@ -3846,7 +3846,7 @@ function startOrchestrationServer() {
             sendToRenderer('state:changed', state);
             const maker = message && (room.agents || []).find((a) => a.id === (rest === '/tasks/return' ? findAgentInRoom(room, t.handoff_history.at(-1).fromAgent)?.id : t.maker_agent_id || t.assigned_agent_id));
             if (maker && maker.id !== caller?.id) {
-              deliverTicketWork(room, maker, t.ticket_id, withTicketBrief(room, t.ticket_id, message)).catch((err) => console.error('[Natero] An agent was not told about its ticket:', String(err.message).replace(/[\r\n]+/g, ' ')));
+              deliverTicketWork(room, maker, t.ticket_id, withTicketBrief(room, t.ticket_id, message)).catch((err) => console.error('[Natero] An agent was not told about its ticket:', String(err.message).replace(/\n|\r/g, '')));
             }
             return sendJson(200, answer);
           }
