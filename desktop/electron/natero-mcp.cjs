@@ -1323,7 +1323,7 @@ async function handleToolCall(name, args) {
       return await callConnection(args.name, args.args);
 
     case 'page_render':
-      return await httpRequest('POST', `/api/rooms/${rId}/render`, { ...args, worktree: process.cwd() }, 900_000);
+      return await httpRequest('POST', `/api/rooms/${rId}/render`, args, 900_000);
 
     case 'preview_list':
       return await httpRequest('GET', `/api/rooms/${rId}/preview`);

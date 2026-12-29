@@ -683,6 +683,18 @@ async function deliverTicketWork(room, agent, ticketId, prompt) {
 }
 
 /** A ticket that leaves the hands of its agent is committed, so the next one and the user get all of it. */
+/** The ticket keeps where its work is, so review, handoff and preview look in the right place. */
+function rememberTicketFolder(roomId, ticketRef, folder) {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === roomId);
+  const task = room && sharedContext.findTask(room, ticketRef);
+  if (!task || (task.worktree_path === folder && task.worktree_status === 'active')) return;
+  const lease = (worktreeManager.listWorktrees(room.workspace_path).value || []).find((w) => path.resolve(w.worktreePath) === path.resolve(folder));
+  Object.assign(task, { worktree_path: folder, branch_name: lease?.branchName || null, worktree_expires_at: lease?.expiresAt || null, worktree_status: 'active' });
+  saveState(state);
+  sendToRenderer('state:changed', state);
+}
+
 function commitFinishedWork(room, task) {
   if (!room.workspace_path || !['review', 'done'].includes(task.status)) return '';
   const res = worktreeManager.commitTicketWork(room.workspace_path, { ticketId: sharedContext.labelOf(task), title: task.title });
@@ -2244,6 +2256,7 @@ function startAgentPty(room, agent, opts = {}) {
     const ticketId = opts.ticketId || currentTicketOf(liveRoom, liveAgent);
     const folder = ticketId ? ticketFolder(liveRoom, liveAgent, ticketId) : null;
     if (folder) {
+      rememberTicketFolder(liveRoom.id, ticketId, folder);
       cwd = folder;
       folderNote = `\n\n# Your folder\nTicket ${ticketId} has its own copy of the project, on its own branch: ${folder}\nWork and commit only there. When you are done, move the ticket to review, not to done: the user approves and merges it. Never merge into, switch branches in or change files of the project folder itself.`;
     }
@@ -3811,8 +3824,10 @@ function startOrchestrationServer() {
               const res = divisions.recordCheck(room, t, body, caller);
               if (!res.ok) return refuse(res);
               if (res.open.length === 0 && t.status === 'in-progress') t.status = 'review';
+              // What was checked is what the user reviews, so it is committed in the ticket's branch now.
+              const problem = body.verdict === 'pass' ? commitFinishedWork(room, t) : '';
               message = body.verdict === 'fail' ? `The ${divisions.CHECKS[body.check].label} check of ${t.ticket_id} did not pass. ${String(body.note).slice(0, 800)} Fix it, then hand it over again.` : '';
-              answer = { ok: true, open: res.open, status: t.status };
+              answer = { ok: true, open: res.open, status: t.status, ...(problem ? { warning: problem } : {}) };
             } else {
               const last = (t.handoff_history || []).at(-1);
               if (!last) return sendJson(409, { ok: false, code: 'NO_HANDOFF', error: 'This ticket was not handed over.' });
@@ -4027,8 +4042,8 @@ function startOrchestrationServer() {
           if (rest === '/render' && req.method === 'POST') {
             pageRenderer ||= createPageRenderer({ BrowserWindow, session: require('electron').session, findFfmpeg: () => resolveBinary('ffmpeg') });
             // An agent in its own branch renders there, so its files land in its own work.
-            const own = caller && (room.tasks || []).find((t) => t.assigned_agent_id === caller.id && t.worktree_path && t.worktree_status === 'active' && body.worktree === t.worktree_path);
-            const res = await pageRenderer(own ? own.worktree_path : room.workspace_path, body);
+            const own = sessionAuth.isHeadlessTest ? null : ptySessions.get(sessionAuth.agentId)?.cwd;
+            const res = await pageRenderer(own || room.workspace_path, body);
             return sendJson(res.ok ? 200 : 400, res);
           }
 
