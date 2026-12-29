@@ -112,6 +112,7 @@ test('activity: starting, working, waiting and a permission question are told ap
   // As printed by CommandCode 1.100.3 and Antigravity 1.6.4.
   assert.match("Tool Permission\nCommand Code needs to run x.\n2. Yes, don't ask again for x", PERMISSION_PROMPT_RE);
   assert.match('Requesting permission for: rm a.txt', PERMISSION_PROMPT_RE);
+  assert.match('Do you want to make this edit to src/keranjang.js?\n\n❯ 1. Yes\n  2. Yes, allow all edits this session [shift+tab]', PERMISSION_PROMPT_RE);
   assert.match('natero/context_get\n\nAllow calling this tool?\n> 1. Yes, allow tool call', PERMISSION_PROMPT_RE);
   assert.doesNotMatch('I will ask the founder for permission before publishing.', PERMISSION_PROMPT_RE);
   assert.equal(answersPrompt('\r'), true);
@@ -119,6 +120,15 @@ test('activity: starting, working, waiting and a permission question are told ap
   assert.equal(answersPrompt('\x1b'), true);
   assert.equal(answersPrompt('\x1b[B'), false, 'arrow keys only move');
   assert.equal(answersPrompt('\x1b[?1;2c'), false, 'terminal replies are not the user');
+});
+
+test('delivery: a message counts as typed only when the CLI shows it', async () => {
+  const { showsTyped } = require('../electron/orchestration/agent-activity.cjs');
+  const text = 'Buat satu tiket untuk Dewi: di src/keranjang.js, pesanan mulai Rp100.000 gratis ongkir.';
+  assert.equal(showsTyped('> Buat satu tiket un\n│ tuk Dewi: di src', text), true);
+  assert.equal(showsTyped('... Rp100.000\n gratis ongkir.', text), true);
+  assert.equal(showsTyped('[Pasted text #1 +12 lines]', text), true);
+  assert.equal(showsTyped('? for shortcuts  auto · Gemini Neon', text), false);
 });
 
 test('next step: one thing at a time, the blocked one first', async () => {

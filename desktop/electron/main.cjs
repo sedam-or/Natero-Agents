@@ -75,7 +75,7 @@ const sharedContext = require('./orchestration/shared-context.cjs');
 const milestoneEngine = require('./orchestration/milestone-engine.cjs');
 const enterpriseHub = require('./integrations/enterprise-hub.cjs');
 const agentGuard = require('./security/agent-guard.cjs');
-const { quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE } = require('./orchestration/agent-activity.cjs');
+const { showsTyped, quotaMessageIn, quotaExit, activityOf, hasVisibleText, answersPrompt, PERMISSION_PROMPT_RE } = require('./orchestration/agent-activity.cjs');
 const commandCode = require('./cli/commandcode.cjs');
 const toolHub = require('./integrations/tool-hub.cjs');
 const { createConnector, createSecretStore } = require('./integrations/mcp-connect.cjs');
@@ -1891,7 +1891,8 @@ function buildInteractiveCmd(room, agent, opts) {
       if (!hasFlag('--skip-onboarding')) args.push('--skip-onboarding');
       if (restricted && !hasFlag('--permission-mode') && !hasFlag('--plan')) {
         args.push('--permission-mode', 'plan');
-      } else if (turboEnabled && !hasFlag('--yolo') && !hasFlag('--permission-mode')) {
+      } else if (!hasFlag('--yolo') && !hasFlag('--permission-mode')) {
+        // Edits land in the agent's own branch, so only commands ask.
         args.push('--permission-mode', 'accept-edits', '-t');
       }
       if (agent.router_base_url && !hasFlag('--local-only')) {
@@ -2081,9 +2082,18 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
 
     const useRaw = !!opts.raw || session.provider === 'shell';
     const payload = useRaw ? text : `\x1b[200~${text}\x1b[201~`;
-    const ok = writeAgentPty(agentId, payload);
-    if (!ok) {
-      throw new Error('Failed to write prompt to target agent PTY');
+    // A CLI that is still loading an old session can swallow the text. So Natero looks whether it
+    // appeared, types it once more if not, and otherwise says that it did not arrive.
+    for (let left = useRaw ? 0 : 1; ; left -= 1) {
+      session.tap = '';
+      if (!writeAgentPty(agentId, payload)) throw new Error('Failed to write prompt to target agent PTY');
+      if (useRaw) break;
+      const until = Date.now() + 6000;
+      while (Date.now() < until && !showsTyped(stripAnsi(session.tap), text)) await new Promise((r) => setTimeout(r, 120));
+      if (showsTyped(stripAnsi(session.tap), text)) break;
+      if (ptySessions.get(agentId) !== session || session.status !== 'running') throw new Error('Target agent stopped before prompt delivery');
+      if (left <= 0) throw new Error('The agent did not take the message. Your text is kept; open its terminal to see why.');
+      console.warn(`[Natero] Message was not visible in the terminal of ${agentId}; typing it again.`);
     }
 
     if (!opts.noEnter) {
@@ -2093,8 +2103,15 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
         throw new Error('Target agent exited before prompt submission');
       }
       if (session.asking) throw new Error('A permission question opened first. The message is typed but not sent.');
+      session.tap = '';
       writeAgentPty(agentId, '\r');
+      if (!useRaw) {
+        // Sent text makes the CLI draw something. Silence means that Enter was lost.
+        await new Promise((r) => setTimeout(r, 2500));
+        if (!hasVisibleText(session.tap) && ptySessions.get(agentId) === session && !session.asking) writeAgentPty(agentId, '\r');
+      }
     }
+    session.tap = null;
     return { delivered: true };
   };
 
@@ -2533,6 +2550,7 @@ function startAgentPty(room, agent, opts = {}) {
           session.lastCliByteAt = now;
           if (hasVisibleText(text)) session.lastVisibleAt = now;
           session.cliBytesReceived += text.length;
+          if (typeof session.tap === 'string') session.tap = (session.tap + text).slice(-40_000);
           session.rawTail = (session.rawTail + text).slice(-4096);
           const plainTail = stripAnsi(session.rawTail);
           if (PERMISSION_PROMPT_RE.test(plainTail)) session.asking = true;
