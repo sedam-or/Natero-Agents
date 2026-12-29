@@ -2464,6 +2464,7 @@ function startAgentPty(room, agent, opts = {}) {
       cols,
       rows,
       nodePtyModule: nativePtyRes.ok ? nativePtyRes.value : null,
+      requirePty: provider !== 'shell',
     });
   } else {
     const pythonBin = resolveBinary('python3') || '/usr/bin/python3';

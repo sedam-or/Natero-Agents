@@ -27,6 +27,7 @@ function createWin32PtyBridge({
   cols = 120,
   rows = 34,
   nodePtyModule = null,
+  requirePty = false,
   spawnImpl = spawn,
 } = {}) {
   const proc = new EventEmitter();
@@ -61,6 +62,15 @@ function createWin32PtyBridge({
     if (exited || killing || disposed) return false;
     killing = true;
     disposed = true;
+    // Programs the agent started must not live on after it. Windows only ends the whole tree when asked.
+    const pid = activeTerm?.pid || activeChild?.pid;
+    if (pid) {
+      try {
+        spawnImpl('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => {});
+      } catch {
+        // The plain kill below still ends the program itself.
+      }
+    }
     try {
       if (mode === 'conpty' && activeTerm) {
         activeTerm.kill();
@@ -104,7 +114,12 @@ function createWin32PtyBridge({
     }
   }
 
-  if (mode === 'pipe') {
+  if (mode === 'pipe' && requirePty) {
+    // An AI CLI draws its own screen. Without a real terminal it looks started but cannot be used.
+    const msg = `\x1b[31m[Natero] ${file} needs a real terminal, and this Windows did not provide one. Windows 10 version 1809 or newer is required.\x1b[0m\r\n`;
+    emitJsonLine(stdout, { type: 'data', b64: Buffer.from(msg, 'utf8').toString('base64') });
+    setImmediate(() => finishExit(126, null));
+  } else if (mode === 'pipe') {
     try {
       activeChild = spawnImpl(file, args, {
         cwd,
@@ -204,7 +219,7 @@ function createWin32PtyBridge({
           Math.max(20, Math.min(500, Math.round(Number(msg.cols) || safeCols))),
           Math.max(6, Math.min(500, Math.round(Number(msg.rows) || safeRows)))
         );
-      } else if (msg.type === 'stop') {
+      } else if (msg.type === 'stop' || msg.type === 'signal') {
         killBridge();
       }
     }

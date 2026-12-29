@@ -282,3 +282,28 @@ test('qa-runners enforce opt-in Chrome CDP banner and staging-preview + human ap
   assert.equal(summary.status, 'failed');
   assert.equal(summary.passed, 12);
 });
+
+test('Windows terminal: an AI CLI is never started without a real terminal, and stopping ends its whole tree', async () => {
+  const { createWin32PtyBridge } = require('../electron/pty/win32-bridge.cjs');
+  const { EventEmitter } = require('node:events');
+  const spawned = [];
+  const spawnImpl = (file, args) => {
+    spawned.push([file, ...args]);
+    return Object.assign(new EventEmitter(), { pid: 77, kill() {} });
+  };
+  const bare = createWin32PtyBridge({ cmd: ['agy.cmd'], cwd: '.', env: {}, requirePty: true, spawnImpl });
+  let out = '';
+  bare.stdout.on('data', (d) => (out += d));
+  const code = await new Promise((r) => bare.on('exit', r));
+  assert.equal(code, 126);
+  assert.equal(spawned.length, 0);
+  assert.match(Buffer.from(JSON.parse(out.split('\n')[0]).b64, 'base64').toString(), /needs a real terminal/);
+
+  let killed = false;
+  const nodePtyModule = { spawn: () => ({ pid: 42, onData() {}, onExit() {}, kill: () => (killed = true), write() {}, resize() {} }) };
+  const real = createWin32PtyBridge({ cmd: ['agy.cmd'], cwd: '.', env: {}, requirePty: true, nodePtyModule, spawnImpl });
+  real.stdin.write(`${JSON.stringify({ type: 'signal', sig: 'SIGTERM' })}\n`);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(killed, true);
+  assert.deepEqual(spawned.at(-1), ['taskkill', '/pid', '42', '/T', '/F']);
+});
