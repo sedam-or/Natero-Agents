@@ -24,7 +24,7 @@ const GENERATED_SKILL_MARK = 'description: Canonical Natero + Antigravity 2.0 ro
 const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/;
 
 // Reading, plus outside connections: the gateway asks the user before anything is changed there.
-const EVERYONE = Object.freeze(['connections_find', 'connections_call', 'tools_list', 'preview_list', 'milestones_list', 'reports_list', 'metrics_query', 'failover_status']);
+const EVERYONE = Object.freeze(['tasks_check', 'tasks_return', 'page_render', 'connections_find', 'connections_call', 'tools_list', 'preview_list', 'milestones_list', 'reports_list', 'metrics_query', 'failover_status']);
 
 const ALL_NATERO_TOOLS = Object.freeze([
   ...EVERYONE,

@@ -98,6 +98,14 @@ function createSecretStore({ file, safeStorage }) {
   };
 }
 
+/** Providers with a fixed list of clients refuse at registration. The way around is their own list. */
+function explain(tool, err) {
+  const message = String(err?.message || err);
+  return /dynamic client registration|invalid_client_metadata/i.test(message)
+    ? `${tool.name} accepts only clients it knows, and Natero is not one of them. Choose Codex or Claude Code as the way in, or fill in the ID of your own app.`
+    : message;
+}
+
 class SignInNeeded extends Error {
   constructor(name) {
     super(`${name} needs a sign-in from the user.`);
@@ -126,7 +134,12 @@ function createOAuthProvider({ tool, store, onRedirect = null, redirectUrl = `ht
       };
     },
     state: () => state,
-    clientInformation: () => (tool.oauthClientId ? { client_id: tool.oauthClientId } : store.get(`${base}client`) || undefined),
+    clientInformation: () => {
+      const known = tool.oauthClientId ? { client_id: tool.oauthClientId } : store.get(`${base}client`) || undefined;
+      // Registering Natero with a provider is part of signing in, so it also waits for the user's click.
+      if (!known && !onRedirect) throw new SignInNeeded(tool.name);
+      return known;
+    },
     saveClientInformation: (info) => store.set(`${base}client`, info),
     tokens: () => store.get(`${base}tokens`) || undefined,
     saveTokens: (tokens) => store.set(`${base}tokens`, tokens),
@@ -246,7 +259,7 @@ function createConnector({ store, resolveSecret, openExternal, version = '0.0.0'
       await first.client.close();
       return { ok: true, signedIn: false };
     } catch (err) {
-      if (err?.name !== 'UnauthorizedError') return { ok: false, error: err?.message || String(err) };
+      if (err?.name !== 'UnauthorizedError') return { ok: false, error: explain(tool, err) };
       try {
         await err.transport.finishAuth(await answer);
         const second = await open(tool, cwd, { authProvider: provider });

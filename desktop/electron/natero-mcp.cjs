@@ -65,6 +65,7 @@ const SCOPE_SCHEMA = {
 };
 
 const MEMORY_MODE_ENUM = ['off', 'read', 'write', 'read-write'];
+const CHECK_ENUM = ['qa', 'claims', 'brand', 'privacy', 'security'];
 const TASK_STATUS_ENUM = ['todo', 'in-progress', 'review', 'done'];
 
 /**
@@ -283,6 +284,7 @@ const TOOLS = [
         division: { type: 'string', description: 'Responsible division, if nobody is assigned yet.' },
         depends_on: { type: 'array', items: { type: 'string' }, description: 'Ticket IDs that must be done first.' },
         acceptance_criteria: { type: 'array', items: { type: 'string' }, description: 'Checks that must hold before it is done.' },
+        checks: { type: 'array', items: { type: 'string', enum: CHECK_ENUM }, description: 'Reviews by someone else before the user sees it. Natero adds them itself for public material, releases, logins, payments and personal data. Leave out for small work.' },
       },
       required: ['title'],
       additionalProperties: false,
@@ -347,9 +349,38 @@ const TOOLS = [
           items: { type: 'string' },
           description: 'Concrete verification commands or test steps for the next agent.',
         },
+        sources: { type: 'array', items: { type: 'string' }, description: 'Where facts and numbers come from.' },
+        open_questions: { type: 'array', items: { type: 'string' }, description: 'What is not decided or not known.' },
         max_cycles: { type: 'integer', description: 'Optional max handoff cycles override (1-10, default 3).' },
       },
       required: ['ticket', 'to_agent', 'feature_summary', 'test_instructions'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_check',
+    description:
+      'Record the result of a check on a ticket somebody else made: QA test, claims and legal, brand, personal data or security. A pass needs proof that others can repeat. A fail goes back to the maker.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'Ticket ID.' },
+        check: { type: 'string', enum: CHECK_ENUM },
+        verdict: { type: 'string', enum: ['pass', 'fail'] },
+        evidence: { type: 'array', items: { type: 'string' }, description: 'Files, commands with their result, or sources.' },
+        note: { type: 'string', description: 'What you found. For a fail: what has to change.' },
+      },
+      required: ['ticket', 'check', 'verdict'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_return',
+    description: 'Send work that was handed to you back to its sender because something you need is missing.',
+    inputSchema: {
+      type: 'object',
+      properties: { ticket: { type: 'string', description: 'Ticket ID.' }, missing: { type: 'array', items: { type: 'string' }, description: 'What is missing, one item each.' } },
+      required: ['ticket', 'missing'],
       additionalProperties: false,
     },
   },
@@ -654,6 +685,27 @@ const TOOLS = [
         args: { type: 'object', description: 'Inputs as that tool describes them.' },
       },
       required: ['name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'page_render',
+    description:
+      'Make a poster, a social picture, a print PDF or a video from an HTML page in this project, on this computer and without cost. Animate with CSS animations or define window.renderFrame(seconds). Only project files load, no internet. Look at the result before you hand it over.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'HTML file, relative to the project.' },
+        out: { type: 'string', description: 'Result, ending in .png, .jpg, .pdf or .mp4.' },
+        width: { type: 'integer', description: 'Pixels, e.g. 1080.' },
+        height: { type: 'integer', description: 'Pixels, e.g. 1920 for 9:16, 1080 for 1:1.' },
+        seconds: { type: 'number', description: 'Length of a video.' },
+        fps: { type: 'integer', description: 'Frames per second, default 30.' },
+        at: { type: 'number', description: 'For a picture: the moment of the animation in seconds.' },
+        audio: { type: 'string', description: 'Sound file in the project for a video.' },
+        paper_mm: { type: 'object', properties: { width: { type: 'number' }, height: { type: 'number' } }, description: 'Paper size for a PDF, e.g. A3 with 3 mm bleed: 303 x 426.' },
+      },
+      required: ['path', 'out'],
       additionalProperties: false,
     },
   },
@@ -1056,6 +1108,7 @@ async function handleToolCall(name, args) {
         division: a.division || undefined,
         depends_on: a.depends_on || undefined,
         acceptance_criteria: a.acceptance_criteria || undefined,
+        checks: a.checks || undefined,
       });
     }
 
@@ -1071,6 +1124,10 @@ async function handleToolCall(name, args) {
         status: a.status.trim(),
       });
     }
+
+    case 'tasks_check':
+    case 'tasks_return':
+      return await httpRequest('POST', `/api/rooms/${rId}/tasks/${name === 'tasks_check' ? 'check' : 'return'}`, a);
 
     case 'tasks_handoff': {
       if (!a.ticket || typeof a.ticket !== 'string' || !a.ticket.trim()) {
@@ -1093,6 +1150,8 @@ async function handleToolCall(name, args) {
           touchedFiles: Array.isArray(a.touched_files) ? a.touched_files : [],
           residualRisks: Array.isArray(a.residual_risks) ? a.residual_risks : [],
           testInstructions: Array.isArray(a.test_instructions) ? a.test_instructions : [],
+          sources: a.sources,
+          openQuestions: a.open_questions,
           maxCycles: typeof a.max_cycles === 'number' ? a.max_cycles : undefined,
         },
         30000
@@ -1262,6 +1321,9 @@ async function handleToolCall(name, args) {
 
     case 'connections_call':
       return await callConnection(args.name, args.args);
+
+    case 'page_render':
+      return await httpRequest('POST', `/api/rooms/${rId}/render`, { ...args, worktree: process.cwd() }, 900_000);
 
     case 'preview_list':
       return await httpRequest('GET', `/api/rooms/${rId}/preview`);

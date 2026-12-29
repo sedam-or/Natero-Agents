@@ -8,7 +8,7 @@
  */
 // Spaces are optional: a TUI that moves the cursor between words leaves none once colour codes are stripped.
 const PERMISSION_PROMPT_RE =
-  /requesting\s*permission\s*for|yes,\s*(and\s*)?don'?t\s*ask\s*again|tool\s*permission\s*command\s*code\s*needs|do\s*you\s*want\s*to\s*(proceed|make\s*this\s*edit)\?|\(y\/n\)/i;
+  /requesting\s*permission\s*for|allow\s*calling\s*this\s*tool\?|yes,\s*allow\s*tool\s*call|yes,\s*(and\s*)?don'?t\s*ask\s*again|tool\s*permission\s*command\s*code\s*needs|do\s*you\s*want\s*to\s*(proceed|make\s*this\s*edit)\?|\(y\/n\)/i;
 const QUIET_AFTER_MS = 8000;
 
 /**

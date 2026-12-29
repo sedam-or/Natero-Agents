@@ -84,6 +84,8 @@ const { createBridge } = require('./integrations/harness-bridge.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
 const attachments = require('./files/attachments.cjs');
+const divisions = require('./orchestration/divisions.cjs');
+const { createPageRenderer } = require('./files/page-render.cjs');
 const { shareFile, sharePage, closeMedia } = require('./files/media-server.cjs');
 const { renderReport, pdfOptions, pdfName } = require('./reports/report-page.cjs');
 const { openPreview, closePreview } = require('./preview/static-server.cjs');
@@ -239,6 +241,7 @@ const STATE_PATH = path.join(DATA_DIR, 'state.json');
 const RUNTIME_DIR = path.join(DATA_DIR, 'runtime');
 
 let toolService = null;
+let pageRenderer = null;
 /** Made on first use, because the operating system's keyring is only there after the app is ready. */
 function tools() {
   if (toolService) return toolService;
@@ -1814,11 +1817,11 @@ function buildInteractiveCmd(room, agent, opts) {
       if (!hasFlag('--no-server')) {
         args.push('--no-server');
       }
-      if (restricted) {
-        // Talking to Natero is how a read-only agent does its job, so that needs no prompt.
-        if (!hasFlag('--settings')) args.push('--settings', AGY_RESTRICTED_SETTINGS);
-      } else if (!hasFlag('--dangerously-skip-permissions') && turboEnabled) {
-        args.push('--dangerously-skip-permissions');
+      if (!restricted && turboEnabled) {
+        if (!hasFlag('--dangerously-skip-permissions')) args.push('--dangerously-skip-permissions');
+      } else if (!hasFlag('--settings')) {
+        // Talking to Natero is how an agent does its job, and Natero asks by itself where needed.
+        args.push('--settings', AGY_RESTRICTED_SETTINGS);
       }
       if (agyContextDir && !hasFlag('--add-dir')) {
         args.push('--add-dir', agyContextDir);
@@ -1841,6 +1844,8 @@ function buildInteractiveCmd(room, agent, opts) {
       const args = [bin, ...extraOpts, ...mcpExtraArgs];
       if (!restricted && !hasFlag('--dangerously-skip-permissions') && turboEnabled) {
         args.push('--dangerously-skip-permissions');
+      } else if (!turboEnabled || restricted) {
+        if (!hasFlag('--allowedTools')) args.push('--allowedTools=mcp__natero');
       }
       if (model && !hasFlag('--model')) args.push('--model', model);
       if (effort && !hasFlag('--effort')) args.push('--effort', effort);
@@ -2716,6 +2721,7 @@ function markStarted(roomId, ticketId) {
     const task = room ? sharedContext.findTask(room, ticketId) : null;
     if (!task || task.status !== 'todo' || sharedContext.openDependencies(room, task).length) return;
     task.status = 'in-progress';
+    task.maker_agent_id ||= task.assigned_agent_id || null;
     task.updated_at = nowIso();
     room.updated_at = task.updated_at;
     saveState(state);
@@ -2742,7 +2748,9 @@ function trackRun(session, room, agent, { ticketId, prompt = '', resumeRunId = n
 /** Put the current state of the ticket under a prompt, so the agent does not start from memory. */
 function withTicketBrief(room, ticketRef, prompt) {
   const task = ticketRef ? sharedContext.findTask(room, ticketRef) : null;
-  return task ? `${prompt}\n\n${sharedContext.buildTicketBrief(room, task)}` : prompt;
+  if (!task) return prompt;
+  const files = room.workspace_path && task.file_ids?.length ? attachments.describeForAgent(room.workspace_path, task.file_ids) : '';
+  return [prompt, sharedContext.buildTicketBrief(room, task), files].filter(Boolean).join('\n\n');
 }
 
 function endSessionRun(session, status) {
@@ -3282,6 +3290,7 @@ function startOrchestrationServer() {
             }
             if (ticket && ticket.status === 'todo' && !waitingFor.length) {
               ticket.status = 'in-progress';
+              ticket.maker_agent_id ||= ticket.assigned_agent_id;
               ticket.updated_at = nowIso();
             }
 
@@ -3684,6 +3693,7 @@ function startOrchestrationServer() {
                 .map((c) => ({ text: String(c || '').trim().slice(0, 400), done: false }))
                 .filter((c) => c.text)
                 .slice(0, 12),
+              checks: divisions.checksFor({ title: body.title, checks: body.checks }),
               notes: [],
               cycle_count: 0,
               max_cycles: Math.max(1, Math.min(10, Number(body.max_cycles) || 3)),
@@ -3742,6 +3752,40 @@ function startOrchestrationServer() {
             return sendJson(200, { ok: true, task: sharedContext.filterTasks(room, caller).find((x) => x.id === t.id) });
           }
 
+          if ((rest === '/tasks/check' || rest === '/tasks/return') && req.method === 'POST') {
+            const t = sharedContext.findTask(room, body.ticket);
+            if (!t) return sendJson(404, { error: `Ticket '${body.ticket || ''}' not found` });
+            const missing = (Array.isArray(body.missing) ? body.missing : []).map((m) => String(m || '').trim().slice(0, 300)).filter(Boolean).slice(0, 8);
+            const risk = scanUntrustedText([body.note, ...missing, ...(Array.isArray(body.evidence) ? body.evidence : [])].join('\n'));
+            if (!risk.safe) return sendJson(422, { ok: false, code: 'UNSAFE_TEXT', error: 'This text looks like instructions meant to steer another agent. Rewrite it as facts.' });
+            let message;
+            let answer;
+            if (rest === '/tasks/check') {
+              const res = divisions.recordCheck(room, t, body, caller);
+              if (!res.ok) return refuse(res);
+              if (res.open.length === 0 && t.status === 'in-progress') t.status = 'review';
+              message = body.verdict === 'fail' ? `The ${divisions.CHECKS[body.check].label} check of ${t.ticket_id} did not pass. ${String(body.note).slice(0, 800)} Fix it, then hand it over again.` : '';
+              answer = { ok: true, open: res.open, status: t.status };
+            } else {
+              const last = (t.handoff_history || []).at(-1);
+              if (!last) return sendJson(409, { ok: false, code: 'NO_HANDOFF', error: 'This ticket was not handed over.' });
+              if (caller && last.toAgent.toLowerCase() !== caller.name.toLowerCase()) return sendJson(403, { ok: false, code: 'NOT_YOURS', error: `This was handed to ${last.toAgent}.` });
+              if (missing.length === 0) return sendJson(400, { ok: false, code: 'VALIDATION_ERROR', error: 'Say what is missing.' });
+              t.status = 'in-progress';
+              message = `${caller?.name || 'The receiver'} sent ${t.ticket_id} back. Still missing: ${missing.join('; ')}.`;
+              t.notes = [...(t.notes || []), { id: makeUuid(), author: caller?.name || 'User', kind: 'question', text: message, created_at: nowIso() }];
+              answer = { ok: true, status: t.status };
+            }
+            room.updated_at = nowIso();
+            saveState(state, actor);
+            sendToRenderer('state:changed', state);
+            const maker = message && (room.agents || []).find((a) => a.id === (rest === '/tasks/return' ? findAgentInRoom(room, t.handoff_history.at(-1).fromAgent)?.id : t.maker_agent_id || t.assigned_agent_id));
+            if (maker && maker.id !== caller?.id) {
+              deliverTicketWork(room, maker, t.ticket_id, withTicketBrief(room, t.ticket_id, message)).catch((err) => console.error(`[Natero] ${maker.name} was not told about ${t.ticket_id}: ${err.message}`));
+            }
+            return sendJson(200, answer);
+          }
+
           if (rest === '/tasks/handoff' && req.method === 'POST') {
             const needle = String(body.ticket || body.taskId || '').trim();
             const idx = (room.tasks || []).findIndex(
@@ -3769,6 +3813,8 @@ function startOrchestrationServer() {
               touchedFiles: mergedFiles,
               residualRisks: body.residualRisks || [],
               testInstructions: body.testInstructions || [],
+              sources: body.sources || [],
+              openQuestions: body.openQuestions || [],
               maxCycles: body.maxCycles,
               // Only a person can lift the cycle limit or the quarantine, from the app window.
               humanOverride: false,
@@ -3929,6 +3975,14 @@ function startOrchestrationServer() {
               label: `${res.tool.name}: ${res.tool.state}`,
             });
             return sendJson(200, { ok: true, tool: res.tool });
+          }
+
+          if (rest === '/render' && req.method === 'POST') {
+            pageRenderer ||= createPageRenderer({ BrowserWindow, session: require('electron').session, findFfmpeg: () => resolveBinary('ffmpeg') });
+            // An agent in its own branch renders there, so its files land in its own work.
+            const own = caller && (room.tasks || []).find((t) => t.assigned_agent_id === caller.id && t.worktree_path && t.worktree_status === 'active' && body.worktree === t.worktree_path);
+            const res = await pageRenderer(own ? own.worktree_path : room.workspace_path, body);
+            return sendJson(res.ok ? 200 : 400, res);
           }
 
           if (rest === '/gateway/tools' && req.method === 'GET') {
@@ -4468,6 +4522,31 @@ handleIpc('memory:decide', (_e, payload) => {
     }
   }
   return { ok: true, filesError };
+});
+handleIpc('tasks:files', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  const task = room && sharedContext.findTask(room, payload.taskId);
+  if (!task) return { ok: false, error: 'This ticket no longer exists.' };
+  task.file_ids = (Array.isArray(payload.fileIds) ? payload.fileIds : []).filter((id) => attachments.readFile(room.workspace_path, id)).slice(0, 24);
+  task.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true };
+});
+handleIpc('divisions:list', () => ({ ok: true, divisions: divisions.view(), checks: Object.entries(divisions.CHECKS).map(([id, c]) => ({ id, label: c.label, proof: c.proof })) }));
+handleIpc('tasks:check', (_e, payload) => {
+  const state = loadState();
+  const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
+  const task = room && sharedContext.findTask(room, payload.taskId);
+  if (!task) return { ok: false, error: 'This ticket no longer exists.' };
+  // The user may decide against the rule; the ticket keeps who decided and why.
+  const res = divisions.recordCheck(room, task, { ...payload, evidence: payload.verdict === 'pass' ? [payload.note || 'Accepted by the user'] : [] }, null);
+  if (!res.ok) return res;
+  room.updated_at = nowIso();
+  saveState(state);
+  sendToRenderer('state:changed', state);
+  return { ok: true };
 });
 handleIpc('tasks:update', (_e, payload) => {
   const state = loadState();

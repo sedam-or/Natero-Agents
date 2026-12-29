@@ -402,6 +402,25 @@ export interface TestRunSummary {
   timestamp: string;
 }
 
+export interface DivisionInfo {
+  id: string;
+  name: string;
+  starts: string;
+  steps: string[];
+  asks: string;
+  delivers: string;
+  measures: string;
+}
+
+export interface TicketCheck {
+  id: 'qa' | 'claims' | 'brand' | 'privacy' | 'security';
+  status: 'open' | 'passed' | 'failed';
+  by: string | null;
+  note: string;
+  evidence: string[];
+  at: string | null;
+}
+
 export interface TaskItem {
   id: string;
   ticket_id?: string;
@@ -410,6 +429,10 @@ export interface TaskItem {
   title: string;
   description: string;
   acceptance_criteria?: Array<{ text: string; done: boolean }>;
+  /** Reviews by someone who did not make it. */
+  checks?: TicketCheck[];
+  maker_agent_id?: string | null;
+  file_ids?: string[];
   /** Ids of tickets that must be done first. */
   depends_on?: string[];
   division?: string | null;
@@ -587,6 +610,9 @@ export interface RoleScan {
 }
 
 export interface NateroAPI {
+  checkTicket: (payload: { roomId: string; taskId: string; check: string; verdict: 'pass' | 'fail'; note: string }) => Promise<{ ok: boolean; error?: string }>;
+  setTicketFiles: (payload: { roomId: string; taskId: string; fileIds: string[] }) => Promise<{ ok: boolean; error?: string }>;
+  divisions: { list: () => Promise<{ ok: boolean; divisions: DivisionInfo[] }> };
   files: {
     add: (roomId: string, file: File) => Promise<{ ok: boolean; file?: AttachedFile; error?: string }>;
     saveDerived: (payload: { roomId: string; id: string; text: string; images: Array<{ bytes: Uint8Array; label: string }>; note: string }) => Promise<{ ok: boolean; file?: AttachedFile; error?: string }>;

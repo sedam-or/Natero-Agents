@@ -177,6 +177,9 @@ const api = {
     signOut: (payload) => ipcRenderer.invoke('tools:signOut', payload),
     saveToken: (payload) => ipcRenderer.invoke('tools:saveToken', payload),
   },
+  divisions: { list: () => ipcRenderer.invoke('divisions:list') },
+  setTicketFiles: (payload) => ipcRenderer.invoke('tasks:files', payload),
+  checkTicket: (payload) => ipcRenderer.invoke('tasks:check', payload),
   files: {
     // A file from the disk is copied by its path; a pasted picture has none, so its bytes are sent.
     add: async (roomId, file) => {

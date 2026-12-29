@@ -112,6 +112,7 @@ test('activity: starting, working, waiting and a permission question are told ap
   // As printed by CommandCode 1.100.3 and Antigravity 1.6.4.
   assert.match("Tool Permission\nCommand Code needs to run x.\n2. Yes, don't ask again for x", PERMISSION_PROMPT_RE);
   assert.match('Requesting permission for: rm a.txt', PERMISSION_PROMPT_RE);
+  assert.match('natero/context_get\n\nAllow calling this tool?\n> 1. Yes, allow tool call', PERMISSION_PROMPT_RE);
   assert.doesNotMatch('I will ask the founder for permission before publishing.', PERMISSION_PROMPT_RE);
   assert.equal(answersPrompt('\r'), true);
   assert.equal(answersPrompt('2'), true);

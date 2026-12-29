@@ -35,6 +35,7 @@ import {
 } from '../types';
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
 import { VirtualOfficePane } from './VirtualOfficePane';
+import { DivisionGuide } from './TicketExtras';
 import { MessageComposer } from './MessageComposer';
 import { ReportReader } from './ReportReader';
 import { OpcInsightsDashboard } from './OpcInsightsDashboard';
@@ -922,6 +923,7 @@ export const CommandCenterPane: React.FC<Props> = ({
       {/* SUB-TAB 2: LIVE COLLABORATION (Dynamic Real-Agent Grouping) */}
       {subTab === 'collaboration' && (
         <div className="cmd-center-body">
+          <DivisionGuide />
           <div className="filter-pills" style={{ marginBottom: 4 }}>
             <button
               type="button"
