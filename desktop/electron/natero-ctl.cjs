@@ -179,14 +179,47 @@ function parseFlag(args, flag, fallback = '') {
   return args[idx + 1];
 }
 
+/** Every Natero tool by its own name, through the same server the CLIs use, so nothing can be missing here. */
+function callTool(name, json, env) {
+  const { spawn } = require('child_process');
+  const list = !name || name === 'list';
+  let args = {};
+  if (!list && json) {
+    try {
+      args = JSON.parse(json);
+    } catch {
+      throw new Error(`The input must be JSON, for example: natero-ctl tool ${name} '{"ticket":"ABC-S1-01"}'`);
+    }
+  }
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [require('path').join(__dirname, 'natero-mcp.cjs')], { env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+    let out = '';
+    child.on('error', reject);
+    child.stdout.on('data', (d) => {
+      out += d;
+      for (const line of out.split('\n').slice(0, -1)) {
+        const msg = JSON.parse(line);
+        if (msg.id !== 1) continue;
+        child.kill();
+        if (msg.error) return reject(new Error(msg.error.message));
+        if (list) return resolve(msg.result.tools.map((t) => ({ name: t.name, description: t.description, input: t.inputSchema?.properties ? Object.keys(t.inputSchema.properties) : [] })));
+        const text = (msg.result.content || []).map((c) => c.text || '').join('\n');
+        return msg.result.isError ? reject(new Error(text)) : resolve(text);
+      }
+    });
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: list ? 'tools/list' : 'tools/call', params: list ? {} : { name, arguments: args } })}\n`);
+  });
+}
+
 async function runCli(argv = process.argv.slice(2), env = process.env) {
   const [group, action, ...rest] = argv;
   if (!group) {
-    throw new Error('Usage: natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]');
+    throw new Error('Usage: natero-ctl tool list, natero-ctl tool <name> '<json>', or natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> [action] [args]');
   }
   const roomId = String(env.NATERO_ROOM_ID || '').trim();
   const prefix = roomId ? `/api/rooms/${encodeURIComponent(roomId)}` : '';
 
+  if (group === 'tool') return callTool(action, rest.join(' '), env);
   if (group === 'doctor') {
     return apiCall('GET', `${prefix}/doctor`, null, env);
   }
@@ -217,7 +250,7 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
     return apiCall('POST', `${prefix}/knowledge/search`, { query: q, limit: Number(parseFlag(rest, '--limit', '8')) || 8 }, env);
   }
   if (!action && group !== 'context') {
-    throw new Error('Usage: natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]');
+    throw new Error('Usage: natero-ctl tool list, natero-ctl tool <name> '<json>', or natero-ctl <agents|context|memory|tasks|mail|milestones|reports|tools|preview|doctor|guide|fix|failover|insights|sdlc|knowledge> <action> [args]');
   }
 
   if (group === 'agents') {
@@ -351,7 +384,7 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
   if (group === 'preview') {
     if (action === 'list') return apiCall('GET', `${prefix}/preview`, null, env);
   }
-  throw new Error(`Unsupported command: ${group} ${action}`);
+  throw new Error(`Unsupported command: ${group} ${action}. Every tool also works as: natero-ctl tool ${group}_${action} '<json>'. See them all with: natero-ctl tool list`);
 }
 
 if (require.main === module) {

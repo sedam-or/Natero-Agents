@@ -184,7 +184,7 @@ async function openClaude(tool, cwd, { bin = 'claude', timeoutMs = 60_000, extra
     if (!found) throw new Error(`Claude Code has no connection named ${tool.bridgeServer}.`);
     if (found.signIn) throw signInError('claude', tool.bridgeServer);
   }
-  const names = (init.tools || []).filter((n) => n.startsWith(prefix)).map((n) => n.slice(prefix.length));
+  const names = (init.tools || []).filter((n) => n.startsWith(prefix)).map((n) => n.slice(prefix.length)).filter((n) => /^[A-Za-z0-9_.-]{1,128}$/.test(n));
   const client = {
     servers,
     onclose: null,
@@ -193,6 +193,8 @@ async function openClaude(tool, cwd, { bin = 'claude', timeoutMs = 60_000, extra
     // Claude Code shows only names here, so unknown tools count as changes and ask first.
     listTools: async () => ({ tools: names.map((name) => ({ name, description: `${name.replace(/_/g, ' ')} (through Claude Code)`, inputSchema: { type: 'object' } })) }),
     callTool: async ({ name, arguments: args = {} }, { timeout = 180_000 } = {}) => {
+      // The name comes from the outside server and ends up in a command line.
+      if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name)) throw Object.assign(new Error('This tool has a name that cannot be used safely.'), { code: -32600 });
       const full = `${prefix}${name}`;
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-bridge-'));
       try {

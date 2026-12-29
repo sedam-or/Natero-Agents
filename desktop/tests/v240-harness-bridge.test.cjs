@@ -50,6 +50,10 @@ for (const cli of ['codex', 'claude']) {
     assert.equal(yes.ok, true, yes.error);
     assert.equal(yes.log.route, cli);
     assert.deepEqual(JSON.parse(fs.readFileSync(state, 'utf8')), [{ name: 'A' }]);
+    if (cli === 'claude') {
+      const { client } = await real.open(tool, dir);
+      await assert.rejects(client.callTool({ name: 'x"; touch pwned; "', arguments: {} }), /cannot be used safely/);
+    }
     const missing = await gateway.inspect('r', { ...tool, bridgeServer: 'nope' }, dir);
     assert.match(missing.error, /no connection named nope/);
     const locked = await gateway.inspect('r', { ...tool, bridgeServer: 'locked' }, dir);
