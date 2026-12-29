@@ -3846,7 +3846,11 @@ function startOrchestrationServer() {
             sendToRenderer('state:changed', state);
             const maker = message && (room.agents || []).find((a) => a.id === (rest === '/tasks/return' ? findAgentInRoom(room, t.handoff_history.at(-1).fromAgent)?.id : t.maker_agent_id || t.assigned_agent_id));
             if (maker && maker.id !== caller?.id) {
-              deliverTicketWork(room, maker, t.ticket_id, withTicketBrief(room, t.ticket_id, message)).catch((err) => console.error('[Natero] An agent was not told about its ticket:', String(err.message).replace(/\n|\r/g, '')));
+              const news = withTicketBrief(room, t.ticket_id, message);
+              const told = ptySessions.get(maker.id)?.status === 'running'
+                ? deliverTicketWork(room, maker, t.ticket_id, news)
+                : deliverMessage(room, maker, news, { ticketId: t.ticket_id }).then((res) => { if (!res.ok) throw new Error(res.error); });
+              told.catch((err) => console.error('[Natero] An agent was not told about its ticket:', String(err.message).replace(/\n|\r/g, '')));
             }
             return sendJson(200, answer);
           }
@@ -6378,7 +6382,7 @@ handleIpc('preview:getGitHead', async (_e, payload) => {
   });
 });
 
-handleIpc('preview:sendRevision', (_e, payload) => {
+handleIpc('preview:sendRevision', async (_e, payload) => {
   const state = loadState();
   const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
   if (rIdx < 0) return { ok: false, error: 'Room not found.' };
@@ -6405,14 +6409,12 @@ handleIpc('preview:sendRevision', (_e, payload) => {
     label: mailPayload.subject,
   });
   const target = (room.agents || []).find((a) => a.name === msg.to);
-  const session = target && ptySessions.get(target.id);
-  const delivered = session?.status === 'running' && session.provider !== 'shell';
-  if (delivered) {
-    enqueueWarmDelivery(target.id, session, `[Natero] Message from the user. ${msg.subject}\n${msg.body}`, { noEnter: false }).catch((err) =>
-      console.warn(`[Natero] Preview note not delivered to ${target.name}: ${err.message}`)
-    );
-  }
-  return { ok: true, mail: msg, delivered };
+  if (!target || target.provider === 'shell') return { ok: true, mail: msg, delivered: false };
+  // An approval is good to know. A revision is work, so it starts the agent if it is not running.
+  if (payload?.approved && ptySessions.get(target.id)?.status !== 'running') return { ok: true, mail: msg, delivered: false };
+  const res = await deliverMessage(room, target, `[Natero] Message from the user. ${msg.subject}\n${msg.body}`);
+  if (!res.ok) return { ok: false, mail: msg, delivered: false, error: `${target.name} did not get it: ${res.error}` };
+  return { ok: true, mail: msg, delivered: true };
 });
 
 // ---- v2.0.0 Boundary Firewall, Honest Risk Analyzer & One-Time Setup Lifecycle IPC ----

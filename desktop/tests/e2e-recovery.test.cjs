@@ -308,6 +308,15 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
   assert.equal(broken.ok, false);
   assert.ok(broken.error);
 
+  // A revision of a finished file is work, so it starts an agent that is not running.
+  const revise = (targetAgent) =>
+    app.runWith(`(m) => window.nateroAPI.preview.sendRevision(m)`, { roomId: 'r1', targetAgent, note: 'make the price larger', deliverable: { relPath: 'poster.png', kind: 'photo', name: 'poster.png' } });
+  await app.run(`window.nateroAPI.ptyStop('a1')`);
+  await until('stopped again', async () => (await app.run(`window.nateroAPI.ptyBuffer('a1')`)).status !== 'running');
+  assert.equal((await revise('Dev')).delivered, true);
+  await until('revision received', () => log().includes('make the price larger'));
+  assert.equal((await revise('Broken')).ok, false);
+
   // The setup agent can submit, and the same proposal is one proposal.
   const start = (roomId, initialPrompt) =>
     app.runWith(`async (id, initialPrompt) => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.architect.startSession({ room: s.rooms.find((r) => r.id === id), provider: 'claude', initialPrompt }); }`, roomId, initialPrompt);
