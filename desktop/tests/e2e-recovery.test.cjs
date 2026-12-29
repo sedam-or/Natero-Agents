@@ -308,6 +308,15 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
   assert.equal(broken.ok, false);
   assert.ok(broken.error);
 
+  // A revision of a finished file is work, so it starts an agent that is not running.
+  const revise = (targetAgent) =>
+    app.runWith(`(m) => window.nateroAPI.preview.sendRevision(m)`, { roomId: 'r1', targetAgent, note: 'make the price larger', deliverable: { relPath: 'poster.png', kind: 'photo', name: 'poster.png' } });
+  await app.run(`window.nateroAPI.ptyStop('a1')`);
+  await until('stopped again', async () => (await app.run(`window.nateroAPI.ptyBuffer('a1')`)).status !== 'running');
+  assert.equal((await revise('Dev')).delivered, true);
+  await until('revision received', () => log().includes('make the price larger'));
+  assert.equal((await revise('Broken')).ok, false);
+
   // The setup agent can submit, and the same proposal is one proposal.
   const start = (roomId, initialPrompt) =>
     app.runWith(`async (id, initialPrompt) => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.architect.startSession({ room: s.rooms.find((r) => r.id === id), provider: 'claude', initialPrompt }); }`, roomId, initialPrompt);
@@ -503,7 +512,7 @@ test('real window: delegated tickets are worked on in their own folder, never in
   git('commit', '-q', '--allow-empty', '-m', 'start');
   fs.writeFileSync(
     path.join(bin, 'claude'),
-    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nlog='${dir}/'"$NATERO_AGENT_NAME"'.log'\nprintf 'cred=%s %s\\ncwd=%s\\n' "$NATERO_AGENT_TOKEN" "$NATERO_CTL_SOCKET" "$PWD" >> "$log"\necho '> ready'\nwhile IFS= read -r line; do printf 'TYPED %s\\n' "$line" >> "$log"; done\n`,
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nlog='${dir}/'"$NATERO_AGENT_NAME"'.log'\nprintf 'cred=%s %s\\ncwd=%s\\n' "$NATERO_AGENT_TOKEN" "$NATERO_CTL_SOCKET" "$PWD" >> "$log"\nprintf 'args=%s\\n' "$*" >> "$log"\necho '> ready'\nwhile IFS= read -r line; do printf 'TYPED %s\\n' "$line" >> "$log"; done\n`,
     { mode: 0o755 }
   );
   const agent = (id, name, coordinator) => ({
@@ -536,6 +545,9 @@ test('real window: delegated tickets are worked on in their own folder, never in
   assert.equal(next.body.status, 'queued');
   await until('second folder', () => fs.readFileSync(log('Dev'), 'utf8').includes(`cwd=${path.join(project, '.worktrees', 'DEM-S1-02')}\n`));
   assert.ok(!fs.readFileSync(log('Dev'), 'utf8').includes(`cwd=${project}\n`));
+  // Files from the user stay in the project folder, and the agent may open them from its own.
+  assert.ok(fs.readFileSync(log('Dev'), 'utf8').includes(`--add-dir=${path.join(project, '.natero', 'files')} `));
+  assert.ok(!fs.readFileSync(log('Lead'), 'utf8').includes('--add-dir'));
   assert.deepEqual(app.pageErrors, []);
 });
 

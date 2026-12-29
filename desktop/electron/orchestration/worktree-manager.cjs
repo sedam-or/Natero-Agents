@@ -306,7 +306,8 @@ function listWorktrees(repoPath, { nowMs = Date.now() } = {}) {
  *  - NEVER force-deletes unmerged branches (marks `expired-clean`)
  *  - Removes clean + merged expired worktrees via `git worktree remove` + `git branch -d`
  */
-function reapExpiredWorktrees(repoPath, { nowMs = Date.now(), dryRun = false } = {}) {
+function reapExpiredWorktrees(repoPath, { nowMs = Date.now(), dryRun = false, inUse = [] } = {}) {
+  const busy = new Set(inUse.filter(Boolean).map((p) => path.resolve(p)));
   const listRes = listWorktrees(repoPath, { nowMs });
   if (!listRes.ok) return listRes;
   const resolvedRepo = path.resolve(repoPath);
@@ -318,7 +319,8 @@ function reapExpiredWorktrees(repoPath, { nowMs = Date.now(), dryRun = false } =
   const nextLeases = [];
 
   for (const item of items) {
-    if (item.status === 'removed' || item.status === 'active') {
+    // A folder with a running agent in it is never cleaned up, however old it is.
+    if (item.status === 'removed' || item.status === 'active' || busy.has(path.resolve(item.worktreePath))) {
       nextLeases.push({
         ticketId: item.ticketId,
         agentId: item.agentId,

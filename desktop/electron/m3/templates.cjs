@@ -404,7 +404,7 @@ function instantiateTemplatePack({
           skills: [],
           toolkits: [],
           connections: [],
-          unlimited: true,
+          unlimited: false,
         },
         provider: agSpec.provider,
         cli_command: null,

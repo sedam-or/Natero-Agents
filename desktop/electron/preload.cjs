@@ -1,6 +1,6 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const api = {
   loadState: () => ipcRenderer.invoke('state:load'),
@@ -151,6 +151,8 @@ const api = {
   },
   reports: {
     publish: (payload) => ipcRenderer.invoke('reports:publish', payload),
+    open: (payload) => ipcRenderer.invoke('reports:open', payload),
+    savePdf: (payload) => ipcRenderer.invoke('reports:savePdf', payload),
   },
   mailDecide: (payload) => ipcRenderer.invoke('mail:decide', payload),
   qa: {
@@ -169,7 +171,25 @@ const api = {
     configure: (payload) => ipcRenderer.invoke('tools:configure', payload),
     probe: (payload) => ipcRenderer.invoke('tools:probe', payload),
     authorize: (payload) => ipcRenderer.invoke('tools:authorize', payload),
-    generateMcp: (payload) => ipcRenderer.invoke('tools:generateMcp', payload),
+    bridgeServers: (payload) => ipcRenderer.invoke('tools:bridgeServers', payload),
+    accept: (payload) => ipcRenderer.invoke('tools:accept', payload),
+    signIn: (payload) => ipcRenderer.invoke('tools:signIn', payload),
+    signOut: (payload) => ipcRenderer.invoke('tools:signOut', payload),
+    saveToken: (payload) => ipcRenderer.invoke('tools:saveToken', payload),
+  },
+  divisions: { list: () => ipcRenderer.invoke('divisions:list') },
+  setTicketFiles: (payload) => ipcRenderer.invoke('tasks:files', payload),
+  checkTicket: (payload) => ipcRenderer.invoke('tasks:check', payload),
+  files: {
+    // A file from the disk is copied by its path; a pasted picture has none, so its bytes are sent.
+    add: async (roomId, file) => {
+      const sourcePath = webUtils.getPathForFile(file);
+      return ipcRenderer.invoke('files:add', { roomId, name: file.name || 'pasted.png', sourcePath, bytes: sourcePath ? undefined : new Uint8Array(await file.arrayBuffer()) });
+    },
+    saveDerived: (payload) => ipcRenderer.invoke('files:saveDerived', payload),
+    list: (payload) => ipcRenderer.invoke('files:list', payload),
+    remove: (payload) => ipcRenderer.invoke('files:remove', payload),
+    open: (payload) => ipcRenderer.invoke('files:open', payload),
   },
   preview: {
     discover: (payload) => ipcRenderer.invoke('preview:discover', payload),

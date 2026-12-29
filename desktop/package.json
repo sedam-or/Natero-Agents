@@ -24,11 +24,14 @@
     "build:win": "vite build && electron-builder --win nsis portable --x64"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/three": "^0.188.0",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-web-links": "^0.11.0",
     "@xterm/xterm": "^5.5.0",
+    "cross-spawn": "^7.1.2",
     "lucide-react": "^0.475.0",
+    "node-pty": "1.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.188.0"
@@ -39,6 +42,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^42.11.16",
     "electron-builder": "^26.18.0",
+    "pdfjs-dist": "6.5.438",
     "typescript": "^5.7.3",
     "vite": "^6.1.0"
   },
@@ -56,14 +60,19 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/node-pty/{deps,src,scripts,third_party,typings}/**",
+      "!node_modules/node-pty/prebuilds/{darwin-*,win32-arm64}/**",
+      "!**/*.pdb"
     ],
     "asarUnpack": [
       "electron/pty-host.py",
       "electron/natero-ctl",
       "electron/natero-ctl.cjs",
       "electron/natero-ctl.cmd",
-      "electron/natero-mcp.cjs"
+      "electron/natero-mcp.cjs",
+      "electron/natero-bridge-guard.cjs",
+      "node_modules/node-pty/**"
     ],
     "linux": {
       "target": [
@@ -81,7 +90,10 @@
         "entry": {
           "Name": "Natero"
         }
-      }
+      },
+      "files": [
+        "!node_modules/node-pty/**"
+      ]
     },
     "win": {
       "target": [
@@ -119,6 +131,7 @@
     "portable": {
       "artifactName": "Natero.${version}.${ext}",
       "unpackDirName": "natero-portable"
-    }
+    },
+    "npmRebuild": false
   }
 }

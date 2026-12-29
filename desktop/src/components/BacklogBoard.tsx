@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { CHECK_NAMES, TicketChecks, TicketFiles } from './TicketExtras';
 import { Agent, Room, StructuredHandoffPayload, TaskItem, TaskStatus } from '../types';
 import { WorktreePanel } from './WorktreePanel';
 
@@ -587,6 +588,11 @@ export const BacklogBoard: React.FC<Props> = ({
                             {cycles > 0 && <span className={`cycle-pill ${maxed ? 'maxed' : cycles >= maxC - 1 ? 'warn' : ''}`}>
                               {cycles}/{maxC} handoffs
                             </span>}
+                            {(task.checks || []).filter((c) => c.status !== 'passed').map((c) => (
+                              <span key={c.id} className={`mini-chip ${c.status === 'failed' ? 'warn' : ''}`}>
+                                {CHECK_NAMES[c.id]}: {c.status === 'failed' ? 'did not pass' : 'to do'}
+                              </span>
+                            ))}
                             {task.milestone_id && (() => {
                               const parentMs = milestones.find((m) => m.id === task.milestone_id);
                               if (!parentMs) return null;
@@ -760,6 +766,8 @@ export const BacklogBoard: React.FC<Props> = ({
                   }}
                 />
               )}
+              <TicketChecks roomId={room.id} task={inspectedTask} onNotify={onNotify} />
+              <TicketFiles key={`files-${inspectedTask.id}`} roomId={room.id} workspaceRoot={room.workspace_path} task={inspectedTask} onNotify={onNotify ?? (() => {})} />
               <div className="ho-sub">
                 <strong>Waits for</strong>
                 <div className="ticket-deps">

@@ -99,397 +99,7 @@ const DESTRUCTIVE_ACTIONS = new Set([
   'stripe:finalize_invoice',
 ]);
 
-const TOOL_CATALOG = [
-  {
-    id: 'figma',
-    name: 'Figma MCP',
-    category: 'design',
-    defaultTransport: 'remote-http',
-    defaultEndpoint: 'https://mcp.figma.com/mcp',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: true,
-    prereqBin: null,
-    installHint: 'No local binary needed for Remote MCP (https://mcp.figma.com/mcp). Sign in via Figma OAuth or enable Local Desktop MCP in Figma Preferences.',
-    docsUrl: 'https://developers.figma.com/docs/figma-mcp-server/',
-    probeKind: 'mcp-http',
-    humanGatedActions: ['figma:write_canvas', 'figma:publish_library'],
-    setupSteps: [
-      'Choose Remote MCP (https://mcp.figma.com/mcp) or Local Figma Desktop MCP.',
-      'Bind OAuth or broker ref (env://FIGMA_ACCESS_TOKEN) and click Test Live Connection.',
-      'Assign to Designer / Frontend roles; keep Write-to-Canvas human-gated.',
-    ],
-    dailyWorkflow:
-      'Frontend agents pull tokens, auto-layout, and frames from Figma, implement components, compare live output in Preview Studio, and optionally send localhost UI back via Code-to-Canvas.',
-    mcpTemplate: {
-      transport: 'streamableHttp',
-      serverUrl: 'https://mcp.figma.com/mcp',
-    },
-  },
-  {
-    id: 'penpot',
-    name: 'Penpot MCP (OSS)',
-    category: 'design',
-    defaultTransport: 'stdio',
-    defaultEndpoint: 'http://127.0.0.1:4401/mcp',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: true,
-    prereqBin: 'node',
-    installHint: 'Official Penpot MCP lives inside github.com/penpot/penpot (tree/develop/mcp). Start the local MCP server + open Penpot MCP Plugin in your Penpot file to bridge via WebSocket.',
-    docsUrl: 'https://github.com/penpot/penpot/tree/develop/mcp',
-    probeKind: 'mcp-http',
-    humanGatedActions: ['penpot:mutate_file'],
-    setupSteps: [
-      'Ensure Node.js 20+ is installed and start Penpot MCP server + Penpot MCP Plugin.',
-      'Point endpoint to your local WebSocket/HTTP bridge (e.g. http://127.0.0.1:4401/mcp) and verify.',
-      'Assign to Designer & Frontend roles so exported SVGs/PNGs appear straight in Preview Studio.',
-    ],
-    dailyWorkflow:
-      'Designers work in open-source Penpot with the MCP Plugin connected; agents query components/tokens and export assets directly into Preview Studio for Before/After comparison.',
-    mcpTemplate: {
-      transport: 'streamableHttp',
-      serverUrl: 'http://127.0.0.1:4401/mcp',
-    },
-  },
-  {
-    id: 'jira',
-    name: 'Jira Cloud & Data Center',
-    category: 'tracker',
-    defaultTransport: 'stdio',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: 'uvx',
-    installHint: 'Install uv (curl -LsSf https://astral.sh/uv/install.sh | sh) so Natero can launch uvx mcp-atlassian. Create a token at https://id.atlassian.com/manage-profile/security/api-tokens.',
-    docsUrl: 'https://github.com/sooperset/mcp-atlassian',
-    probeKind: 'http-get',
-    probePath: '/rest/api/3/myself',
-    humanGatedActions: ['jira:close_issue', 'jira:delete_issue', 'jira:change_priority_p0'],
-    setupSteps: [
-      'Verify uvx is installed (runs MIT-licensed mcp-atlassian cleanly without global Python pollution).',
-      'Set your Jira URL (https://<org>.atlassian.net) and broker ref (env://JIRA_API_TOKEN or op://...), then Test Live Connection.',
-      'Bind to Lead, QA, and Dev roles; keep Close/Delete/P0 transitions human-gated.',
-    ],
-    dailyWorkflow:
-      'Pull sprint issues into Natero Backlog, execute fixes in isolated Git worktrees, and post verified diff + QA receipts back to Jira after human approval.',
-    mcpTemplate: {
-      command: 'uvx',
-      args: ['mcp-atlassian'],
-      env: {
-        JIRA_URL: '${JIRA_URL}',
-        JIRA_USERNAME: '${JIRA_USERNAME}',
-        JIRA_API_TOKEN: '${JIRA_API_TOKEN}',
-      },
-    },
-  },
-  {
-    id: 'linear',
-    name: 'Linear MCP',
-    category: 'tracker',
-    defaultTransport: 'remote-http',
-    defaultEndpoint: 'https://mcp.linear.app/mcp/readonly',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: null,
-    installHint: 'Official Linear MCP uses Streamable HTTP. Default uses https://mcp.linear.app/mcp/readonly for safe read-only access; switch to /mcp for write-gated workflows.',
-    docsUrl: 'https://linear.app/docs/mcp',
-    probeKind: 'mcp-http',
-    humanGatedActions: ['linear:close_issue', 'linear:update_cycle'],
-    setupSteps: [
-      'Keep endpoint on https://mcp.linear.app/mcp/readonly (or /mcp when write-gated actions are needed).',
-      'Authenticate via OAuth 2.1 or set env://LINEAR_API_KEY and click Test Live Connection.',
-      'Bind to Lead and IC roles so tickets stay synchronized without accidental status closures.',
-    ],
-    dailyWorkflow:
-      'Agents read Linear cycle specs through the strict /readonly endpoint and report completed worktrees to the Decision Queue before any issue is closed.',
-    mcpTemplate: {
-      transport: 'streamableHttp',
-      serverUrl: 'https://mcp.linear.app/mcp/readonly',
-    },
-  },
-  {
-    id: 'github',
-    name: 'GitHub & Actions',
-    category: 'ci',
-    defaultTransport: 'cli',
-    defaultEndpoint: 'https://api.githubcopilot.com/mcp/',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: 'gh',
-    installHint: 'Install GitHub CLI (gh) and run "gh auth login", or connect Official GitHub MCP at https://api.githubcopilot.com/mcp/.',
-    docsUrl: 'https://github.com/github/github-mcp-server',
-    probeKind: 'cli',
-    probeBin: 'gh',
-    probeArgs: ['auth', 'status'],
-    humanGatedActions: ['github:merge_main', 'github:release_tag'],
-    setupSteps: [
-      'Verify gh CLI is installed and authenticated (gh auth status).',
-      'Click Test Live Connection to confirm live repo/CI access.',
-      'Assign to Engineering & QA roles; merging to main and tagging releases always require human approval.',
-    ],
-    dailyWorkflow:
-      'Failed GitHub Actions logs flow straight to QA/Backend agents, who open draft PRs from isolated worktrees; production merges wait in your Decision Queue.',
-    mcpTemplate: {
-      transport: 'streamableHttp',
-      serverUrl: 'https://api.githubcopilot.com/mcp/',
-    },
-  },
-  {
-    id: 'argocd',
-    name: 'Argo CD / K3s GitOps',
-    category: 'gitops',
-    defaultTransport: 'stdio',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: true,
-    prereqBin: 'npx',
-    installHint: 'Requires Node/npx (runs official CNCF argoproj-labs npx argocd-mcp@latest stdio) and/or argocd CLI in PATH.',
-    docsUrl: 'https://github.com/argoproj-labs/mcp-for-argocd',
-    probeKind: 'cli-or-http',
-    probeBin: 'argocd',
-    probeArgs: ['version', '--client', '--short'],
-    probePath: '/api/version',
-    humanGatedActions: ['argocd:sync', 'argocd:rollback', 'argocd:delete_app'],
-    setupSteps: [
-      'Confirm npx (for argocd-mcp) or argocd CLI is available.',
-      'Enter ARGOCD_BASE_URL and secret broker ref (env://ARGOCD_API_TOKEN), then Test Live Connection.',
-      'Bind ONLY to Ops/SRE roles; argocd:sync & argocd:rollback stay strictly locked behind Human Approval.',
-    ],
-    dailyWorkflow:
-      'Ops agents inspect cluster drift and app health read-only, open GitOps manifest PRs, and pause at the Decision Queue before any Sync or Rollback touches production.',
-    mcpTemplate: {
-      command: 'npx',
-      args: ['-y', 'argocd-mcp@latest', 'stdio'],
-      env: {
-        ARGOCD_BASE_URL: '${ARGOCD_BASE_URL}',
-        ARGOCD_API_TOKEN: '${ARGOCD_API_TOKEN}',
-      },
-    },
-  },
-  {
-    id: 'grafana',
-    name: 'Grafana & Prometheus',
-    category: 'observability',
-    defaultTransport: 'stdio',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: true,
-    prereqBin: 'uvx',
-    installHint: 'Install uv so Natero can launch official Apache-2.0 uvx mcp-grafana (requires Grafana >= 9.0 + Service Account token).',
-    docsUrl: 'https://github.com/grafana/mcp-grafana',
-    probeKind: 'http-get',
-    probePath: '/api/health',
-    humanGatedActions: ['grafana:silence_prod_alert'],
-    setupSteps: [
-      'Verify uvx is available for official mcp-grafana.',
-      'Configure GRAFANA_URL (HTTPS or explicit localhost) and env://GRAFANA_SERVICE_ACCOUNT_TOKEN, then probe /api/health.',
-      'Bind to Ops/Backend roles for read-only latency, error-rate, and log investigation.',
-    ],
-    dailyWorkflow:
-      'When latency spikes or an alert fires, Ops agents query Grafana dashboards & logs read-only and attach root-cause findings to a Backlog ticket.',
-    mcpTemplate: {
-      command: 'uvx',
-      args: ['mcp-grafana'],
-      env: {
-        GRAFANA_URL: '${GRAFANA_URL}',
-        GRAFANA_SERVICE_ACCOUNT_TOKEN: '${GRAFANA_SERVICE_ACCOUNT_TOKEN}',
-      },
-    },
-  },
-  {
-    id: 'chatops',
-    name: 'Slack · Discord · Telegram',
-    category: 'chatops',
-    defaultTransport: 'webhook',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: null,
-    installHint: 'Provide an HTTPS webhook or Bot Broker reference (env://CHATOPS_WEBHOOK_URL) with HMAC verification. Public broadcasts remain human-gated.',
-    docsUrl: 'https://docs.natero.web.id/guides/tools-hub',
-    probeKind: 'http-head',
-    humanGatedActions: ['chatops:broadcast_public'],
-    setupSteps: [
-      'Create an incoming webhook or read-only bot token in Slack, Discord, or Telegram.',
-      'Store it via Secret Broker (env:// or op://) and run live connectivity verification.',
-      'Route Major Reports and P0 Decision Escalations cleanly without spamming raw terminal noise.',
-    ],
-    dailyWorkflow:
-      'Natero sends concise executive milestone reports and approval requests to your private channel, while blocking unapproved public broadcasts.',
-    mcpTemplate: null,
-  },
-  {
-    id: 'knowledge',
-    name: 'Obsidian Vault · Notion',
-    category: 'knowledge',
-    defaultTransport: 'remote-http',
-    defaultEndpoint: 'http://127.0.0.1:27123/',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: true,
-    prereqBin: null,
-    installHint: 'Connect local Obsidian Local REST API (127.0.0.1:27123) or Notion MCP server for shared specs, ADRs, and architecture docs.',
-    docsUrl: 'https://docs.natero.web.id/guides/tools-hub',
-    probeKind: 'http-get',
-    humanGatedActions: ['notion:delete_page'],
-    setupSteps: [
-      'Enable Obsidian Local REST API plugin (localhost only) or Notion MCP.',
-      'Verify live connectivity and keep deletion actions human-gated.',
-      'Bind to Architect, Lead, and Docs roles for lightweight context lookup.',
-    ],
-    dailyWorkflow:
-      'Agents query specs, product briefs, and ADRs on demand instead of stuffing entire repositories into every prompt.',
-    mcpTemplate: {
-      transport: 'streamableHttp',
-      serverUrl: 'http://127.0.0.1:27123/',
-    },
-  },
-  {
-    id: 'meta_ads',
-    name: 'Meta Ads MCP (Official / Pipeboard)',
-    category: 'business',
-    defaultTransport: 'remote-http',
-    defaultEndpoint: 'https://mcp.facebook.com/ads',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: null,
-    installHint: 'Connect Official Meta Ads MCP (https://mcp.facebook.com/ads) via Facebook OAuth or Pipeboard multi-platform Ads MCP (11 ad networks). Keep budget mutations Propose->Confirm human-gated.',
-    docsUrl: 'https://docs.natero.web.id/how-to/ads-and-business-mcp',
-    probeKind: 'mcp-http',
-    humanGatedActions: ['meta_ads:create_campaign', 'meta_ads:update_budget', 'meta_ads:pause_ad'],
-    setupSteps: [
-      'Pick Official Meta Ads MCP (https://mcp.facebook.com/ads) or Pipeboard multi-platform endpoint.',
-      'Bind OAuth or broker ref (env://META_ADS_TOKEN) and click Test Live Connection.',
-      'Assign strictly to Business/Growth roles (isolated from Engineering coding agents).',
-    ],
-    dailyWorkflow:
-      'Streams spend, reach, frequency, CTR, and CPM into the OPC Cockpit to compute Blended MER and Byron Sharp Creative Fatigue Index (CFI). Budget changes always require Propose->Confirm approval.',
-    mcpTemplate: {
-      transport: 'streamableHttp',
-      serverUrl: 'https://mcp.facebook.com/ads',
-    },
-  },
-  {
-    id: 'google_ads',
-    name: 'Google Ads MCP (Official)',
-    category: 'business',
-    defaultTransport: 'stdio',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: 'uvx',
-    installHint: 'Official googleads/google-ads-mcp exposes GAQL search_search and built-in Propose & Confirm mutate guardrails. Store Developer Token via env://GOOGLE_ADS_DEVELOPER_TOKEN.',
-    docsUrl: 'https://github.com/googleads/google-ads-mcp',
-    probeKind: 'cli-version',
-    humanGatedActions: ['google_ads:mutate_campaign', 'google_ads:assets_create_asset', 'google_ads:criteria_manage_negative_keywords', 'google_ads:criteria_manage_shared_negative_sets'],
-    setupSteps: [
-      'Ensure uvx or container runtime is installed and authenticate Google Ads OAuth credentials.',
-      'Bind developer token via Secret Broker (env://GOOGLE_ADS_DEVELOPER_TOKEN) and verify live GAQL access.',
-      'Keep search_search read-only by default; all mutate calls require Propose->Confirm nonce.',
-    ],
-    dailyWorkflow:
-      'Queries campaign performance via GAQL into the OPC Cockpit, detects wasted search terms, and drafts negative-keyword or budget proposals for human confirmation.',
-    mcpTemplate: {
-      command: 'uvx',
-      args: ['google-ads-mcp'],
-    },
-  },
-  {
-    id: 'ga4',
-    name: 'Google Analytics 4 MCP (Official)',
-    category: 'business',
-    defaultTransport: 'stdio',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: 'uvx',
-    installHint: 'Official googleanalytics/google-analytics-mcp (PyPI analytics-mcp). Runs read-only by default via uvx analytics-mcp using Google Application Default Credentials.',
-    docsUrl: 'https://github.com/googleanalytics/google-analytics-mcp',
-    probeKind: 'cli-version',
-    humanGatedActions: ['ga4:create_property_annotation', 'ga4:create_key_event'],
-    setupSteps: [
-      'Install uv and configure read-only GA4 property credentials (analytics.readonly).',
-      'Verify uvx analytics-mcp prerequisite and bind to Business/Growth/CEO roles.',
-      'Feed run_report and run_realtime_report into the OPC Conversion Funnel chart.',
-    ],
-    dailyWorkflow:
-      'Populates landing visits, channel share donut, and Peep Laja funnel drop-off diagnostics without sharing raw analytics noise with coding agents.',
-    mcpTemplate: {
-      command: 'uvx',
-      args: ['analytics-mcp'],
-    },
-  },
-  {
-    id: 'posthog',
-    name: 'PostHog Product Analytics MCP',
-    category: 'business',
-    defaultTransport: 'remote-http',
-    defaultEndpoint: 'https://mcp.posthog.com/mcp',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: true,
-    prereqBin: null,
-    installHint: 'Connect PostHog MCP (https://mcp.posthog.com/mcp or self-hosted PostHog URL) with broker ref env://POSTHOG_PERSONAL_API_KEY.',
-    docsUrl: 'https://posthog.com/docs/model-context-protocol',
-    probeKind: 'mcp-http',
-    humanGatedActions: [],
-    setupSteps: [
-      'Create a scoped read-only Personal API Key in PostHog Settings.',
-      'Store via env://POSTHOG_PERSONAL_API_KEY and run live MCP handshake.',
-      'Bind to Product & Growth roles to power signup -> activation -> retention funnels.',
-    ],
-    dailyWorkflow:
-      'Queries HogQL funnels and activation cohorts directly into Cockpit Insights to diagnose top product conversion leaks.',
-    mcpTemplate: {
-      transport: 'streamableHttp',
-      serverUrl: 'https://mcp.posthog.com/mcp',
-    },
-  },
-  {
-    id: 'stripe',
-    name: 'Stripe Revenue MCP (Official)',
-    category: 'business',
-    defaultTransport: 'stdio',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: false,
-    prereqBin: 'npx',
-    installHint: 'Official @stripe/mcp using a least-privilege Restricted API Key (read-only charges, invoices, subscriptions) via env://STRIPE_RESTRICTED_KEY.',
-    docsUrl: 'https://docs.stripe.com/mcp',
-    probeKind: 'cli-version',
-    humanGatedActions: ['stripe:create_refund', 'stripe:finalize_invoice'],
-    setupSteps: [
-      'Generate a Read-Only Restricted Key in Stripe Dashboard (never use a full secret key).',
-      'Bind via env://STRIPE_RESTRICTED_KEY and verify npx runtime.',
-      'Feed verified Net Revenue & MRR into Cockpit Blended MER (Kaushik attribution control).',
-    ],
-    dailyWorkflow:
-      'Grounds all ad platform ROAS claims against real settled Stripe revenue and tracks CAC payback months automatically.',
-    mcpTemplate: {
-      command: 'npx',
-      args: ['-y', '@stripe/mcp'],
-    },
-  },
-  {
-    id: 'custom-mcp',
-    name: 'Custom MCP / Webhook',
-    category: 'custom',
-    defaultTransport: 'remote-http',
-    defaultEndpoint: '',
-    defaultAccessMode: 'read-only',
-    allowLocalhostExplicit: true,
-    prereqBin: null,
-    installHint: 'Connect ANY Streamable HTTP or local stdio MCP server (e.g. Postgres-RO, Playwright, Sentry, Blender, PostHog, Midtrans, internal APIs) with zero vendor lock-in.',
-    docsUrl: 'https://modelcontextprotocol.io/docs/getting-started/intro',
-    probeKind: 'mcp-http',
-    humanGatedActions: [],
-    setupSteps: [
-      'Choose Streamable HTTP URL or local stdio command + args.',
-      'Attach optional broker secretRef (never raw tokens) and click Test Live Connection.',
-      'Bind to the exact agent roles that need this custom server.',
-    ],
-    dailyWorkflow:
-      'Extend Natero to any internal or open-source MCP server—analytics, databases, 3D tools, or custom webhooks—while keeping strict role scoping.',
-    mcpTemplate: null,
-  },
-];
+const { TOOL_CATALOG } = require('./tool-catalog.cjs');
 
 function containsRawSecret(text) {
   const s = String(text || '');
@@ -600,6 +210,24 @@ function normalizeLegacyState(st) {
   return map[st] || 'not_configured';
 }
 
+const ROUTES = ['gateway', 'harness', 'cli', 'manual'];
+
+/** What the gateway needs to know about a connection, kept with the project. */
+function connectionFields(cur) {
+  return {
+    route: ROUTES.includes(cur.route) ? cur.route : '',
+    bridgeCli: ['codex', 'claude'].includes(cur.bridgeCli) ? cur.bridgeCli : '',
+    bridgeServer: String(cur.bridgeServer || '').slice(0, 100),
+    acceptedTools: Array.isArray(cur.acceptedTools) ? cur.acceptedTools : [],
+    pendingChange: cur.pendingChange || null,
+    toolPolicy: cur.toolPolicy && typeof cur.toolPolicy === 'object' ? cur.toolPolicy : {},
+    settings: cur.settings && typeof cur.settings === 'object' ? cur.settings : {},
+    trustReads: cur.trustReads === true,
+    serverVersion: String(cur.serverVersion || ''),
+    oauthClientId: String(cur.oauthClientId || ''),
+  };
+}
+
 function buildDefaultTools(existing = []) {
   const byId = new Map((Array.isArray(existing) ? existing : []).map((t) => [t.id, t]));
   const built = TOOL_CATALOG.map((spec) => {
@@ -620,8 +248,13 @@ function buildDefaultTools(existing = []) {
       state: normalizeLegacyState(cur.state),
       retryAfterSec: Number(cur.retryAfterSec) || 0,
       discoveredToolsCount: Number(cur.discoveredToolsCount) || 0,
+      ...connectionFields({ route: spec.defaultRoute, bridgeServer: spec.defaultBridgeServer, ...cur }),
       lastProbeAt: cur.lastProbeAt || null,
-      lastMessage: cur.lastMessage || 'Not configured yet',
+      lastMessage: cur.lastMessage || 'Not set up yet',
+      templateCommand: spec.mcpTemplate?.command ? [spec.mcpTemplate.command, ...(spec.mcpTemplate.args || [])].join(' ') : '',
+      settingNames: Object.keys(spec.mcpTemplate?.env || {}).filter((n) => n !== spec.secretEnv),
+      needs: spec.needs || '',
+      supportedClients: spec.supportedClients || '',
       prereqBin: spec.prereqBin,
       installHint: spec.installHint,
       docsUrl: spec.docsUrl,
@@ -649,12 +282,13 @@ function buildDefaultTools(existing = []) {
         state: normalizeLegacyState(cur.state),
         retryAfterSec: Number(cur.retryAfterSec) || 0,
         discoveredToolsCount: Number(cur.discoveredToolsCount) || 0,
+        ...connectionFields(cur),
         lastProbeAt: cur.lastProbeAt || null,
         lastMessage: cur.lastMessage || 'Custom MCP server',
         prereqBin: null,
         installHint: 'Custom MCP server configured by operator.',
         docsUrl: 'https://modelcontextprotocol.io/docs/getting-started/intro',
-        setupSteps: ['Configure transport & endpoint/command.', 'Run Test Live Connection.', 'Bind to agent roles.'],
+        setupSteps: ['Configure transport & endpoint/command.', 'Test the connection.', 'Bind to agent roles.'],
         dailyWorkflow: 'Scoped MCP server injected only into bound agent roles.',
         humanGatedActions: Array.isArray(cur.humanGatedActions) ? cur.humanGatedActions : [],
       });
@@ -699,6 +333,49 @@ function transitionToolState(currentList, id, nextState, { message = '', retryAf
   };
 }
 
+function pickConnectionPatch(patch, item) {
+  const out = {};
+  if (patch.route !== undefined) out.route = patch.route;
+  if (patch.bridgeCli !== undefined) out.bridgeCli = patch.bridgeCli;
+  if (patch.bridgeServer !== undefined) out.bridgeServer = String(patch.bridgeServer).trim();
+  // Another way to connect shows another list of tools, so the old agreement no longer counts.
+  if (['route', 'bridgeCli', 'bridgeServer'].some((k) => out[k] !== undefined && out[k] !== (item[k] || ''))) out.acceptedTools = [];
+  if (patch.trustReads !== undefined) out.trustReads = patch.trustReads === true;
+  if (patch.oauthClientId !== undefined) out.oauthClientId = String(patch.oauthClientId).trim().slice(0, 200);
+  if (patch.settings && typeof patch.settings === 'object') {
+    out.settings = { ...item.settings };
+    for (const [k, v] of Object.entries(patch.settings)) {
+      if (/^[A-Z][A-Z0-9_]{1,60}$/.test(k) && !containsRawSecret(v)) out.settings[k] = String(v).trim().slice(0, 500);
+    }
+  }
+  if (patch.toolPolicy && typeof patch.toolPolicy === 'object') {
+    out.toolPolicy = Object.fromEntries(Object.entries({ ...item.toolPolicy, ...patch.toolPolicy }).filter(([, v]) => ['read', 'ask', 'block'].includes(v)));
+  }
+  return out;
+}
+
+/** Everything needed to open the connection, with the catalogue's own command unless the user set one. */
+function toConnection(tool) {
+  const spec = TOOL_CATALOG.find((s) => s.id === tool.id);
+  const template = (spec && spec.mcpTemplate) || {};
+  const own = Boolean(tool.customCommand);
+  return {
+    ...tool,
+    command: own ? tool.customCommand : template.command || '',
+    args: own || (tool.customArgs || []).length > 0 ? tool.customArgs || [] : template.args || [],
+    env: template.env || {},
+    secretEnv: (spec && spec.secretEnv) || '',
+    trusted: Boolean(spec && spec.id !== 'custom-mcp') || tool.trustReads === true,
+  };
+}
+
+/** Connections an agent reaches through Natero. */
+function gatewayConnections(list) {
+  return buildDefaultTools(list)
+    .filter((t) => t.state === 'connected_healthy' && (t.route === 'harness' || ((t.transport === 'stdio' || t.transport === 'remote-http') && (t.route || 'gateway') === 'gateway')))
+    .map(toConnection);
+}
+
 function configureTool(currentList, id, patch = {}) {
   const list = buildDefaultTools(currentList);
   let item = list.find((x) => x.id === id);
@@ -725,7 +402,7 @@ function configureTool(currentList, id, patch = {}) {
       prereqBin: null,
       installHint: 'Custom MCP server configured by operator.',
       docsUrl: 'https://modelcontextprotocol.io/docs/getting-started/intro',
-      setupSteps: ['Configure endpoint or stdio command.', 'Click Test Live Connection.', 'Bind to agent roles.'],
+      setupSteps: ['Configure endpoint or stdio command.', 'Test the connection.', 'Bind to agent roles.'],
       dailyWorkflow: 'Scoped MCP server injected only into bound roles.',
       humanGatedActions: [],
     };
@@ -759,7 +436,7 @@ function configureTool(currentList, id, patch = {}) {
     ? [...new Set(patch.roleBindings.map((r) => String(r).trim()).filter(Boolean))]
     : item.roleBindings;
 
-  const hasConfig = Boolean(urlCheck.url || refCheck.secretRef || customCommand || transport === 'cli');
+  const hasConfig = Boolean(urlCheck.url || refCheck.secretRef || customCommand || transport === 'cli' || (patch.route ?? item.route) === 'harness');
   const nextState = !enabled ? 'paused_disabled' : hasConfig ? 'configuring' : 'not_configured';
 
   const updated = {
@@ -773,12 +450,13 @@ function configureTool(currentList, id, patch = {}) {
     customCommand,
     customArgs,
     allowLocalhostExplicit,
+    ...connectionFields({ ...item, ...pickConnectionPatch(patch, item) }),
     state: nextState,
     retryAfterSec: 0,
     lastMessage: !enabled
-      ? 'Paused by operator (unbound from agent MCP configs)'
+      ? 'Paused. Agents cannot use it.'
       : hasConfig
-      ? 'Saved — run Test Live Connection to verify live handshake'
+      ? 'Saved. Test the connection to be sure it works.'
       : 'Not configured yet',
   };
 
@@ -1121,6 +799,8 @@ function generateScopedMcpEntries(toolsList, agentRole = '') {
 
 module.exports = {
   TOOL_STATES,
+  toConnection,
+  gatewayConnections,
   ALLOWED_TRANSITIONS,
   TOOL_CATALOG,
   DESTRUCTIVE_ACTIONS,

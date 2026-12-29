@@ -310,7 +310,36 @@ export type ReportTrigger =
   | 'blocker_escalation'
   | 'human_decision_required';
 
+export interface AttachedFile {
+  id: string;
+  name: string;
+  kind: 'image' | 'video' | 'audio' | 'pdf' | 'document' | 'archive' | 'text' | 'other';
+  ext: string;
+  sizeBytes: number;
+  relPath: string;
+  textPath: string | null;
+  pageImages: Array<{ relPath: string; label: string }>;
+  note: string;
+  added_at: string;
+}
+
+export interface ReportMetric {
+  label: string;
+  value: string;
+  change: string;
+  source: string;
+  unit: string;
+  chart: 'line' | 'bar';
+  series: Array<{ label: string; value: number }>;
+}
+
 export interface ExecutiveReport {
+  language?: string;
+  metrics?: ReportMetric[];
+  done?: string[];
+  problems?: string[];
+  unknowns?: string[];
+  sources?: Array<{ title: string; url: string; note: string }>;
   id: string;
   trigger: ReportTrigger;
   milestone_id?: string | null;
@@ -373,6 +402,25 @@ export interface TestRunSummary {
   timestamp: string;
 }
 
+export interface DivisionInfo {
+  id: string;
+  name: string;
+  starts: string;
+  steps: string[];
+  asks: string;
+  delivers: string;
+  measures: string;
+}
+
+export interface TicketCheck {
+  id: 'qa' | 'claims' | 'brand' | 'privacy' | 'security';
+  status: 'open' | 'passed' | 'failed';
+  by: string | null;
+  note: string;
+  evidence: string[];
+  at: string | null;
+}
+
 export interface TaskItem {
   id: string;
   ticket_id?: string;
@@ -381,6 +429,10 @@ export interface TaskItem {
   title: string;
   description: string;
   acceptance_criteria?: Array<{ text: string; done: boolean }>;
+  /** Reviews by someone who did not make it. */
+  checks?: TicketCheck[];
+  maker_agent_id?: string | null;
+  file_ids?: string[];
   /** Ids of tickets that must be done first. */
   depends_on?: string[];
   division?: string | null;
@@ -422,6 +474,7 @@ export interface MailMessage {
 
 export interface Room {
   approvals?: ApprovalRequest[];
+  tool_log?: ToolLogEntry[];
   memory_proposals?: MemoryProposal[];
   archived_agents?: Array<Agent & { archived_at?: string }>;
   id: string;
@@ -513,6 +566,16 @@ export interface StateRecoveryInfo {
   backups: Array<{ id: string; savedAt: string; valid: boolean; rooms?: number; agents?: number; tasks?: number }>;
 }
 
+export interface ToolLogEntry {
+  at: string;
+  agent: string;
+  tool: string;
+  action: string;
+  result: 'read' | 'done' | 'asked' | 'closed' | 'failed' | 'error' | 'unknown';
+  ms: number;
+  route?: string;
+}
+
 export interface ApprovalRequest {
   id: string;
   kind: string;
@@ -521,6 +584,7 @@ export interface ApprovalRequest {
   target: string;
   action: string;
   reason: string;
+  details?: { connection: string; tool: string; args: string; route: string; cost?: string };
   status: 'pending' | 'approved' | 'rejected' | 'used';
   created_at: string;
   expires_at: string | null;
@@ -546,6 +610,16 @@ export interface RoleScan {
 }
 
 export interface NateroAPI {
+  checkTicket: (payload: { roomId: string; taskId: string; check: string; verdict: 'pass' | 'fail'; note: string }) => Promise<{ ok: boolean; error?: string }>;
+  setTicketFiles: (payload: { roomId: string; taskId: string; fileIds: string[] }) => Promise<{ ok: boolean; error?: string }>;
+  divisions: { list: () => Promise<{ ok: boolean; divisions: DivisionInfo[] }> };
+  files: {
+    add: (roomId: string, file: File) => Promise<{ ok: boolean; file?: AttachedFile; error?: string }>;
+    saveDerived: (payload: { roomId: string; id: string; text: string; images: Array<{ bytes: Uint8Array; label: string }>; note: string }) => Promise<{ ok: boolean; file?: AttachedFile; error?: string }>;
+    list: (payload: { roomId: string; ids: string[] }) => Promise<{ ok: boolean; files: AttachedFile[] }>;
+    remove: (payload: { roomId: string; id: string }) => Promise<{ ok: boolean; error?: string }>;
+    open: (payload: { workspaceRoot: string; relPath: string }) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  };
   preview?: {
     openPage: (payload: { workspaceRoot: string; relPath: string }) => Promise<{ ok: boolean; url?: string; error?: string }>;
     sendRevision: (payload: Record<string, unknown>) => Promise<{ ok: boolean; delivered?: boolean; error?: string }>;
@@ -618,7 +692,7 @@ export interface NateroAPI {
     error?: string;
   }>;
   /** Sends a message to an agent, starting it first if needed. `ok: false` means it did not arrive. */
-  sendAgentMessage: (payload: {
+  sendAgentMessage: (payload: { fileIds?: string[];
     roomId: string;
     agentId: string;
     text: string;
@@ -801,7 +875,9 @@ export interface NateroAPI {
       reason?: string;
     }) => Promise<{ ok: boolean; idempotent?: boolean; room?: Room; error?: string }>;
   };
-  reports?: {
+  reports: {
+    open: (payload: { roomId: string; reportId: string }) => Promise<{ ok: boolean; url?: string; error?: string }>;
+    savePdf: (payload: { roomId: string; reportId: string }) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
     publish: (payload: {
       roomId: string;
       trigger: ReportTrigger;

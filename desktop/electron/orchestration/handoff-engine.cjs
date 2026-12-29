@@ -9,6 +9,7 @@
  *  - Real git diff + touchedFiles collector (shell: false, 64 KiB cap)
  */
 
+const { openChecks } = require('./divisions.cjs');
 const { execFileSync } = require('child_process');
 const { ok, err } = require('../core/result.cjs');
 const { isPlainObject } = require('../core/validation.cjs');
@@ -166,6 +167,8 @@ function validateAndRecordHandoff({
   touchedFiles = [],
   residualRisks = [],
   testInstructions = [],
+  sources = [],
+  openQuestions = [],
   maxCycles = null,
   humanOverride = false,
   branchName = null,
@@ -199,6 +202,10 @@ function validateAndRecordHandoff({
   const risks = Array.isArray(residualRisks)
     ? residualRisks.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30)
     : [];
+
+  const short = (v) => (Array.isArray(v) ? v : []).map((x) => String(x || '').trim().slice(0, 400)).filter(Boolean).slice(0, 20);
+  const usedSources = short(sources);
+  const questions = short(openQuestions);
 
   const cleanFiles = [];
   for (const f of Array.isArray(touchedFiles) ? touchedFiles : []) {
@@ -247,7 +254,7 @@ function validateAndRecordHandoff({
     : rawDiff;
 
   // Fail-closed prompt-injection scan on all untrusted handoff text
-  const scanTarget = [summary, safeDiff.slice(0, 8000), ...risks, ...tests].join('\n');
+  const scanTarget = [summary, safeDiff.slice(0, 8000), ...risks, ...tests, ...usedSources, ...questions].join('\n');
   const scan = scanUntrustedText(scanTarget);
   const quarantined = scan.riskScore >= QUARANTINE_RISK_THRESHOLD && !humanOverride;
 
@@ -264,6 +271,8 @@ function validateAndRecordHandoff({
     touchedFiles: cleanFiles,
     residualRisks: risks,
     testInstructions: tests,
+    sources: usedSources,
+    openQuestions: questions,
     branchName: branchName || task.branch_name || null,
     worktreePath: worktreePath || task.worktree_path || null,
     riskScore: scan.riskScore,
@@ -276,8 +285,10 @@ function validateAndRecordHandoff({
     ...task,
     cycle_count: nextCycle,
     max_cycles: entry.maxCycles,
-    status: quarantined ? task.status : 'review',
+    // Work that still has to be checked is not ready for the user yet.
+    status: quarantined ? task.status : openChecks(task).length > 0 ? 'in-progress' : 'review',
     handoff_history: [...history, entry],
+    ...(task.stalled_at && !quarantined ? { stalled_at: null, blocked_reason: null } : {}),
     updated_at: nowIso,
   };
 
@@ -307,6 +318,10 @@ function formatHandoffBrief(entry) {
     '',
     '## Test Instructions',
     ...entry.testInstructions.map((t, i) => `${i + 1}. ${t}`),
+    ...(entry.sources?.length ? ['', '## Sources', ...entry.sources.map((x) => `- ${x}`)] : []),
+    ...(entry.openQuestions?.length ? ['', '## Open Questions', ...entry.openQuestions.map((x) => `- ${x}`)] : []),
+    '',
+    'If something you need is missing, send it back with tasks_return instead of guessing.',
   ];
   if (entry.gitDiff && entry.gitDiff.trim()) {
     lines.push('', '## Git Diff', '```diff', entry.gitDiff.slice(0, 12_000), '```');

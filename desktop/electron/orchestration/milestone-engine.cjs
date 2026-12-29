@@ -48,6 +48,8 @@ const MAJOR_REPORT_TRIGGERS = new Set([
 
 const REPORT_VERDICTS = new Set(['approve', 'revise', 'block', 'needs_human_decision']);
 
+const { normalizeExtras } = require('../reports/report-page.cjs');
+
 const MAX_REPORT_SUMMARY_CHARS = 450;
 const MAX_REPORT_FINDINGS = 5;
 const MAX_REPORT_DECISIONS = 3;
@@ -521,6 +523,12 @@ function buildDecisionQueue(room) {
 /**
  * Validate and publish a Major-Only Concise CEO Executive Report.
  */
+/** An agent that publishes the same report again improves it; the user should not find two. */
+function addReport(reports, report) {
+  const same = (r) => r.status === 'pending' && r.author_agent === report.author_agent && r.title.toLowerCase() === report.title.toLowerCase();
+  return [...(reports || []).filter((r) => !same(r)), report];
+}
+
 function validateExecutiveReport(payload = {}, { majorOnly = true } = {}) {
   const trigger = String(payload.trigger || '').trim();
   if (majorOnly && !MAJOR_REPORT_TRIGGERS.has(trigger)) {
@@ -555,6 +563,9 @@ function validateExecutiveReport(payload = {}, { majorOnly = true } = {}) {
     return { ok: false, error: `decisions_needed exceeds concise cap (${decisionsNeeded.length} > ${MAX_REPORT_DECISIONS})` };
   }
 
+  if (payload.verdict === 'needs_human_decision' && decisionsNeeded.length === 0) {
+    return { ok: false, error: 'This report waits for a decision but does not say which. Put it in decisions_needed, or choose another verdict.' };
+  }
   const verdict = REPORT_VERDICTS.has(payload.verdict) ? payload.verdict : 'needs_human_decision';
   const now = new Date().toISOString();
   const report = {
@@ -572,6 +583,7 @@ function validateExecutiveReport(payload = {}, { majorOnly = true } = {}) {
     evidence_refs: Array.isArray(payload.evidence_refs)
       ? payload.evidence_refs.map((e) => String(e || '').trim()).filter(Boolean).slice(0, 10)
       : [],
+    ...normalizeExtras(payload),
     status: 'pending',
     created_at: now,
   };
@@ -622,6 +634,15 @@ function mirrorReportToDisk(workspacePath, report) {
       lines.push('## Key Findings', '');
       for (const f of report.findings) lines.push(`- ${f}`);
       lines.push('');
+    }
+    for (const [title, items] of [
+      ['Key Numbers', (report.metrics || []).map((m) => `${m.label}: ${m.value}${m.change ? ` (${m.change})` : ''}${m.source ? `, source: ${m.source}` : ''}`)],
+      ['Done', report.done || []],
+      ['Problems', report.problems || []],
+      ['Not Certain', report.unknowns || []],
+      ['Sources', (report.sources || []).map((x) => `${x.title}${x.url ? ` ${x.url}` : ''}`)],
+    ]) {
+      if (items.length > 0) lines.push(`## ${title}`, '', ...items.map((i) => `- ${i}`), '');
     }
     if (report.decisions_needed.length > 0) {
       lines.push('## Decisions Needed', '');
@@ -799,6 +820,7 @@ module.exports = {
   computeMilestoneRollup,
   transitionMilestoneStatus,
   buildDecisionQueue,
+  addReport,
   validateExecutiveReport,
   mirrorReportToDisk,
   applyMailAction,

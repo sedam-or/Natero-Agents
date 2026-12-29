@@ -65,6 +65,7 @@ const SCOPE_SCHEMA = {
 };
 
 const MEMORY_MODE_ENUM = ['off', 'read', 'write', 'read-write'];
+const CHECK_ENUM = ['qa', 'claims', 'brand', 'privacy', 'security'];
 const TASK_STATUS_ENUM = ['todo', 'in-progress', 'review', 'done'];
 
 /**
@@ -283,6 +284,7 @@ const TOOLS = [
         division: { type: 'string', description: 'Responsible division, if nobody is assigned yet.' },
         depends_on: { type: 'array', items: { type: 'string' }, description: 'Ticket IDs that must be done first.' },
         acceptance_criteria: { type: 'array', items: { type: 'string' }, description: 'Checks that must hold before it is done.' },
+        checks: { type: 'array', items: { type: 'string', enum: CHECK_ENUM }, description: 'Reviews by someone else before the user sees it. Natero adds them itself for public material, releases, logins, payments and personal data. Leave out for small work.' },
       },
       required: ['title'],
       additionalProperties: false,
@@ -347,9 +349,38 @@ const TOOLS = [
           items: { type: 'string' },
           description: 'Concrete verification commands or test steps for the next agent.',
         },
+        sources: { type: 'array', items: { type: 'string' }, description: 'Where facts and numbers come from.' },
+        open_questions: { type: 'array', items: { type: 'string' }, description: 'What is not decided or not known.' },
         max_cycles: { type: 'integer', description: 'Optional max handoff cycles override (1-10, default 3).' },
       },
       required: ['ticket', 'to_agent', 'feature_summary', 'test_instructions'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_check',
+    description:
+      'Record the result of a check on a ticket somebody else made: QA test, claims and legal, brand, personal data or security. A pass needs proof that others can repeat. A fail goes back to the maker.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'Ticket ID.' },
+        check: { type: 'string', enum: CHECK_ENUM },
+        verdict: { type: 'string', enum: ['pass', 'fail'] },
+        evidence: { type: 'array', items: { type: 'string' }, description: 'Files, commands with their result, or sources.' },
+        note: { type: 'string', description: 'What you found. For a fail: what has to change.' },
+      },
+      required: ['ticket', 'check', 'verdict'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'tasks_return',
+    description: 'Send work that was handed to you back to its sender because something you need is missing.',
+    inputSchema: {
+      type: 'object',
+      properties: { ticket: { type: 'string', description: 'Ticket ID.' }, missing: { type: 'array', items: { type: 'string' }, description: 'What is missing, one item each.' } },
+      required: ['ticket', 'missing'],
       additionalProperties: false,
     },
   },
@@ -453,7 +484,7 @@ const TOOLS = [
   {
     name: 'report_publish',
     description:
-      'Publish a concise Major-Only CEO Executive Report (milestone_complete, sprint_review, blocker_escalation, or human_decision_required). Enforces <= 450 chars summary, <= 5 findings, <= 3 decisions and mirrors to .natero/reports/<id>.md.',
+      'Publish a report the user reads as a page and can save as PDF. Write in the language of the user. Start with the conclusion (at most 450 characters), at most 5 findings and 3 decisions. Give every number its source; never estimate a number or fill a gap in a series.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -472,6 +503,28 @@ const TOOLS = [
         findings: { type: 'array', items: { type: 'string' }, description: 'Up to 5 key findings.' },
         decisions_needed: { type: 'array', items: { type: 'string' }, description: 'Up to 3 Boss decisions needed.' },
         evidence_refs: { type: 'array', items: { type: 'string' }, description: 'File paths, ticket IDs, or SHA-256 evidence IDs.' },
+        language: { type: 'string', enum: ['id', 'en'] },
+        metrics: {
+          type: 'array',
+          description: 'Up to 6 key numbers.',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              value: { type: 'string', description: 'As it should be read, e.g. "Rp1,2 juta".' },
+              change: { type: 'string', description: 'Compared with what, e.g. "naik 12% dari November".' },
+              source: { type: 'string', description: 'Where the number comes from.' },
+              unit: { type: 'string' },
+              chart: { type: 'string', enum: ['line', 'bar'] },
+              series: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'number' } }, required: ['label', 'value'] } },
+            },
+            required: ['label', 'value'],
+          },
+        },
+        done: { type: 'array', items: { type: 'string' }, description: 'What is finished.' },
+        problems: { type: 'array', items: { type: 'string' } },
+        unknowns: { type: 'array', items: { type: 'string' }, description: 'What is not certain or not checked.' },
+        sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, note: { type: 'string' } }, required: ['title'] } },
         milestone_id: { type: 'string' },
         ticket_id: { type: 'string' },
         mail_id: { type: 'string' },
@@ -607,6 +660,52 @@ const TOOLS = [
         reason: { type: 'string', description: 'Brief rationale.' },
       },
       required: ['tool_id', 'action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'connections_find',
+    description:
+      'Search the outside tools the user connected in Natero (design, tickets, ads, analytics, payments and more). Returns their names and inputs. Then run one with connections_call.',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'What you want to do, e.g. "list campaigns".' } },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'connections_call',
+    description:
+      'Run one outside tool found with connections_find. Reading runs at once. Anything that changes, publishes or spends waits for the user; call it again with the same values after they agree.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Exact name from connections_find, e.g. linear__list_issues.' },
+        args: { type: 'object', description: 'Inputs as that tool describes them.' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'page_render',
+    description:
+      'Make a poster, a social picture, a print PDF or a video from an HTML page in this project, on this computer and without cost. Animate with CSS animations or define window.renderFrame(seconds). Only project files load, no internet. Look at the result before you hand it over.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'HTML file, relative to the project.' },
+        out: { type: 'string', description: 'Result, ending in .png, .jpg, .pdf or .mp4.' },
+        width: { type: 'integer', description: 'Pixels, e.g. 1080.' },
+        height: { type: 'integer', description: 'Pixels, e.g. 1920 for 9:16, 1080 for 1:1.' },
+        seconds: { type: 'number', description: 'Length of a video.' },
+        fps: { type: 'integer', description: 'Frames per second, default 30.' },
+        at: { type: 'number', description: 'For a picture: the moment of the animation in seconds.' },
+        audio: { type: 'string', description: 'Sound file in the project for a video.' },
+        paper_mm: { type: 'object', properties: { width: { type: 'number' }, height: { type: 'number' } }, description: 'Paper size for a PDF, e.g. A3 with 3 mm bleed: 303 x 426.' },
+      },
+      required: ['path', 'out'],
       additionalProperties: false,
     },
   },
@@ -1009,6 +1108,7 @@ async function handleToolCall(name, args) {
         division: a.division || undefined,
         depends_on: a.depends_on || undefined,
         acceptance_criteria: a.acceptance_criteria || undefined,
+        checks: a.checks || undefined,
       });
     }
 
@@ -1024,6 +1124,10 @@ async function handleToolCall(name, args) {
         status: a.status.trim(),
       });
     }
+
+    case 'tasks_check':
+    case 'tasks_return':
+      return await httpRequest('POST', `/api/rooms/${rId}/tasks/${name === 'tasks_check' ? 'check' : 'return'}`, a);
 
     case 'tasks_handoff': {
       if (!a.ticket || typeof a.ticket !== 'string' || !a.ticket.trim()) {
@@ -1046,6 +1150,8 @@ async function handleToolCall(name, args) {
           touchedFiles: Array.isArray(a.touched_files) ? a.touched_files : [],
           residualRisks: Array.isArray(a.residual_risks) ? a.residual_risks : [],
           testInstructions: Array.isArray(a.test_instructions) ? a.test_instructions : [],
+          sources: a.sources,
+          openQuestions: a.open_questions,
           maxCycles: typeof a.max_cycles === 'number' ? a.max_cycles : undefined,
         },
         30000
@@ -1116,6 +1222,7 @@ async function handleToolCall(name, args) {
         findings: Array.isArray(a.findings) ? a.findings : [],
         decisions_needed: Array.isArray(a.decisions_needed) ? a.decisions_needed : [],
         evidence_refs: Array.isArray(a.evidence_refs) ? a.evidence_refs : [],
+        ...Object.fromEntries(['language', 'metrics', 'done', 'problems', 'unknowns', 'sources'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])),
         milestone_id: a.milestone_id || null,
         ticket_id: a.ticket_id || null,
         mail_id: a.mail_id || null,
@@ -1209,6 +1316,15 @@ async function handleToolCall(name, args) {
         reason: args.reason || '',
       });
 
+    case 'connections_find':
+      return await httpRequest('GET', `/api/rooms/${rId}/gateway/tools?query=${encodeURIComponent(String(args.query || ''))}`, undefined, 60_000);
+
+    case 'connections_call':
+      return await callConnection(args.name, inputsOf(args));
+
+    case 'page_render':
+      return await httpRequest('POST', `/api/rooms/${rId}/render`, args, 900_000);
+
     case 'preview_list':
       return await httpRequest('GET', `/api/rooms/${rId}/preview`);
 
@@ -1249,6 +1365,45 @@ async function handleToolCall(name, args) {
   }
 }
 
+const OUTSIDE = /^[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/;
+
+/** Models also write the inputs as "arguments" or as text. Anything else is said aloud, never dropped. */
+function inputsOf({ name, ...rest }) {
+  const keys = Object.keys(rest);
+  const key = ['args', 'arguments', 'input', 'inputs', 'params', 'parameters'].find((k) => rest[k] !== undefined);
+  const others = keys.filter((k) => k !== key);
+  if (others.length) throw new Error(`VALIDATION_ERROR: Nothing was run. Put the inputs of "${name}" inside "args", for example {"name": "${name}", "args": {"${others[0]}": …}}.`);
+  if (typeof rest[key] !== 'string') return rest[key];
+  try {
+    return JSON.parse(rest[key]);
+  } catch {
+    throw new Error('VALIDATION_ERROR: Nothing was run. "args" has to be an object.');
+  }
+}
+
+async function callConnection(name, args) {
+  const res = await httpRequest('POST', `/api/rooms/${encodeURIComponent(ROOM_ID)}/gateway/call`, { name, args: args || {} }, 330_000);
+  if (!res.ok) throw new Error(`${res.code ? `${res.code}: ` : ''}${res.error || res.text || 'The call failed.'}`);
+  return {
+    content: [
+      { type: 'text', text: res.text || 'Done.' },
+      ...(res.images || []).map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType })),
+    ],
+  };
+}
+
+const ownTools = () => TOOLS.filter((t) => isToolAllowed(t.name));
+
+/** Connected tools join the list. If Natero is slow or away, its own tools still answer. */
+async function listTools() {
+  const own = ownTools();
+  const outside = await Promise.race([
+    httpRequest('GET', `/api/rooms/${encodeURIComponent(ROOM_ID)}/gateway/tools`).catch(() => null),
+    new Promise((resolve) => setTimeout(resolve, 4000, null).unref()),
+  ]);
+  return [...own, ...((outside && outside.tools) || [])];
+}
+
 async function handleMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
   const { id, method, params } = msg;
@@ -1282,7 +1437,7 @@ async function handleMessage(msg) {
 
     case 'tools/list':
       firePresenceBeacon();
-      replyResult(id, { tools: TOOLS.filter((t) => isToolAllowed(t.name)) });
+      replyResult(id, { tools: isToolAllowed('connections_call') ? await listTools() : ownTools() });
       return;
 
     case 'tools/call': {
@@ -1296,7 +1451,8 @@ async function handleMessage(msg) {
         });
         return;
       }
-      if (!isToolAllowed(toolName)) {
+      const outside = OUTSIDE.test(toolName) && !TOOLS.some((t) => t.name === toolName);
+      if (!isToolAllowed(outside ? 'connections_call' : toolName)) {
         replyResult(id, {
           content: [
             {
@@ -1309,7 +1465,8 @@ async function handleMessage(msg) {
         return;
       }
       try {
-        const res = await handleToolCall(toolName, toolArgs);
+        const res = outside ? await callConnection(toolName, toolArgs) : await handleToolCall(toolName, toolArgs);
+        if (res && Array.isArray(res.content)) return void replyResult(id, res);
         replyResult(id, {
           content: [
             {
