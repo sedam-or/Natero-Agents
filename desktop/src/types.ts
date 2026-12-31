@@ -590,6 +590,14 @@ export interface ApprovalRequest {
   expires_at: string | null;
 }
 
+export interface FailedMessage {
+  id: string;
+  agentId: string;
+  text: string;
+  error: string;
+  createdAt: string;
+}
+
 export interface InterruptedRun {
   runId: string;
   ticketId: string;
@@ -713,6 +721,12 @@ export interface NateroAPI {
   onPtyData: (cb: (payload: { agentId: string; data: string; seq?: number }) => void) => () => void;
   onPtyState: (cb: (payload: PtyStateEvent) => void) => () => void;
   onStateChanged: (cb: (state: AppState) => void) => () => void;
+  messages: {
+    problems: (roomId: string) => Promise<FailedMessage[]>;
+    retry: (id: string) => Promise<{ ok: boolean; error?: string }>;
+    dismiss: (id: string) => Promise<{ ok: boolean; error?: string }>;
+    onChanged: (cb: () => void) => () => void;
+  };
   /** Something the user should know, like a run limit that is nearly reached. */
   onNotice: (cb: (text: string) => void) => () => void;
   onAgentDelegation?: (cb: (event: AgentDelegationEvent) => void) => () => void;

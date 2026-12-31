@@ -158,6 +158,16 @@ const api = {
     ipcRenderer.on('pty:state', handler);
     return () => ipcRenderer.removeListener('pty:state', handler);
   },
+  messages: {
+    problems: (roomId) => ipcRenderer.invoke('messages:problems', roomId),
+    retry: (id) => ipcRenderer.invoke('messages:retry', id),
+    dismiss: (id) => ipcRenderer.invoke('messages:dismiss', id),
+    onChanged: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on('messages:changed', handler);
+      return () => ipcRenderer.removeListener('messages:changed', handler);
+    },
+  },
   onNotice: (cb) => {
     const handler = (_e, text) => cb(text);
     ipcRenderer.on('app:notice', handler);

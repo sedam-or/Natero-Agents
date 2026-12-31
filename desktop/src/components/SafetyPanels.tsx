@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { AppState, ApprovalRequest, InterruptedRun, RoleScan, Room, StateRecoveryInfo } from '../types';
+import type { AppState, ApprovalRequest, FailedMessage, InterruptedRun, RoleScan, Room, StateRecoveryInfo } from '../types';
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const when = (iso: string) => new Date(iso).toLocaleString();
@@ -88,9 +88,23 @@ export const SafetyBanners: React.FC<{ room: Room; onNotify: (msg: string) => vo
   }, [room.id]);
   useEffect(refresh, [refresh, room.tasks]);
 
+  const [lost, setLost] = useState<FailedMessage[]>([]);
+  useEffect(() => {
+    const read = () => window.nateroAPI.messages.problems(room.id).then(setLost).catch(() => setLost([]));
+    read();
+    return window.nateroAPI.messages.onChanged(read);
+  }, [room.id]);
+  const settle = async (m: FailedMessage, kind: 'retry' | 'dismiss') => {
+    setBusy(m.id);
+    const res = await window.nateroAPI.messages[kind](m.id);
+    setBusy(null);
+    setLost(await window.nateroAPI.messages.problems(room.id));
+    if (!res.ok) onNotify(res.error || 'That did not work');
+  };
+
   const pending = (room.approvals ?? []).filter((a) => a.status === 'pending');
   const memories = room.memory_proposals ?? [];
-  if (pending.length === 0 && runs.length === 0 && memories.length === 0) return null;
+  if (pending.length === 0 && runs.length === 0 && memories.length === 0 && lost.length === 0) return null;
 
   const decide = async (a: ApprovalRequest, approve: boolean) => {
     setBusy(a.id);
@@ -127,6 +141,16 @@ export const SafetyBanners: React.FC<{ room: Room; onNotify: (msg: string) => vo
           </div>
           <button type="button" className="btn btn-sm" disabled={busy === a.id} onClick={() => decide(a, false)}>Reject</button>
           <button type="button" className="btn btn-sm btn-primary" disabled={busy === a.id} onClick={() => decide(a, true)}>Allow once</button>
+        </div>
+      ))}
+      {lost.map((m) => (
+        <div key={m.id} className="safety-banner">
+          <div>
+            <strong>A message to {(room.agents.find((a) => a.id === m.agentId) || { name: 'a removed agent' }).name} did not arrive</strong>
+            <span>{m.error} “{m.text.length > 160 ? `${m.text.slice(0, 160)}…` : m.text}”</span>
+          </div>
+          <button type="button" className="btn btn-sm" disabled={busy === m.id} onClick={() => settle(m, 'dismiss')}>Discard</button>
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy === m.id} onClick={() => settle(m, 'retry')}>Send again</button>
         </div>
       ))}
       {memories.length > 0 && (

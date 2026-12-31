@@ -61,6 +61,7 @@ const agentManifest = require('./orchestration/agent-manifest.cjs');
 const worktreeManager = require('./orchestration/worktree-manager.cjs');
 const roleImport = require('./orchestration/role-import.cjs');
 const { createRunLog, actionKey } = require('./orchestration/run-log.cjs');
+const { createOutbox } = require('./orchestration/outbox.cjs');
 const { requestApproval, decideApproval } = require('./security/approvals.cjs');
 const sharedContext = require('./orchestration/shared-context.cjs');
 const milestoneEngine = require('./orchestration/milestone-engine.cjs');
@@ -499,6 +500,7 @@ const stateStore = createStateStore({
 });
 
 const runLog = createRunLog({ db: () => stateStore.database() });
+const outbox = createOutbox({ db: () => stateStore.database() });
 // Actions an agent performs through Natero that must not happen twice after a resume.
 const LOGGED_ACTIONS = new Map([
   ['/agents', 'Added an agent'],
@@ -2071,7 +2073,30 @@ function waitForSessionTuiReady(agentId, session, timeoutMs = 15000) {
 /**
  * Enqueue a serialized warm-start prompt delivery for a running PTY session.
  */
+/** Writes down what is about to be sent. A shell is left out: its commands must never run later. */
+function noteMessage(session, agentId, text) {
+  if (session?.provider === 'shell') return null;
+  try {
+    return outbox.add(session.roomId, agentId, text);
+  } catch (err) {
+    console.error(`[Natero] The message could not be saved: ${err.message}`);
+    return null;
+  }
+}
+
+function settleMessage(id, error = null) {
+  if (!id) return;
+  try {
+    if (error) outbox.failed(id, error);
+    else outbox.delivered(id);
+  } catch (err) {
+    console.error(`[Natero] The message status could not be saved: ${err.message}`);
+  }
+  sendToRenderer('messages:changed', null);
+}
+
 function enqueueWarmDelivery(agentId, session, text, opts = {}) {
+  const messageId = opts.messageId ?? (opts.raw ? null : noteMessage(session, agentId, text));
   const run = async () => {
     await waitForSessionTuiReady(agentId, session, opts.timeoutMs || 15000);
     // Enter would answer a permission question that is open, so the message waits for the user's answer.
@@ -2088,6 +2113,8 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
     // appeared, types it once more if not, and otherwise says that it did not arrive.
     for (let left = useRaw ? 0 : 1; ; left -= 1) {
       session.tap = '';
+      // Removed by the user, or already sent: it must not be typed.
+      if (messageId && left === 1 && !outbox.sending(messageId)) return { delivered: false };
       if (!writeAgentPty(agentId, payload)) throw new Error('Failed to write prompt to target agent PTY');
       if (useRaw) break;
       const until = Date.now() + 6000;
@@ -2117,7 +2144,16 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
     return { delivered: true };
   };
 
-  const next = session.deliveryChain.then(run, run);
+  const next = session.deliveryChain.then(run, run).then(
+    (res) => {
+      settleMessage(messageId);
+      return res;
+    },
+    (err) => {
+      settleMessage(messageId, err.message);
+      throw err;
+    }
+  );
   session.deliveryChain = next.catch((err) => console.warn(`[Natero] Message not delivered: ${err.message}`));
   // The sender is not kept waiting for a person.
   return session.asking ? Promise.resolve({ delivered: false, queued: true }) : next;
@@ -2136,13 +2172,18 @@ async function deliverMessage(room, agent, text, opts = {}) {
   if (!started.ok || !message) return started;
   const session = ptySessions.get(agent.id);
   if (!session || session.status !== 'running') return { ok: false, error: `${agent.name} could not be started.` };
+  let firstId = null;
   try {
     if (wasRunning || session.provider === 'shell') {
       await enqueueWarmDelivery(agent.id, session, message, { raw: session.provider === 'shell' });
     } else if (session.firstDelivery) {
+      // The first message travels with the start of the CLI.
+      firstId = noteMessage(session, agent.id, message);
       await session.firstDelivery;
+      settleMessage(firstId);
     }
   } catch (err) {
+    settleMessage(firstId, err.message);
     return { ...started, ok: false, error: err.message };
   }
   return { ...started, wasRunning };
@@ -2515,6 +2556,14 @@ function startAgentPty(room, agent, opts = {}) {
 
   ptySessions.set(liveAgent.id, session);
   emitPtyState(liveAgent.id, session);
+  // What was still waiting when Natero last closed goes out now.
+  if (session.provider !== 'shell') {
+    for (const waiting of outbox.held(liveAgent.id)) {
+      enqueueWarmDelivery(liveAgent.id, session, waiting.text, { messageId: waiting.id }).catch((err) =>
+        console.warn(`[Natero] Waiting message not delivered: ${err.message}`)
+      );
+    }
+  }
 
   const resetPrefix = shouldRestart ? '\x1b[0m\x1b[?1049l\x1b[?25h\x1b[2J\x1b[H' : '';
   const resumeTag = resumeSessionId ? ` \x1b[32m[resuming ${resumeSessionId.slice(0, 8)}]\x1b[0m` : '';
@@ -4624,6 +4673,17 @@ handleIpc('runs:resume', (_e, payload) => {
   });
 });
 handleIpc('runs:dismiss', (_e, payload) => ({ ok: runLog.end(payload?.roomId, payload?.runId, 'dismissed') }));
+handleIpc('messages:problems', (_e, roomId) => outbox.problems(String(roomId || '')));
+handleIpc('messages:dismiss', (_e, id) => ({ ok: outbox.remove(String(id || '')) }));
+handleIpc('messages:retry', async (_e, id) => {
+  const message = outbox.get(String(id || ''));
+  if (!message || message.status !== 'failed') return { ok: false, error: 'This message is no longer waiting.' };
+  const room = (loadState().rooms || []).find((r) => r.id === message.roomId);
+  const agent = (room?.agents || []).find((a) => a.id === message.agentId);
+  if (!agent) return { ok: false, error: 'The agent of this message was removed.' };
+  outbox.remove(message.id);
+  return deliverMessage(room, agent, message.text);
+});
 handleIpc('roles:scan', (_e, roomId) => {
   const room = (loadState().rooms || []).find((r) => r.id === roomId);
   if (!room) return { ok: false, error: 'Room not found.' };
@@ -6082,6 +6142,7 @@ app.whenReady().then(async () => {
   try {
     runLog.importLegacy(path.join(DATA_DIR, 'runs'));
     runLog.disconnectAll();
+    outbox.recover();
   } catch (err) {
     console.error(`[Natero] Run log unavailable: ${err.message}`);
   }
