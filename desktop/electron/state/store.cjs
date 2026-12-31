@@ -191,6 +191,7 @@ function createStateStore({
 
   /** The open database, or null while there is no data yet. */
   function database({ create = false } = {}) {
+    if (stateCorruptedLocked) throw new Error(lastStateError);
     if (connection) return connection;
     ensureDir(dataDir, 0o700);
     if (!fs.existsSync(dbPath)) {
@@ -371,7 +372,9 @@ function createStateStore({
     const index = match ? Number(match[1]) : 0;
     if (!stateCorruptedLocked) throw new Error('Nothing to restore: the project data is readable.');
     if (index < 1 || index > backupCount) throw new Error('Unknown backup.');
-    return replaceDamagedState(readBackup(`${backupBase()}.bak.${index}`));
+    const file = `${backupBase()}.bak.${index}`;
+    // A database backup is put back whole, so its runs and waiting messages come back too.
+    return replaceDamagedState(readBackup(file), file.startsWith(dbPath) ? file : null);
   }
 
   /** Last resort when no backup is readable. */
@@ -380,21 +383,22 @@ function createStateStore({
     return replaceDamagedState({ version: 1, active_room_id: null, rooms: [] });
   }
 
-  function replaceDamagedState(state) {
+  function replaceDamagedState(state, databaseBackup = null) {
     if (lastCorruptBackupPath === statePath || lastCorruptBackupPath === dbPath) {
       throw new Error('The damaged file could not be copied to a safe place, so it was not replaced.');
     }
     // Jump past every known revision so an old copy can never look current.
     const next = { ...state, revision: revisionOf(state) + 1000 };
     removeDatabaseFiles();
+    if (databaseBackup) fs.copyFileSync(databaseBackup, dbPath);
     // Without the damaged v2 file in the way, the new database is not imported from it again.
     if (fs.existsSync(statePath)) fs.renameSync(statePath, `${statePath}.replaced`);
+    stateCorruptedLocked = false;
+    lastStateError = null;
     writeDocument(database({ create: true }), next);
     snapshots.clear();
     snapshotChars = 0;
     remember(`rev:${next.revision}`, next);
-    stateCorruptedLocked = false;
-    lastStateError = null;
     return next;
   }
 

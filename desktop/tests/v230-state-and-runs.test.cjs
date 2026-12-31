@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createStateStore } = require('../electron/state/store.cjs');
+const { openDatabase } = require('../electron/state/db.cjs');
 const { mergeState } = require('../electron/state/merge.cjs');
 const { createRunLog, actionKey } = require('../electron/orchestration/run-log.cjs');
 const { requestApproval, decideApproval, APPROVAL_TTL_MS } = require('../electron/security/approvals.cjs');
@@ -16,6 +17,13 @@ function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-v230-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+/** A run log on its own database file, as a fresh process would open it. */
+function openRunLog(t, dir) {
+  const db = openDatabase(path.join(dir, 'runs.db'));
+  t.after(() => db.close());
+  return createRunLog({ db: () => db });
 }
 
 function openStore(dir) {
@@ -219,17 +227,16 @@ test('a ticket survives sudden death and finished actions are answered, not repe
   const key = actionKey('POST', '/tasks', { title: 'New', a: 1 });
   assert.equal(key, actionKey('POST', '/tasks', { a: 1, title: 'New' }));
 
-  const before = createRunLog({ dir });
+  const before = openRunLog(t, dir);
   const runId = before.start({ roomId: 'r1', agentId: 'a1', agentName: 'Dev', ticketId: 'DEM-S1-01', prompt: 'Build it' });
   const done = before.beginAction('r1', runId, { key, label: 'Added a ticket: New' });
   before.finishAction('r1', runId, done.actionId, 201, { ok: true, task: { id: 't9' } });
   const failed = before.beginAction('r1', runId, { key: 'k-failed', label: 'Sent mail: x' });
   before.finishAction('r1', runId, failed.actionId, 400, { ok: false });
   before.beginAction('r1', runId, { key: 'k-open', label: 'Handed over a ticket: DEM-S1-01' });
-  // The process dies here, in the middle of writing a line.
-  fs.appendFileSync(path.join(dir, 'r1.jsonl'), '{"v":1,"type":"action.do');
-
-  const after = createRunLog({ dir });
+  // The process dies here.
+  const after = openRunLog(t, dir);
+  assert.equal(after.disconnectAll(), 1);
   const [run] = after.openRuns('r1');
   assert.equal(run.runId, runId);
   const brief = after.buildResumeBrief(run);
@@ -244,15 +251,73 @@ test('a ticket survives sudden death and finished actions are answered, not repe
   assert.equal(after.beginAction('r1', runId, { key: 'k-failed', label: 'x' }).state, 'run');
 
   after.end('r1', runId, 'handed_off');
-  assert.equal(createRunLog({ dir }).openRuns('r1').length, 0);
+  assert.equal(openRunLog(t, dir).openRuns('r1').length, 0);
 });
 
 test('a new run of the same agent replaces its older open run', (t) => {
-  const log = createRunLog({ dir: tempDir(t) });
+  const log = openRunLog(t, tempDir(t));
   const a = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
   const b = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-2' });
   assert.deepEqual(log.openRuns('r1').map((r) => r.runId), [b]);
-  assert.equal(log.get('r1', a).status, 'superseded');
+  assert.deepEqual([log.get('r1', a).status, log.get('r1', a).reason], ['cancelled', 'superseded']);
+});
+
+test('asking twice gives one run, a ticket has one worker, and a check does not replace it', (t) => {
+  const log = openRunLog(t, tempDir(t));
+  const ask = () => log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
+  assert.equal(new Set(Array.from({ length: 20 }, ask)).size, 1);
+  const check = log.start({ roomId: 'r1', agentId: 'qa', ticketId: 'T-1', kind: 'check' });
+  assert.equal(log.openRuns('r1').length, 2);
+  const next = log.start({ roomId: 'r1', agentId: 'a2', ticketId: 'T-1' });
+  assert.deepEqual(log.openRuns('r1').map((r) => r.runId).sort(), [check, next].sort());
+});
+
+test('each status carries its reason and its time, and overdue runs are marked', (t) => {
+  let clock = Date.parse('2026-12-31T00:00:00Z');
+  const db = openDatabase(path.join(tempDir(t), 'runs.db'));
+  t.after(() => db.close());
+  const log = createRunLog({ db: () => db, now: () => new Date(clock).toISOString() });
+  const id = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
+  clock += 4 * 60_000;
+  assert.equal(log.get('r1', id).overdue, true, 'it never started');
+  for (const [status, reason] of [['running', ''], ['needs_user', 'asks'], ['waiting_quota', 'no quota'], ['disconnected', 'gone']]) {
+    assert.equal(log.setStatus('r1', id, status, reason), true);
+    const run = log.get('r1', id);
+    assert.deepEqual([run.status, run.reason, run.overdue, run.open], [status, reason, false, true]);
+  }
+  assert.throws(() => log.setStatus('r1', id, 'done'), /not the status of an open run/);
+  assert.equal(log.end('r1', id, 'failed'), true);
+  assert.equal(log.setStatus('r1', id, 'running'), false, 'a closed run stays closed');
+});
+
+test('the run limit warns at 80 percent and stops only the ticket that reached it', (t) => {
+  const log = openRunLog(t, tempDir(t));
+  const limits = { perTicket: 5, perDay: 100 };
+  for (let i = 0; i < 4; i += 1) log.end('r1', log.start({ roomId: 'r1', agentId: `a${i}`, ticketId: 'T-1' }), 'finished');
+  assert.match(log.usage('r1', 'T-1', limits).warning, /4 of 5/);
+  log.start({ roomId: 'r1', agentId: 'a9', ticketId: 'T-1' });
+  assert.match(log.usage('r1', 'T-1', limits).blocked, /ticket T-1 is reached/);
+  assert.equal(log.usage('r1', 'T-2', limits).blocked, null);
+  assert.match(log.usage('r1', 'T-2', { perDay: 5 }).blocked, /24 hours/);
+});
+
+test('open runs of v2.3.0 are taken over once', (t) => {
+  const dir = tempDir(t);
+  const runs = path.join(dir, 'runs');
+  fs.mkdirSync(runs);
+  const line = (ev) => `${JSON.stringify(ev)}\n`;
+  fs.writeFileSync(path.join(runs, 'r1.jsonl'),
+    line({ type: 'run.started', at: '2026-12-30T00:00:00.000Z', runId: 'old-1', roomId: 'r1', agentId: 'a1', ticketId: 'T-1', prompt: 'x' }) +
+    line({ type: 'action.started', runId: 'old-1', actionId: 'ac1', key: 'k', label: 'Added a ticket' }) +
+    line({ type: 'action.done', runId: 'old-1', actionId: 'ac1', code: 201, result: { ok: true } }) +
+    line({ type: 'run.started', runId: 'old-2', roomId: 'r1', agentId: 'a2', ticketId: 'T-2' }) +
+    line({ type: 'run.ended', runId: 'old-2', status: 'finished' }) + '{"type":"act');
+  const log = openRunLog(t, dir);
+  assert.equal(log.importLegacy(runs), 1);
+  const [run] = log.openRuns('r1');
+  assert.deepEqual([run.runId, run.status, run.actions.length, run.actions[0].done], ['old-1', 'disconnected', 1, true]);
+  assert.equal(log.importLegacy(runs), 0);
+  assert.equal(log.importLegacy(path.join(dir, 'none')), 0);
 });
 
 test('an approval covers one action, one agent, once, for a limited time', () => {

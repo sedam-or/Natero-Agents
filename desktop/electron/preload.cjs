@@ -158,6 +158,11 @@ const api = {
     ipcRenderer.on('pty:state', handler);
     return () => ipcRenderer.removeListener('pty:state', handler);
   },
+  onNotice: (cb) => {
+    const handler = (_e, text) => cb(text);
+    ipcRenderer.on('app:notice', handler);
+    return () => ipcRenderer.removeListener('app:notice', handler);
+  },
   onStateChanged: (cb) => {
     const handler = (_e, state) => cb(state);
     ipcRenderer.on('state:changed', handler);

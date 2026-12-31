@@ -29,7 +29,7 @@ const {
   resolveValidWorkspacePath,
 } = require('../electron/security/guards.cjs');
 const { createIdempotencyStore } = require('../electron/security/idempotency.cjs');
-const { createStateStore, atomicWriteFileSync, parseAndValidateState } = require('../electron/state/store.cjs');
+const { createStateStore, atomicWriteFileSync } = require('../electron/state/store.cjs');
 const {
   MAX_UNIX_SOCKET_PATH_BYTES,
   resolveControlEndpoint,

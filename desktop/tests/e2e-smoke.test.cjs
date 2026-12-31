@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { damageDatabase } = require('./fixtures/app-data.cjs');
+const { writeState, damageDatabase } = require('./fixtures/app-data.cjs');
 
 function httpOverSocket(socketPath, method, apiPath, headers = {}, body = null) {
   return new Promise((resolve, reject) => {
@@ -105,25 +105,21 @@ test('E2E headless Electron 42: fresh init, UDS 0600, idempotency replay, auth/H
     );
 
     // Seed workspace room and verify idempotent write (exactly once)
-    fs.writeFileSync(
-      path.join(tmpDir, 'state.json'),
-      JSON.stringify({
-        version: 1,
-        active_room_id: 'e2e-room',
-        rooms: [
-          {
-            id: 'e2e-room',
-            name: 'E2E',
-            workspace_path: tmpDir,
-            agents: [],
-            shared_memory: [],
-            tasks: [],
-            mail: [],
-          },
-        ],
-      }),
-      { mode: 0o600 }
-    );
+    writeState(path.join(tmpDir, 'state.json'), {
+      version: 1,
+      active_room_id: 'e2e-room',
+      rooms: [
+        {
+          id: 'e2e-room',
+          name: 'E2E',
+          workspace_path: tmpDir,
+          agents: [],
+          shared_memory: [],
+          tasks: [],
+          mail: [],
+        },
+      ],
+    });
 
     const idemKey = 'e2e-idem-key-0001';
     const r1 = await httpOverSocket(

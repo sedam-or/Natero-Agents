@@ -498,7 +498,7 @@ const stateStore = createStateStore({
   },
 });
 
-const runLog = createRunLog({ dir: path.join(DATA_DIR, 'runs') });
+const runLog = createRunLog({ db: () => stateStore.database() });
 // Actions an agent performs through Natero that must not happen twice after a resume.
 const LOGGED_ACTIONS = new Map([
   ['/agents', 'Added an agent'],
@@ -574,6 +574,7 @@ function listInterruptedRuns(room) {
       agentId: run.agentId,
       agentName: run.agentName,
       lastAt: run.lastAt,
+      reason: run.reason,
       done: run.actions.filter((a) => a.done && a.code < 400).map((a) => a.label),
       uncertain: run.actions.filter((a) => !a.done).map((a) => a.label),
     }));
@@ -641,6 +642,9 @@ async function deliverTicketWork(room, agent, ticketId, prompt) {
   const session = ptySessions.get(agent.id);
   if (!session || session.status !== 'running') throw new Error(`${agent.name} was stopped before the work reached it.`);
   if (!needsOtherFolder(room, agent, session, ticketId)) {
+    const limit = runLimit(room, agent, ticketId);
+    if (limit.blocked) throw new Error(limit.blocked);
+    if (limit.warning) sendToRenderer('app:notice', limit.warning);
     const res = await enqueueWarmDelivery(agent.id, session, prompt, { noEnter: false });
     trackRun(session, room, agent, { ticketId, prompt });
     return res;
@@ -2188,6 +2192,10 @@ function startAgentPty(room, agent, opts = {}) {
     }
   }
 
+  const limit = opts.resumeRunId ? { blocked: null, warning: null } : runLimit(liveRoom, liveAgent, opts.ticketId);
+  if (limit.blocked) return { ok: false, error: limit.blocked };
+  if (limit.warning) sendToRenderer('app:notice', limit.warning);
+
   // Fail closed when workspace_path is missing or invalid (never fall back to $HOME or DATA_DIR)
   let cwd = resolveValidWorkspacePath(liveRoom);
   if (!cwd) {
@@ -2641,6 +2649,9 @@ function startAgentPty(room, agent, opts = {}) {
         session.status = session.stopping ? 'stopped' : msg.code === 0 && !msg.signal ? 'finished' : 'failed';
         // A crash of the CLI leaves the run open, so the user is offered to continue it.
         if (session.status === 'finished') endSessionRun(session, 'finished');
+        else if (session.status === 'failed' && session.runId) {
+          runLog.setStatus(session.roomId, session.runId, 'disconnected', `The CLI stopped with code ${msg.code}.`);
+        }
         const exitBanner = `\r\n\x1b[0m\x1b[?25h\x1b[38;5;244m[Process exited with code ${msg.code}${msg.signal ? ` (signal ${msg.signal})` : ''}]\x1b[0m\r\n`;
         const exitSeq = appendSessionBuffer(session, exitBanner);
         sendToRenderer('pty:data', { agentId: liveAgent.id, data: exitBanner, seq: exitSeq });
@@ -2750,6 +2761,36 @@ function markStarted(roomId, ticketId) {
   }
 }
 
+/** The ticket's worker runs it. Any other agent that is given it is checking or helping. */
+function runKind(room, agent, ticketId) {
+  const task = sharedContext.findTask(room, ticketId);
+  return task?.assigned_agent_id && task.assigned_agent_id !== agent.id ? 'check' : 'work';
+}
+
+/** Why this agent may not get another run, or null. Continuing an open run is always allowed. */
+function runLimit(room, agent, ticketId) {
+  if (!ticketId || runLog.openRunOf(room.id, agent.id, ticketId)) return { blocked: null, warning: null };
+  return runLog.usage(room.id, ticketId, room.run_limits);
+}
+
+/** Keeps the status of each live run in step with what its terminal shows. */
+function syncRunStatuses() {
+  for (const session of ptySessions.values()) {
+    if (!session.runId || session.status !== 'running' || session.stopping) continue;
+    const activity = sessionActivity(session);
+    if (activity === 'starting') continue;
+    const [status, reason] =
+      activity === 'needs-you' ? ['needs_user', 'The agent asks for your permission.']
+      : activity === 'quota' ? ['waiting_quota', String(session.quota || 'The CLI has no quota left.')]
+      : ['running', ''];
+    try {
+      runLog.setStatus(session.roomId, session.runId, status, reason);
+    } catch (err) {
+      console.warn(`[Natero] Run status not saved: ${err.message}`);
+    }
+  }
+}
+
 function trackRun(session, room, agent, { ticketId, prompt = '', resumeRunId = null }) {
   if (!ticketId) return;
   markStarted(room.id, ticketId);
@@ -2758,7 +2799,7 @@ function trackRun(session, room, agent, { ticketId, prompt = '', resumeRunId = n
       session.runId = resumeRunId;
       return;
     }
-    session.runId = runLog.start({ roomId: room.id, agentId: agent.id, agentName: agent.name, ticketId, prompt });
+    session.runId = runLog.start({ roomId: room.id, agentId: agent.id, agentName: agent.name, ticketId, prompt, kind: runKind(room, agent, ticketId) });
   } catch (err) {
     console.error(`[Natero] Run log unavailable: ${err.message}`);
   }
@@ -4569,7 +4610,7 @@ handleIpc('runs:interrupted', (_e, roomId) => {
 handleIpc('runs:resume', (_e, payload) => {
   const room = (loadState().rooms || []).find((r) => r.id === payload?.roomId);
   const run = room ? runLog.get(room.id, payload.runId) : null;
-  if (!run || run.status !== 'open') return { ok: false, error: 'This run can no longer be continued.' };
+  if (!run || !run.open) return { ok: false, error: 'This run can no longer be continued.' };
   const agent = (room.agents || []).find((a) => a.id === run.agentId);
   if (!agent) return { ok: false, error: 'The agent of this run was removed.' };
   const live = ptySessions.get(agent.id);
@@ -6038,6 +6079,12 @@ function cleanupAllSessions() {
 
 app.whenReady().then(async () => {
   stagePersistentRuntime();
+  try {
+    runLog.importLegacy(path.join(DATA_DIR, 'runs'));
+    runLog.disconnectAll();
+  } catch (err) {
+    console.error(`[Natero] Run log unavailable: ${err.message}`);
+  }
   await startOrchestrationServer();
   // Safe 24h worktree TTL reaper on startup & every 30 min (never deletes dirty/unmerged worktrees)
   const runSafeReaper = () => {
@@ -6079,6 +6126,7 @@ app.whenReady().then(async () => {
     }
   };
   setInterval(watchForStalls, 20_000).unref();
+  setInterval(syncRunStatuses, 3000).unref();
   setTimeout(runSafeReaper, 15_000).unref();
   setInterval(runSafeReaper, 30 * 60 * 1000).unref();
   if (process.env.NATERO_HEADLESS_CTL_TEST === '1') {

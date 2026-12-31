@@ -597,6 +597,7 @@ export interface InterruptedRun {
   agentId: string;
   agentName: string;
   lastAt: string;
+  reason: string;
   done: string[];
   uncertain: string[];
 }
@@ -712,6 +713,8 @@ export interface NateroAPI {
   onPtyData: (cb: (payload: { agentId: string; data: string; seq?: number }) => void) => () => void;
   onPtyState: (cb: (payload: PtyStateEvent) => void) => () => void;
   onStateChanged: (cb: (state: AppState) => void) => () => void;
+  /** Something the user should know, like a run limit that is nearly reached. */
+  onNotice: (cb: (text: string) => void) => () => void;
   onAgentDelegation?: (cb: (event: AgentDelegationEvent) => void) => () => void;
   detectIdes?: () => Promise<IdeOption[]>;
   openIde?: (payload: { ideId: string; workspacePath: string }) => Promise<{ ok: boolean; error?: string; ide?: string }>;

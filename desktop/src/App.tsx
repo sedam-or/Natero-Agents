@@ -307,6 +307,8 @@ export default function App() {
       sync.receive(nextState);
     });
 
+    const offNotice = window.nateroAPI.onNotice(notify);
+
     const offDelegation = window.nateroAPI.onAgentDelegation?.((ev) => {
       if (ev.status === 'failed') {
         setDelegationByAgent((prev) => {
@@ -330,6 +332,7 @@ export default function App() {
       offState();
       offQuota?.();
       offExternalState();
+      offNotice();
       offDelegation?.();
     };
   }, []);

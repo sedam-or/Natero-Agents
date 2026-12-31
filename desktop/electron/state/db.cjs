@@ -29,10 +29,11 @@ const MIGRATIONS = [
      id TEXT PRIMARY KEY, room_id TEXT NOT NULL, ticket_id TEXT NOT NULL,
      agent_id TEXT NOT NULL, agent_name TEXT NOT NULL, prompt TEXT NOT NULL,
      status TEXT NOT NULL, reason TEXT NOT NULL, status_since TEXT NOT NULL,
-     started_at TEXT NOT NULL, last_at TEXT NOT NULL, resumes INTEGER NOT NULL DEFAULT 0
+     started_at TEXT NOT NULL, last_at TEXT NOT NULL, resumes INTEGER NOT NULL DEFAULT 0,
+     kind TEXT NOT NULL DEFAULT 'work'
    );
    CREATE UNIQUE INDEX one_run_per_ticket ON runs (room_id, ticket_id)
-     WHERE status IN ('queued','starting','running','needs_user','waiting_quota','disconnected');
+     WHERE kind = 'work' AND status IN ('queued','starting','running','needs_user','waiting_quota','disconnected');
    CREATE INDEX runs_by_room ON runs (room_id, started_at);
    CREATE TABLE run_actions (
      id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,

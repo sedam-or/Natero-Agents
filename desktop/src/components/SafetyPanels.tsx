@@ -143,7 +143,7 @@ export const SafetyBanners: React.FC<{ room: Room; onNotify: (msg: string) => vo
           <div>
             <strong>{r.ticketId} was interrupted{r.title ? `: ${r.title}` : ''}</strong>
             <span>
-              {r.agentName} · last activity {when(r.lastAt)} · {count(r.done.length, 'finished action')} will not be repeated
+              {r.reason ? `${r.reason} ` : ''}{r.agentName} · last activity {when(r.lastAt)} · {count(r.done.length, 'finished action')} will not be repeated
               {r.uncertain.length > 0 ? ` · ${r.uncertain.length} to check first` : ''}
             </span>
           </div>
