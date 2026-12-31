@@ -23,22 +23,6 @@ const { createWin32PtyBridge } = require('../electron/pty/win32-bridge.cjs');
 const { parseHttpResponse, isRetryablePipeError, socketApiCall } = require('../electron/natero-ctl.cjs');
 const { buildSshCommand } = require('../electron/cli/runtime.cjs');
 
-function makeGlbBuffer(jsonObj) {
-  const jsonBytes = Buffer.from(JSON.stringify(jsonObj), 'utf8');
-  const paddedLen = Math.ceil(jsonBytes.length / 4) * 4;
-  const padded = Buffer.alloc(paddedLen, 0x20);
-  jsonBytes.copy(padded);
-  const totalLen = 20 + paddedLen;
-  const buf = Buffer.alloc(totalLen);
-  buf.writeUInt32LE(0x46546c67, 0); // 'glTF'
-  buf.writeUInt32LE(2, 4);
-  buf.writeUInt32LE(totalLen, 8);
-  buf.writeUInt32LE(paddedLen, 12);
-  buf.writeUInt32LE(0x4e4f534a, 16); // 'JSON'
-  padded.copy(buf, 20);
-  return buf;
-}
-
 test('win32-shell never returns /bin/bash on win32 and prefers pwsh -> powershell -> wsl -> cmd', () => {
   const pwsh = resolveDefaultShell({
     platform: 'win32',

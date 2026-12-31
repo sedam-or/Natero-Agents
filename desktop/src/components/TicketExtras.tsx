@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Circle, Paperclip } from 'lucide-react';
 import type { DivisionInfo, TaskItem, TicketCheck } from '../types';
 import { AttachmentList, useAttachments } from '../files/attachments';

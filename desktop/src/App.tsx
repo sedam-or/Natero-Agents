@@ -11,10 +11,7 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
-  Globe,
-  Kanban,
   Mail,
-  MonitorPlay,
   Moon,
   MoreHorizontal,
   PanelLeftClose,
@@ -54,7 +51,6 @@ import { AgentSessionMeta, ConsoleWorkspace } from './components/ConsoleWorkspac
 import { MemoryVault } from './components/MemoryVault';
 import { BacklogBoard } from './components/BacklogBoard';
 import { InboxTab, MailInbox } from './components/MailInbox';
-import { NateroMascot } from './components/NateroMascot';
 import { getRoleAvatarUrl } from './utils/roleAvatar';
 import { SetupArchitectPane } from './components/SetupArchitectPane';
 import { CommandCenterPane } from './components/CommandCenterPane';
@@ -126,7 +122,7 @@ export default function App() {
       return 'light';
     }
   });
-  const [quietFocus, setQuietFocus] = useState<boolean>(() => {
+  const [quietFocus] = useState<boolean>(() => {
     try {
       return localStorage.getItem('natero-quiet-focus') === 'true';
     } catch {
@@ -503,15 +499,7 @@ export default function App() {
     });
   }, [activeRoom, agentSearch, agentFilter, statusByAgent]);
 
-  const totalAgentsAllRooms = useMemo(
-    () => (state ? state.rooms.reduce((acc, r) => acc + r.agents.length, 0) : 0),
-    [state]
-  );
 
-  const runningCount = useMemo(
-    () => Object.values(statusByAgent).filter((s) => s === 'running').length,
-    [statusByAgent]
-  );
 
   const handleOpenNewProject = async () => {
     if (!state) return;

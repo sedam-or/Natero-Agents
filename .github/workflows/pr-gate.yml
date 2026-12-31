@@ -136,6 +136,8 @@ jobs:
           node -c electron/security/secret-broker.cjs
           node -c electron/security/broker-adapters.cjs
           node -c electron/security/prompt-injection.cjs
+      - name: Lint
+        run: npm run lint
       - name: Run every test file
         run: npm test
       - name: Run unit tests with coverage gates (lines>=85%, branches>=75%, funcs>=85%)

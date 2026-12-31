@@ -4036,8 +4036,6 @@ function startOrchestrationServer() {
             };
             const res = await tools().call(room, caller, String(body.name || ''), body.args, { ask, begin: record }, room.workspace_path || process.cwd());
             record(res.log);
-            if (created || res.code === 'RESULT_UNKNOWN') {
-            }
             const { log: _log, ...answer } = res;
             return sendJson(200, answer);
           }

@@ -83,7 +83,7 @@ function isSafeRelativeGlob(raw) {
 function sanitizeMermaidLabel(text, maxLen = 48) {
   return String(text || '')
     .replace(/[\r\n\t]+/g, ' ')
-    .replace(/["'`<>{}\[\]|;()]/g, '')
+    .replace(/["'`<>{}[\]|;()]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLen);

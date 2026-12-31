@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Maximize2, MessageSquarePlus, PanelLeft, Search, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { openPdf, pageText, pdfError, TextLayer, type PDFDocumentProxy } from '../files/pdf';
 

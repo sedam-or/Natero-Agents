@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { File as FileIcon, FileText, Film, Image as ImageIcon, Loader2, Music, X } from 'lucide-react';
 import type { AttachedFile } from '../types';
 import { deriveReadable } from './derive';

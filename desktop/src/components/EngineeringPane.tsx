@@ -9,7 +9,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Terminal,
-  Zap,
 } from 'lucide-react';
 import { Agent, AgentRunStatus, Room, TaskItem, formatRelativeTime } from '../types';
 import { ActionButton } from './ActionButton';
