@@ -6,6 +6,13 @@ First stage of the v3 rebuild.
 
 ### Added
 
+- A room for each of the eight divisions, under Work, with its open tickets, its agents and how it works.
+- A ticket shows the goal it serves, and opens its terminal, the CEO or the project knowledge in one click.
+- "Ask the CEO" takes the ticket or division along with your message. You can remove it before sending.
+- A plan waiting for approval lists its tickets in order and about how many runs it takes.
+- Business agents cannot hand over or merge code, and technical agents cannot use advertising tools. A refusal is recorded.
+- A ticket gets the matching check when an agent publishes, sends, deploys or takes a payment through a connected tool.
+
 - **Five places:** CEO room, Work, Agents, Results and Settings, in one sidebar. Natero opens in the CEO room.
 - **CEO room:** what changed since your last visit, one list of everything waiting for you, work in progress, the eight divisions, and the message box.
 - A new look in mint and deep green, light and dark. Every screen passes the automatic WCAG 2.2 AA check.

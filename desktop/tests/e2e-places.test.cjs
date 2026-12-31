@@ -133,6 +133,42 @@ test('five places in the real window', { timeout: 150_000 }, async (t) => {
     assert.equal(await page.locator('h1').first().textContent(), 'CEO room');
   });
 
+  await t.test('eight division rooms, each with only its own work', async () => {
+    await go('CEO room');
+    await page.getByRole('button', { name: 'Open the division rooms' }).click();
+    const tabs = page.locator('.division-tabs button');
+    await tabs.first().waitFor();
+    assert.equal(await tabs.count(), 8);
+    for (let i = 0; i < 8; i += 1) {
+      await tabs.nth(i).click();
+      assert.equal(await page.locator('.division-room h2').textContent(), await tabs.nth(i).textContent());
+      assert.ok((await controls(page)) <= 30, `${await tabs.nth(i).textContent()} shows too many controls`);
+    }
+    await tabs.filter({ hasText: /Engineering|Software/ }).first().click();
+    const people = page.locator('.division-room section[aria-label="Agents"]');
+    assert.match(await people.textContent(), /Dewi/);
+    assert.doesNotMatch(await people.textContent(), /Rani|Sinta/);
+    assert.match(await page.locator('.division-room section[aria-label="Open tickets"]').textContent(), /KS-03/);
+  });
+
+  await t.test('asking the CEO takes the subject along, and it can be removed', async () => {
+    await page.getByRole('button', { name: 'Ask the CEO about this' }).click();
+    assert.match(await page.locator('.msgbox__about').textContent(), /About the .+ division/);
+    await page.getByRole('button', { name: 'Remove what this message is about' }).click();
+    assert.equal(await page.locator('.msgbox__about').count(), 0);
+  });
+
+  await t.test('a ticket shows the goal it serves and leads to terminal, CEO and knowledge', async () => {
+    await go('Work');
+    await page.getByRole('tab', { name: 'Divisions' }).click();
+    await page.locator('.division-tabs button').filter({ hasText: /Engineering|Software/ }).first().click();
+    await page.locator('.division-room .link', { hasText: 'KS-03' }).click();
+    await page.getByText('No goal set').waitFor();
+    for (const name of ['Open terminal', 'Ask the CEO', 'Knowledge']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1, name);
+    await page.getByRole('button', { name: 'Ask the CEO', exact: true }).click();
+    assert.match(await page.locator('.msgbox__about').textContent(), /About ticket KS-03/);
+  });
+
   await t.test('closing and opening again lands in the CEO room', async () => {
     await go('Settings');
     await app.close();

@@ -3943,6 +3943,12 @@ function startOrchestrationServer() {
             if (!sharedContext.mayChange(room, task, caller)) {
               return sendJson(403, { ok: false, code: 'NOT_YOUR_TICKET', error: `${needle} belongs to another agent. Only its owner, the division head or the coordinator can hand it over.` });
             }
+            const outside = caller && divisionRefusal(room, task, caller);
+            if (outside) {
+              noteRefusal(room, caller, `handoff ${task.ticket_id}`, outside);
+              saveState(state, actor);
+              return sendJson(403, { ok: false, code: 'OUTSIDE_DIVISION', error: outside });
+            }
             let autoDiff = { gitDiff: '', touchedFiles: [] };
             if (task.worktree_path) {
               const collected = handoffEngine.collectWorktreeDiff(task.worktree_path);

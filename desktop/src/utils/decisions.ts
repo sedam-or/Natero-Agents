@@ -80,7 +80,11 @@ export function decisions(room: Room, input: DecisionInput = {}): Decision[] {
     add('report', 2, report.id, t.report(report.title), clip(report.decisions_needed[0] || report.executive_summary), report.created_at);
   }
   for (const ms of room.milestones ?? []) {
-    if (ms.status === 'proposed') add('plan', 2, ms.id, t.plan(ms.code, ms.proposed_tasks?.length || 0), clip(ms.objective || ms.title), ms.created_at);
+    if (ms.status === 'proposed') {
+      const plan = ms.proposed_tasks ?? [];
+      const order = plan.map((p, i) => `${i + 1}. ${p.title}${p.owner_role ? ` (${p.owner_role})` : ''}`).join('  ');
+      add('plan', 2, ms.id, t.plan(ms.code, plan.length), `${clip(ms.objective || ms.title, 120)} ${t.planSteps(clip(order, 400), plan.length)}`, ms.created_at);
+    }
     else if (ms.status === 'needs_decision' || ms.status === 'blocked') add('milestone', 2, ms.id, t.milestoneStuck(ms.code), ms.title, ms.updated_at);
     else if (ms.status === 'ready_for_review') add('milestone', 3, ms.id, t.milestone(ms.code), ms.title, ms.updated_at);
   }
@@ -147,6 +151,8 @@ export interface DivisionState {
   name: string;
   group: 'technical' | 'business';
   open: number;
+  agentIds: string[];
+  ticketIds: string[];
   /** The most urgent thing about it, or nothing. */
   state: 'attention' | 'working' | 'open' | 'quiet';
 }
@@ -177,6 +183,8 @@ export function divisionStates(
       name: d.name,
       group: TECHNICAL.includes(d.id) ? 'technical' : 'business',
       open: tasks.length,
+      agentIds: members.map((a) => a.id),
+      ticketIds: tasks.map((t) => t.id),
       state: stuck ? 'attention' : working ? 'working' : tasks.length ? 'open' : 'quiet',
     };
   });
