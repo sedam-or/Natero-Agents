@@ -1,15 +1,16 @@
 # Security Policy
 
 Natero takes security seriously—especially because the desktop studio launches
-real local CLIs in **Turbo Mode** by default and bridges multi-agent actions over
-a local loopback control server and optional Tailscale self-hosted deployments.
+real local CLIs on your machine and bridges multi-agent actions over a local
+loopback control server and optional Tailscale self-hosted deployments. New
+agents ask before they act unless you turn that off.
 
 ## Supported Versions
 
 | Version | Supported |
 | --- | --- |
-| `main` / latest `0.x` release | Yes |
-| Older pre-release snapshots | No |
+| Latest `2.x` release and `main` | Yes |
+| `1.x` and older | No |
 
 ## Reporting a Vulnerability (Coordinated Vulnerability Disclosure)
 

@@ -189,7 +189,7 @@ const TOOL_CATALOG = [
     url: 'https://mcp.atlassian.com/v2/mcp',
     installHint: 'Official server for Atlassian Cloud. An administrator may have to allow it. For Data Center, add a Custom MCP with: uvx mcp-atlassian==0.25.2',
     supportedClients: 'Any client may connect, unless your administrator limits it.',
-    docsUrl: 'https://support.atlassian.com/atlassian-rovo-mcp-server/',
+    docsUrl: 'https://github.com/atlassian/atlassian-mcp-server',
     humanGatedActions: ['jira:close_issue', 'jira:delete_issue', 'jira:change_priority_p0'],
     share: 'Share it with the lead, QA and developers.',
     dailyWorkflow: 'Tickets come in from Jira; a proven result goes back after your yes.',
