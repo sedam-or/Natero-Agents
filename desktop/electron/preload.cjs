@@ -17,6 +17,7 @@ const api = {
   ptyStart: (payload) => ipcRenderer.invoke('pty:start', payload),
   ptyWrite: (payload) => ipcRenderer.invoke('pty:write', payload),
   ptyResize: (payload) => ipcRenderer.invoke('pty:resize', payload),
+  ptyStopAll: () => ipcRenderer.invoke('pty:stopAll'),
   ptyStop: (agentId) => ipcRenderer.invoke('pty:stop', agentId),
   ptyBuffer: (agentId) => ipcRenderer.invoke('pty:buffer', agentId),
   ptyStatuses: () => ipcRenderer.invoke('pty:statuses'),

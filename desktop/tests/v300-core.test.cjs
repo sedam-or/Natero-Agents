@@ -134,3 +134,18 @@ test('50 times killed in the middle of saving: every confirmed ticket and decisi
   }
   assert.ok(confirmed >= 49);
 });
+
+test('stop all ends the agent and every program below it, and counts them', async () => {
+  const { treeOf, endTree, stillRunning } = require('../electron/platform/process-tree.cjs');
+  // An "agent" that starts a program, which starts another one.
+  const sleeper = 'setInterval(() => {}, 1000)';
+  const middle = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(sleeper)}], { stdio: 'ignore' }); process.stdout.write('up'); ${sleeper}`;
+  const agent = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(middle)}], { stdio: ['ignore', 'inherit', 'ignore'] }); ${sleeper}`;
+  const root = spawn(process.execPath, ['-e', agent], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => root.stdout.once('data', resolve));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const tree = treeOf([root.pid]);
+  assert.equal(tree.length, 3);
+  assert.deepEqual(await endTree(tree), { processes: 3, left: 0 });
+  assert.deepEqual(stillRunning(tree), []);
+});

@@ -62,6 +62,7 @@ const worktreeManager = require('./orchestration/worktree-manager.cjs');
 const roleImport = require('./orchestration/role-import.cjs');
 const { createRunLog, actionKey } = require('./orchestration/run-log.cjs');
 const { createOutbox } = require('./orchestration/outbox.cjs');
+const { treeOf, endTree } = require('./platform/process-tree.cjs');
 const { requestApproval, decideApproval } = require('./security/approvals.cjs');
 const sharedContext = require('./orchestration/shared-context.cjs');
 const milestoneEngine = require('./orchestration/milestone-engine.cjs');
@@ -4891,6 +4892,21 @@ handleIpc('pty:resize', (_e, { agentId, cols, rows }) => {
 
 handleIpc('pty:stop', (_e, agentId) => {
   return stopAgentPty(agentId);
+});
+
+/** Stops every agent with everything it started, and says how many processes that was. */
+handleIpc('pty:stopAll', async () => {
+  const live = [...ptySessions.entries()].filter(([, s]) => s.status === 'running' || s.status === 'external');
+  let tree = [];
+  try {
+    // Looked up first: once an agent is gone, what it started is no longer linked to it.
+    tree = treeOf(live.map(([, s]) => s.proc?.pid).filter(Boolean));
+  } catch (err) {
+    console.warn(`[Natero] Could not list the running programs: ${err.message}`);
+  }
+  await Promise.all(live.map(([id]) => stopAgentPtyAndWait(id)));
+  const result = await endTree(tree);
+  return { ok: result.left === 0, agents: live.length, ...result };
 });
 
 handleIpc('pty:buffer', (_e, agentId) => {

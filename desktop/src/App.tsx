@@ -1506,6 +1506,24 @@ export default function App() {
           </div>
 
           <div className="topbar-right">
+            {anyRunning && (
+              <button
+                type="button"
+                className="m3-topbar-btn"
+                data-tip="Stop all|Ends every agent in every project, together with the programs they started"
+                onClick={async () => {
+                  const res = await window.nateroAPI.ptyStopAll();
+                  notify(
+                    res.ok
+                      ? `Stopped ${res.agents} agent${res.agents === 1 ? '' : 's'} (${res.processes} processes).`
+                      : `${res.left} of ${res.processes} processes could not be stopped.`
+                  );
+                }}
+              >
+                <Square size={13} aria-hidden={true} />
+                <span className="m3-topbar-label">Stop all</span>
+              </button>
+            )}
             <button
               type="button"
               className="m3-topbar-btn"

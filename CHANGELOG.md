@@ -4,8 +4,15 @@
 
 First stage of the v3 rebuild.
 
+### Added
+
+- **Stop all:** one button ends every agent and the programs they started, and says how many processes stopped.
+- Runs have a status, a reason and a limit per ticket and per day. A warning comes at 80 percent.
+- A message that does not reach its agent stays listed until you send it again or discard it.
+
 ### Changed
 
+- Project data is kept in a SQLite database. Data from 2.3.0 is moved over once; its `state.json` stays as it was, so you can go back.
 - Electron 45.8.3.
 
 ### Removed

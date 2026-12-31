@@ -708,6 +708,8 @@ export interface NateroAPI {
   }) => Promise<{ ok: boolean; wasRunning?: boolean; error?: string }>;
   ptyWrite: (payload: { agentId: string; data: string }) => Promise<boolean>;
   ptyResize: (payload: { agentId: string; cols: number; rows: number }) => Promise<boolean>;
+  /** Ends every agent and everything it started. `left` is what could not be stopped. */
+  ptyStopAll: () => Promise<{ ok: boolean; agents: number; processes: number; left: number }>;
   ptyStop: (agentId: string) => Promise<boolean>;
   ptyBuffer: (agentId: string) => Promise<{ status: AgentRunStatus; data: string; plain: string; seq?: number }>;
   ptyStatuses: () => Promise<Record<string, AgentRunStatus>>;
