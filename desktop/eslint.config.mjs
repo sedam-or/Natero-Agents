@@ -13,6 +13,8 @@ export default [
     files: ['**/*.mjs'],
     languageOptions: { sourceType: 'module', globals: globals.node },
   },
+  // The screen of the Android companion, which runs in a browser.
+  { files: ['remote-web/**'], languageOptions: { sourceType: 'script', globals: globals.browser } },
   // These run code inside the app window through page.evaluate().
   { files: ['tests/**'], languageOptions: { globals: globals.browser } },
   {

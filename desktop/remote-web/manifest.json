@@ -1,0 +1,9 @@
+{
+  "name": "Natero Companion",
+  "short_name": "Natero",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#2563eb",
+  "description": "Mobile companion for Natero multi-agent workspaces over Tailscale."
+}
