@@ -169,6 +169,19 @@ test('five places in the real window', { timeout: 150_000 }, async (t) => {
     assert.match(await page.locator('.msgbox__about').textContent(), /About ticket KS-03/);
   });
 
+  await t.test('the window cannot read a folder outside the project, and a title with HTML stays text', async () => {
+    const outside = await page.evaluate(() => window.nateroAPI.preview.readFile({ workspaceRoot: '/etc', relPath: 'hostname' }));
+    assert.equal(outside.ok, false);
+    assert.match(outside.error, /not part of a project/);
+    await go('Work');
+    await page.evaluate(async () => {
+      const room = (await window.nateroAPI.loadState()).rooms[0];
+      await window.nateroAPI.milestones.create({ roomId: room.id, title: '<img src=x onerror="window.broken=1">', objective: 'x' });
+    });
+    await page.getByText('<img src=x', { exact: false }).first().waitFor();
+    assert.equal(await page.evaluate(() => window.broken), undefined);
+  });
+
   await t.test('closing and opening again lands in the CEO room', async () => {
     await go('Settings');
     await app.close();

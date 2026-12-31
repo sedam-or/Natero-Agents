@@ -157,6 +157,13 @@ function decide(payload, env = process.env) {
     }
   }
 
+  // Git runs what is in these later, under the user's own account, so no agent writes them (A-04).
+  const gitSetup = /(^|[\\/])\.git[\\/](hooks([\\/]|$)|config$)/i;
+  const shellChanges = commandLine !== null && (/core\.hookspath/i.test(commandLine) || (/\.git[\\/](hooks|config)/i.test(commandLine) && writingPart(commandLine, workspace)));
+  if (shellChanges || (WRITE_TOOL.test(String(call.name || '')) && targets.some((t) => gitSetup.test(t)))) {
+    return { decision: 'deny', reason: 'Natero does not let agents change the Git hooks or Git settings of a project. Ask the user to do it.' };
+  }
+
   if (mode === 'off') return {};
   const deniedPaths = parseList(env.NATERO_DENIED_PATHS);
   for (const target of targets) {

@@ -33,6 +33,8 @@ First stage of the v3 rebuild.
 
 ### Fixed
 
+- Antigravity agents can no longer change the Git hooks or Git settings of a project.
+
 - An agent stopped by Antigravity's quota dialog is now reported as out of quota instead of looking busy.
 
 - The window can only point at folders inside a project you opened.
