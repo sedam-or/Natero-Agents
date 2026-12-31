@@ -3,21 +3,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { openDatabase } = require('../electron/state/db.cjs');
 const { createOutbox } = require('../electron/orchestration/outbox.cjs');
 const { createStateStore } = require('../electron/state/store.cjs');
-
-function tempDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-v300-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-  return dir;
-}
+const { tempDir, closes } = require('./fixtures/temp-dir.cjs');
 
 test('500 messages to slow, busy and dead agents: each one arrives once or is reported', (t) => {
-  const file = path.join(tempDir(t), 'm.db');
+  const dir = tempDir(t);
+  const file = path.join(dir, 'm.db');
   let db = openDatabase(file);
   let outbox = createOutbox({ db: () => db });
   const typed = new Map();
@@ -57,8 +52,7 @@ test('500 messages to slow, busy and dead agents: each one arrives once or is re
   }
   work(Infinity);
   db.close();
-  db = openDatabase(file);
-  t.after(() => db.close());
+  db = closes(dir, openDatabase(file));
   outbox = createOutbox({ db: () => db });
   outbox.recover();
   for (let a = 0; a < 5; a += 1) queue.push(...outbox.held(`a${a}`));
@@ -75,8 +69,8 @@ test('500 messages to slow, busy and dead agents: each one arrives once or is re
 
 test('a message that was removed or already sent is not typed, and old ones expire', (t) => {
   let clock = Date.parse('2026-12-01T00:00:00Z');
-  const db = openDatabase(path.join(tempDir(t), 'm.db'));
-  t.after(() => db.close());
+  const dir = tempDir(t);
+  const db = closes(dir, openDatabase(path.join(dir, 'm.db')));
   const outbox = createOutbox({ db: () => db, now: () => new Date(clock).toISOString() });
   const sent = outbox.add('r1', 'a1', 'one');
   outbox.sending(sent);

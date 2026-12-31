@@ -3,31 +3,25 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { createStateStore } = require('../electron/state/store.cjs');
 const { openDatabase } = require('../electron/state/db.cjs');
+const { tempDir, closes } = require('./fixtures/temp-dir.cjs');
 const { mergeState } = require('../electron/state/merge.cjs');
 const { createRunLog, actionKey } = require('../electron/orchestration/run-log.cjs');
 const { requestApproval, decideApproval, APPROVAL_TTL_MS } = require('../electron/security/approvals.cjs');
 const { scanRoles, applyRoles, parseFrontMatter, resolveProvider, scopesOverlap } = require('../electron/orchestration/role-import.cjs');
 const agentManifest = require('../electron/orchestration/agent-manifest.cjs');
 
-function tempDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-v230-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
 
 /** A run log on its own database file, as a fresh process would open it. */
 function openRunLog(t, dir) {
-  const db = openDatabase(path.join(dir, 'runs.db'));
-  t.after(() => db.close());
+  const db = closes(dir, openDatabase(path.join(dir, 'runs.db')));
   return createRunLog({ db: () => db });
 }
 
-function openStore(dir) {
-  return createStateStore({ dataDir: dir, statePath: path.join(dir, 'state.json'), allowLegacyMigration: () => false });
+function openStore(dir, extra = {}) {
+  return closes(dir, createStateStore({ dataDir: dir, statePath: path.join(dir, 'state.json'), allowLegacyMigration: () => false, ...extra }));
 }
 
 const room = (extra = {}) => ({ id: 'r1', name: 'Demo', agents: [], tasks: [], mail: [], ...extra });
@@ -161,7 +155,6 @@ test('the data of v2 is moved into the database once and the old file stays as i
   const v2 = JSON.stringify({ version: 1, active_room_id: 'r1', revision: 7, rooms: [room({ agents: [{ id: 'a1', name: 'Dev' }], tasks: [{ id: 't1' }, { id: 't2' }], notes: ['x'] })] });
   fs.writeFileSync(file, v2);
   const store = openStore(dir);
-  t.after(() => store.close());
   const state = store.loadState();
   assert.deepEqual([state.revision, state.rooms[0].tasks.map((x) => x.id), state.rooms[0].notes], [7, ['t1', 't2'], ['x']]);
   assert.equal(fs.readFileSync(file, 'utf8'), v2, 'v2.3.0 can still open it');
@@ -173,7 +166,6 @@ test('the data of v2 is moved into the database once and the old file stays as i
 
 test('a save writes only the rows that changed and counts their versions', (t) => {
   const store = openStore(tempDir(t));
-  t.after(() => store.close());
   store.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ tasks: [{ id: 't1', title: 'a' }, { id: 't2', title: 'b' }] })] });
   const state = store.loadState();
   state.rooms[0].tasks[1].title = 'c';
@@ -188,7 +180,7 @@ test('a save writes only the rows that changed and counts their versions', (t) =
 
 test('damaged data offers backups, keeps the damaged file and restores the chosen one', (t) => {
   const dir = tempDir(t);
-  const open = () => createStateStore({ dataDir: dir, statePath: path.join(dir, 'state.json'), allowLegacyMigration: () => false, backupEveryMs: 0 });
+  const open = () => openStore(dir, { backupEveryMs: 0 });
   const first = open();
   first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'One' })] });
   first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'Two' })] });
@@ -198,7 +190,6 @@ test('damaged data offers backups, keeps the damaged file and restores the chose
   fs.writeFileSync(first.databasePath, DAMAGED);
 
   const store = open();
-  t.after(() => store.close());
   assert.throws(() => store.loadState(), /corrupted/);
   assert.equal(fs.readFileSync(store.databasePath, 'utf8'), DAMAGED, 'nothing is replaced before the user chooses');
   assert.deepEqual(store.listBackups().map((b) => [b.id, b.valid, b.rooms]), [['bak.1', true, 1]]);
@@ -213,7 +204,6 @@ test('a damaged v2 file is kept and the app can start empty', (t) => {
   const dir = tempDir(t);
   fs.writeFileSync(path.join(dir, 'state.json'), DAMAGED);
   const store = openStore(dir);
-  t.after(() => store.close());
   assert.throws(() => store.loadState(), /corrupted/);
   assert.deepEqual(store.listBackups(), []);
   store.startEmpty();
@@ -274,8 +264,8 @@ test('asking twice gives one run, a ticket has one worker, and a check does not 
 
 test('each status carries its reason and its time, and overdue runs are marked', (t) => {
   let clock = Date.parse('2026-12-31T00:00:00Z');
-  const db = openDatabase(path.join(tempDir(t), 'runs.db'));
-  t.after(() => db.close());
+  const dir = tempDir(t);
+  const db = closes(dir, openDatabase(path.join(dir, 'runs.db')));
   const log = createRunLog({ db: () => db, now: () => new Date(clock).toISOString() });
   const id = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
   clock += 4 * 60_000;
