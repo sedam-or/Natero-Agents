@@ -3,7 +3,6 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Box,
   Camera,
   CheckCircle2,
   Compass,
@@ -34,13 +33,12 @@ import {
   projectAccentColor,
 } from '../types';
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
-import { VirtualOfficePane } from './VirtualOfficePane';
 import { DivisionGuide } from './TicketExtras';
 import { MessageComposer } from './MessageComposer';
 import { ReportReader } from './ReportReader';
 import { OpcInsightsDashboard } from './OpcInsightsDashboard';
 
-type CommandSubTab = 'overview' | 'kanban' | 'collaboration' | 'office';
+type CommandSubTab = 'overview' | 'kanban' | 'collaboration';
 
 interface Props {
   room: Room;
@@ -404,16 +402,6 @@ export const CommandCenterPane: React.FC<Props> = ({
             data-tip="Live Collaboration|See every real agent, active ticket, worktree branch, and delegation flow"
           >
             <Network size={13} /> Fleet ({room.agents.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'office'}
-            className={`cmd-subtab ${subTab === 'office' ? 'active' : ''}`}
-            onClick={() => setSubTab('office')}
-            data-tip="3D Virtual Office|Interactive 2-floor virtual office synced to live workspace agents"
-          >
-            <Box size={13} /> 3D Office
           </button>
         </div>
       </header>
@@ -1019,29 +1007,6 @@ export const CommandCenterPane: React.FC<Props> = ({
         </div>
       )}
 
-      {/* SUB-TAB 3: EMBEDDED 3D VIRTUAL OFFICE */}
-      {subTab === 'office' && (
-        <div className="cmd-office-host">
-          <VirtualOfficePane
-            open={true}
-            embedded={true}
-            roomName={room.name}
-            workspacePath={room.workspace_path}
-            theme={theme}
-            agents={room.agents}
-            statusByAgent={statusByAgent}
-            milestonesCount={(room.milestones || []).length}
-            backlogCount={(room.tasks || []).length}
-            connectedToolsCount={
-              Array.isArray(room.tools)
-                ? (room.tools as Array<{ state?: string }>).filter((t) => t.state === 'connected_healthy').length
-                : 0
-            }
-            onSelectAgent={onSelectAgentConsole}
-            onNotify={onNotify}
-          />
-        </div>
-      )}
 
       {/* Executive Report Reader Modal */}
       {activeReport && <ReportReader roomId={room.id} report={activeReport} onClose={() => setActiveReport(null)} onNotify={onNotify} />}

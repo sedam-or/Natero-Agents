@@ -69,11 +69,3 @@ The vault in `.natero/vault/` is written from the project data. An edit to a fil
 ## 7. Action Confirmation UI State Machine
 
 Every asynchronous button (`ActionButton.tsx`) implements `idle → loading → success | error → idle` with an in-flight double-click mutex and a live **Action Receipt** toast (`action-receipt-stack`) showing status, detail, and one-click retry on failure.
-
-## 8. 3D Interactive Office Architectural Invariant
-
-Implemented in `desktop/src/office/ThreeOfficeScene.ts` and verified by automated AABB geometry tests (`TC-V22-26`):
-
-- Floor 2 main slab ends cleanly at `x = +6.6`, forming an open stairwell atrium (`x ∈ [+6.6, +11.6]`) joined to `upperLanding` (`z ∈ [-9.0, -6.4]`).
-- All 16 oak+charcoal stair treads ascend monotonically from `y = 0.0` to `y = 3.8` inside the open cutout with **zero overlap** against the Floor 2 slab.
-- Procedural sky/horizon gradient dome adapts live to Dark/Light theme alongside exterior skyline silhouettes, courtyard trees, 4 framed wall paintings, Floor-1 Kanban whiteboard, and Engineering/Business floor pods.

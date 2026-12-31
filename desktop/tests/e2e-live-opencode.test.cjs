@@ -298,7 +298,7 @@ test('E2E-2: Real live AI CLI (Command Code deepseek-v4.1-flash / opencode) orch
     assert.ok(srv.state.milestones.length >= 1, `Expected live ${cliBin} to create >=1 milestone. Output: ${runResult.stdout}`);
     assert.ok(srv.state.tasks.length >= 1, `Expected live ${cliBin} to create >=1 backlog task`);
     assert.ok(srv.state.mail.length >= 1, `Expected live ${cliBin} to send >=1 Agent Mail`);
-    assert.ok(srv.state.telemetry.length >= 3, 'Expected real telemetry events emitted for 3D Office');
+    assert.ok(srv.state.telemetry.length >= 3, 'Expected the control server to record the agent events');
 
     // Verify Preview Studio discovers any asset created by the live agent
     const previewDisc = await artifactWatcher.discoverDeliverables({ workspaceRoot: ws });

@@ -334,15 +334,6 @@ function getStagedRuntimeFile(fileName) {
   return path.join(getElectronDir(), fileName);
 }
 
-function emitOfficeTelemetry(event) {
-  try {
-    sendToRenderer('office:telemetry', {
-      id: makeUuid(),
-      timestamp: Date.now(),
-      ...event,
-    });
-  } catch {}
-}
 const DELEGATION_ALERT_RATIO = 0.8;
 
 const {
@@ -3975,12 +3966,6 @@ function startOrchestrationServer() {
             room.updated_at = nowIso();
             saveState(state, actor);
             sendToRenderer('state:changed', state);
-            emitOfficeTelemetry({
-              kind: 'milestone',
-              agentId: sessionAuth.agentId || null,
-              agentName: sessionAuth.agentName || 'Lead',
-              label: `Milestone: ${created.milestone.title}`,
-            });
             return sendJson(201, { ok: true, milestone: created.milestone });
           }
 
@@ -4015,12 +4000,6 @@ function startOrchestrationServer() {
             room.updated_at = nowIso();
             saveState(state, actor);
             sendToRenderer('state:changed', state);
-            emitOfficeTelemetry({
-              kind: 'milestone',
-              agentId: sessionAuth.agentId || null,
-              agentName: sessionAuth.agentName || 'Lead',
-              label: `Decomposed ${prop.milestone.code}`,
-            });
             return sendJson(200, { ok: true, milestone: prop.milestone });
           }
 
@@ -4040,12 +4019,6 @@ function startOrchestrationServer() {
             room.updated_at = nowIso();
             saveState(state, actor);
             sendToRenderer('state:changed', state);
-            emitOfficeTelemetry({
-              kind: 'report',
-              agentId: sessionAuth.agentId || null,
-              agentName: stored.author_agent,
-              label: `Report: ${stored.title}`,
-            });
             return sendJson(201, { ok: true, report: stored });
           }
 
@@ -4064,12 +4037,6 @@ function startOrchestrationServer() {
             room.updated_at = nowIso();
             saveState(state, actor);
             sendToRenderer('state:changed', state);
-            emitOfficeTelemetry({
-              kind: 'tool',
-              agentId: sessionAuth.agentId || null,
-              agentName: sessionAuth.agentName || 'System',
-              label: `${res.tool.name}: ${res.tool.state}`,
-            });
             return sendJson(200, { ok: true, tool: res.tool });
           }
 
@@ -4121,7 +4088,6 @@ function startOrchestrationServer() {
             const res = await tools().call(room, caller, String(body.name || ''), body.args, { ask, begin: record }, room.workspace_path || process.cwd());
             record(res.log);
             if (created || res.code === 'RESULT_UNKNOWN') {
-              emitOfficeTelemetry({ kind: 'blocked', agentId: sessionAuth.agentId || null, agentName: sessionAuth.agentName || 'Agent', label: `Waiting: ${body.name}` });
             }
             const { log: _log, ...answer } = res;
             return sendJson(200, answer);
@@ -4164,12 +4130,6 @@ function startOrchestrationServer() {
                   };
             }
             if (!authRes.ok) {
-              emitOfficeTelemetry({
-                kind: 'blocked',
-                agentId: sessionAuth.agentId || null,
-                agentName: sessionAuth.agentName || 'Agent',
-                label: `Gate blocked: ${body.action}`,
-              });
               return sendJson(403, authRes);
             }
             return sendJson(200, authRes);
@@ -4201,12 +4161,6 @@ function startOrchestrationServer() {
               deniedPaths: body.deniedPaths || agentObj?.scope?.deniedPaths || [],
             });
             if (!verdict.allowed) {
-              emitOfficeTelemetry({
-                kind: 'blocked',
-                agentId: agentObj?.id || sessionAuth.agentId || null,
-                agentName: agentObj?.name || sessionAuth.agentName || 'Agent',
-                label: `Firewall BLOCK: ${body.filePath}`,
-              });
               return sendJson(403, { ok: false, verdict });
             }
             return sendJson(200, { ok: true, verdict });
@@ -6327,12 +6281,6 @@ handleIpc('tools:probe', async (_e, payload) => {
   room.updated_at = nowIso();
   saveState(state);
   sendToRenderer('state:changed', state);
-  emitOfficeTelemetry({
-    kind: 'tool',
-    agentId: null,
-    agentName: 'Tool Hub',
-    label: `${res.tool.name}: ${res.tool.state}`,
-  });
   return { ok: true, tool: res.tool, tools: res.tools };
 });
 
@@ -6430,12 +6378,6 @@ handleIpc('preview:sendRevision', async (_e, payload) => {
   room.updated_at = nowIso();
   saveState(state);
   sendToRenderer('state:changed', state);
-  emitOfficeTelemetry({
-    kind: 'mail',
-    agentId: null,
-    agentName: mailPayload.to,
-    label: mailPayload.subject,
-  });
   const target = (room.agents || []).find((a) => a.name === msg.to);
   if (!target || target.provider === 'shell') return { ok: true, mail: msg, delivered: false };
   // An approval is good to know. A revision is work, so it starts the agent if it is not running.

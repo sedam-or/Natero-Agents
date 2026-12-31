@@ -304,10 +304,4 @@ test('TC-V22-25..26: 300-op deterministic monkey chaos stress & 3D staircase zer
       }
     }
   }
-
-  // Verify 3D Office staircase geometry has ZERO X-overlap with floor2 main slab
-  const sceneSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'office', 'ThreeOfficeScene.ts'), 'utf8');
-  assert.match(sceneSrc, /floor2Bounds:\s*\{\s*minX:\s*-11\.8,\s*maxX:\s*6\.6/);
-  assert.match(sceneSrc, /stairBounds:\s*\{\s*minX:\s*7\.8,\s*maxX:\s*10\.0/);
-  assert.ok(7.8 > 6.6, 'Staircase must sit strictly inside open stairwell cutout (x > 6.6) with zero slab collision');
 });

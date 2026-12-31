@@ -1491,7 +1491,7 @@ export default function App() {
                 type="button"
                 className={`tab-btn ${activeTab === 'command' || activeTab === 'backlog' ? 'active' : ''}`}
                 onClick={() => setActiveTab('command')}
-                data-tip="OPC Cockpit|Business & Ads MCP Charts, Decision Queue, Unified Milestones ↔ Kanban & 3D Studio|Ctrl+1"
+                data-tip="OPC Cockpit|Business & Ads MCP Charts, Decision Queue, Unified Milestones ↔ Kanban|Ctrl+1"
               >
                 <Compass size={14} /> Cockpit
               </button>

@@ -242,11 +242,6 @@ const api = {
     getGuide: (harness, topic) => ipcRenderer.invoke('doctor:getGuide', { harness, topic }),
     applyFix: (roomId, remediationId, dryRun) => ipcRenderer.invoke('doctor:applyFix', { roomId, remediationId, dryRun }),
   },
-  onOfficeTelemetry: (cb) => {
-    const handler = (_e, event) => cb(event);
-    ipcRenderer.on('office:telemetry', handler);
-    return () => ipcRenderer.removeListener('office:telemetry', handler);
-  },
   onPtyData: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:data', handler);
