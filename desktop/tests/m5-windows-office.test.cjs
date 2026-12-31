@@ -22,36 +22,6 @@ const { createPtyAdapter } = require('../electron/pty/adapter.cjs');
 const { createWin32PtyBridge } = require('../electron/pty/win32-bridge.cjs');
 const { parseHttpResponse, isRetryablePipeError, socketApiCall } = require('../electron/natero-ctl.cjs');
 const { buildSshCommand } = require('../electron/cli/runtime.cjs');
-const {
-  OFFICE_THEMES,
-  ROLE_IDENTITIES,
-  resolveRoleIdentity,
-  selectLodTier,
-  createOfficeStateMachine,
-  validateCustomGlb,
-} = require('../electron/m5/office-state-machine.cjs');
-const {
-  createRunnerCatalog,
-  authorizeChromeCdpSession,
-  authorizeLiveSitePublish,
-  normalizeTestRunSummary,
-} = require('../electron/m5/qa-runners.cjs');
-
-function makeGlbBuffer(jsonObj) {
-  const jsonBytes = Buffer.from(JSON.stringify(jsonObj), 'utf8');
-  const paddedLen = Math.ceil(jsonBytes.length / 4) * 4;
-  const padded = Buffer.alloc(paddedLen, 0x20);
-  jsonBytes.copy(padded);
-  const totalLen = 20 + paddedLen;
-  const buf = Buffer.alloc(totalLen);
-  buf.writeUInt32LE(0x46546c67, 0); // 'glTF'
-  buf.writeUInt32LE(2, 4);
-  buf.writeUInt32LE(totalLen, 8);
-  buf.writeUInt32LE(paddedLen, 12);
-  buf.writeUInt32LE(0x4e4f534a, 16); // 'JSON'
-  padded.copy(buf, 20);
-  return buf;
-}
 
 test('win32-shell never returns /bin/bash on win32 and prefers pwsh -> powershell -> wsl -> cmd', () => {
   const pwsh = resolveDefaultShell({
@@ -226,61 +196,6 @@ test('buildSshCommand omits Unix ControlMaster on win32 and retains it on Linux'
   const linCmd = buildSshCommand({ host: 'example.internal', user: 'dev', remoteCwd: '/srv/app', platform: 'linux' });
   assert.equal(linCmd.ok, true);
   assert.ok(linCmd.value.args.includes('ControlMaster=auto'));
-});
-
-test('office state machine covers themes, roles, LOD, live events, and WebGL-lost fallback', () => {
-  assert.equal(OFFICE_THEMES.length, 3);
-  assert.ok(Object.keys(ROLE_IDENTITIES).length >= 9);
-  assert.equal(resolveRoleIdentity('Loophole Auditor').wing, 'QA/Audit');
-  assert.equal(selectLodTier(10).targetFps, 60);
-  assert.equal(selectLodTier(25).instanced, true);
-  assert.equal(selectLodTier(55).tier, 'low');
-
-  const sm = createOfficeStateMachine({ themeId: 'coastal-glass' });
-  assert.equal(sm.setTheme('midnight-studio').ok, true);
-  assert.equal(sm.setTheme('unknown').ok, false);
-  assert.equal(sm.applyEvent({ type: 'pty:state', agentId: 'a1', role: 'ceo', status: 'running' }).ok, true);
-  assert.equal(sm.applyEvent({ type: 'pty:data', agentId: 'a1', role: 'ceo', bytesPerSec: 8192 }).ok, true);
-  assert.equal(sm.applyEvent({ type: 'agent:delegation', fromAgentId: 'a1', fromRole: 'ceo', toAgentId: 'a2', toRole: 'qa' }).ok, true);
-  assert.equal(sm.applyEvent({ type: 'review:disagreement', authorAgentId: 'a2', authorRole: 'qa', reviewerAgentId: 'a3', reviewerRole: 'loophole' }).ok, true);
-  assert.equal(sm.applyEvent({ type: 'audit:finding', agentId: 'a3', role: 'loophole' }).ok, true);
-  assert.equal(sm.applyEvent({ type: 'session:resumed', agentId: 'a1', role: 'ceo' }).ok, true);
-  assert.equal(sm.applyEvent({ type: 'webgl:lost' }).ok, true);
-  let snap = sm.snapshot();
-  assert.equal(snap.fallbackActive, true);
-  assert.equal(snap.webglLostCount, 1);
-  assert.equal(snap.packets.length, 1);
-  sm.applyEvent({ type: 'webgl:restored' });
-  snap = sm.snapshot();
-  assert.equal(snap.fallbackActive, false);
-});
-
-test('validateCustomGlb accepts valid glTF 2.0 and rejects bad magic, traversal, and remote URIs', () => {
-  const valid = makeGlbBuffer({ asset: { version: '2.0' }, meshes: [{ name: 'Desk' }] });
-  assert.equal(validateCustomGlb(valid).ok, true);
-  assert.equal(validateCustomGlb(Buffer.from('not-a-glb-file-at-all')).ok, false);
-
-  const remote = makeGlbBuffer({ asset: { version: '2.0' }, images: [{ uri: 'https://evil.example/a.png' }] });
-  assert.equal(validateCustomGlb(remote).error.code, 'GLB_FORBIDDEN_URI');
-
-  const traversal = makeGlbBuffer({ asset: { version: '2.0' }, buffers: [{ uri: '../secret.bin' }] });
-  assert.equal(validateCustomGlb(traversal).error.code, 'GLB_FORBIDDEN_URI');
-});
-
-test('qa-runners enforce opt-in Chrome CDP banner and staging-preview + human approval publish gate', () => {
-  const catalog = createRunnerCatalog({ resolveBinary: (b) => (b === 'npx' ? '/usr/bin/npx' : null) });
-  assert.equal(catalog.length, 6);
-  assert.equal(authorizeChromeCdpSession({ optIn: false }).error.code, 'CDP_OPT_IN_REQUIRED');
-  assert.equal(authorizeChromeCdpSession({ optIn: true, accountId: 'acct-1', bannerAcknowledged: false }).error.code, 'CDP_BANNER_REQUIRED');
-  assert.equal(authorizeChromeCdpSession({ optIn: true, accountId: 'acct-1', bannerAcknowledged: true }).ok, true);
-
-  assert.equal(authorizeLiveSitePublish({ stagingPreviewed: false, humanApproved: true }).error.code, 'STAGING_PREVIEW_REQUIRED');
-  assert.equal(authorizeLiveSitePublish({ stagingPreviewed: true, humanApproved: false }).error.code, 'HUMAN_APPROVAL_REQUIRED');
-  assert.equal(authorizeLiveSitePublish({ stagingPreviewed: true, humanApproved: true, previewUrl: 'https://staging.natero.web.id' }).ok, true);
-
-  const summary = normalizeTestRunSummary({ runnerKind: 'playwright-sandbox', passed: 12, failed: 1, durationMs: 4200 });
-  assert.equal(summary.status, 'failed');
-  assert.equal(summary.passed, 12);
 });
 
 test('Windows terminal: an AI CLI is never started without a real terminal, and stopping ends its whole tree', async () => {

@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/sedam-or/Natero-Agents/security/advisories/new
     about: Report vulnerabilities privately (48h triage / 7d update / 90d CVD SLA). Do not open public issues.
   - name: Documentation
-    url: https://docs.natero.web.id
+    url: https://natero.web.id/docs/
     about: Check tutorials, how-to guides, and architecture docs before opening a question.

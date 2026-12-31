@@ -653,7 +653,6 @@ export interface NateroAPI {
       archived?: string[];
     }>;
   };
-  statePath: () => Promise<string>;
   detectClis: () => Promise<Record<string, string | null>>;
   failover?: {
     switchCli: (roomId: string, agentId: string) => Promise<{ ok: boolean; toProvider?: string; error?: string }>;
@@ -663,7 +662,6 @@ export interface NateroAPI {
   };
   listModels?: (provider: string) => Promise<CliModelList>;
   getGitBranch: (dir: string) => Promise<string | null>;
-  materializeMemory: (room: Room) => Promise<string>;
   pickFolder: (defaultPath?: string) => Promise<string | null>;
   pickWorkspaceLogo?: () => Promise<{ ok: boolean; canceled?: boolean; dataUrl?: string; bytes?: number; error?: string; code?: string }>;
   importTextFile: () => Promise<{ path: string; content: string } | null>;
@@ -715,41 +713,15 @@ export interface NateroAPI {
   onPtyState: (cb: (payload: PtyStateEvent) => void) => () => void;
   onStateChanged: (cb: (state: AppState) => void) => () => void;
   onAgentDelegation?: (cb: (event: AgentDelegationEvent) => void) => () => void;
-  browserSetVisible?: (visible: boolean) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
-  browserSetBounds?: (bounds: BrowserBounds) => Promise<{ ok: boolean; error?: string }>;
-  browserNavigate?: (url: string) => Promise<{ ok: boolean; url?: string; error?: string }>;
-  browserAction?: (action: BrowserAction) => Promise<{ ok: boolean; error?: string }>;
-  browserClose?: () => Promise<{ ok: boolean; error?: string }>;
-  onBrowserState?: (cb: (event: BrowserStateEvent) => void) => () => void;
   detectIdes?: () => Promise<IdeOption[]>;
   openIde?: (payload: { ideId: string; workspacePath: string }) => Promise<{ ok: boolean; error?: string; ide?: string }>;
   osProfile?: () => Promise<OsProfile>;
   syncNativeTheme?: (mode: 'light' | 'dark' | 'system') => Promise<{ ok: boolean; mode: string; isDark: boolean }>;
   detectWsl?: () => Promise<{ available: boolean; distros: string[]; error?: string }>;
-  openExternalTerminal?: (payload: { cwd?: string; title?: string }) => Promise<{ ok: boolean; kind?: string; bin?: string; error?: string }>;
   m5?: {
-    officeCatalog: () => Promise<Record<string, unknown>>;
-    validateGlb: (bytes: Uint8Array) => Promise<{ ok: true; value: { version: number; bytes: number; meshes: number } } | { ok: false; error: { code: string; message: string } }>;
-    qaRunners: () => Promise<QaRunnerInfo[]>;
-    authorizeCdp: (payload: { optIn: boolean; accountId: string; bannerAcknowledged: boolean }) => Promise<{ ok: true; value: { targetScope: string; bannerText: string } } | { ok: false; error: { code: string; message: string } }>;
-    authorizePublish: (payload: { stagingPreviewed: boolean; humanApproved: boolean; previewUrl: string }) => Promise<{ ok: true; value: { approvedAt: string; previewUrl: string } } | { ok: false; error: { code: string; message: string } }>;
-    windowsQuickstarts: () => Promise<Array<{ id: string; label: string; command: string }>>;
   };
   m6?: {
-    createQrPairing: (payload: { magicDnsHost: string }) => Promise<{ ok: true; value: { code: string; host: string; exp: number; uri: string } } | { ok: false; error: { code: string; message: string } }>;
-    auditLoopholes: (payload: { specText: string; domain?: string }) => Promise<{ ok: true; value: { totalFindings: number; criticalCount: number; findings: Array<{ id: string; severity: string; title: string; recommendation: string }> } } | { ok: false; error: { code: string; message: string } }>;
-    verifyJiraReq: (payload: { workspacePath: string; issueKey: string; criteria: Array<{ id?: string; symbol?: string; text?: string }> }) => Promise<unknown>;
-    trackers: () => Promise<Array<{ id: string; label: string; apiKind: string; docsHost: string }>>;
-    lockScreenDigest: (payload: { projectName: string; agents: Array<{ name: string; status: string }>; pendingApprovals: number; burnUsd: number }) => Promise<{ headline: string; runningAgents: number; totalAgents: number }>;
-    selectOptimalHost: (payload: { hosts: Array<Record<string, unknown>>; minFreeRamMb?: number }) => Promise<unknown>;
   };
-  m2CliCatalog?: () => Promise<CliCatalogItem[]>;
-  m2DiagnoseCli?: (providerId: string) => Promise<CliDiagnosis>;
-  m2SecretBrokers?: () => Promise<SecretBrokerItem[]>;
-  m2PolicySummary?: () => Promise<PolicySummary>;
-  m2EvaluateCommand?: (payload: { command: string; turboEnabled?: boolean }) => Promise<PolicyEvaluation>;
-  m2ScanUntrusted?: (text: string) => Promise<InjectionScanResult>;
-  m2ValidateSql?: (payload: { sql: string; allowWrite?: boolean }) => Promise<SqlValidationResult>;
   architect?: {
     buildContext: (payload: {
       room: Room;
@@ -855,11 +827,6 @@ export interface NateroAPI {
       target_date?: string | null;
       owner_agent_id?: string | null;
     }) => Promise<{ ok: boolean; milestone?: MilestoneItem; room?: Room; error?: string }>;
-    propose: (payload: {
-      roomId: string;
-      milestoneId: string;
-      tasks: Array<Partial<MilestoneProposedTask> & { title: string }>;
-    }) => Promise<{ ok: boolean; milestone?: MilestoneItem; room?: Room; error?: string }>;
     approve: (payload: {
       roomId: string;
       milestoneId: string;
@@ -902,30 +869,8 @@ export interface NateroAPI {
     humanOverride?: boolean;
   }) => Promise<{ ok: boolean; idempotent?: boolean; mail?: MailMessage; revisionMail?: MailMessage | null; room?: Room; error?: string; code?: string }>;
   qa?: {
-    discover: (workspacePath?: string) => Promise<{ ok: boolean; tools: QaToolInfo[] }>;
-    run: (payload: {
-      runnerId: string;
-      workspacePath?: string;
-      options?: Record<string, string>;
-    }) => Promise<{ ok: boolean; summary?: TestRunSummary; error?: string; code?: string }>;
   };
   integrations?: {
-    list: (roomId: string) => Promise<{ ok: boolean; integrations: EnterpriseIntegrationConfig[]; brokers: string[] }>;
-    configure: (payload: {
-      roomId: string;
-      id: string;
-      patch: { baseUrl?: string; secretRef?: string; enabled?: boolean };
-    }) => Promise<{ ok: boolean; integration?: EnterpriseIntegrationConfig; integrations?: EnterpriseIntegrationConfig[]; error?: string; code?: string }>;
-    probe: (payload: {
-      roomId: string;
-      id: string;
-    }) => Promise<{ ok: boolean; integration?: EnterpriseIntegrationConfig; integrations?: EnterpriseIntegrationConfig[]; error?: string }>;
-    authorize: (payload: {
-      integrationId: string;
-      action: string;
-      humanApproved: boolean;
-      reason?: string;
-    }) => Promise<{ ok: boolean; gated?: boolean; error?: string; code?: string }>;
   };
 }
 

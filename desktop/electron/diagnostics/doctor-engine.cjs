@@ -16,14 +16,14 @@ const SETUP_GUIDES = {
         'cmd -m deepseek/deepseek-v4.1-flash --effort high --local-only',
       ],
       verify_commands: ['natero-ctl doctor --scope clis', 'cmd --version'],
-      doc_url: 'https://docs.natero.web.id/how-to/commandcode-and-failover',
+      doc_url: 'https://natero.web.id/docs/how-to/commandcode-and-failover/',
     },
     omniroute_failover: {
       prerequisites: ['OmniRoute >= 3.8.55 or 9Router running on http://127.0.0.1:20128/v1'],
       config_files: ['.natero/router-combos.json'],
       exact_snippets: ['OPENAI_BASE_URL=http://127.0.0.1:20128/v1 CMD_LOCAL_ONLY=1 cmd -m deepseek/deepseek-v4.1-flash'],
       verify_commands: ['curl -s http://127.0.0.1:20128/v1/models'],
-      doc_url: 'https://docs.natero.web.id/how-to/commandcode-and-failover',
+      doc_url: 'https://natero.web.id/docs/how-to/commandcode-and-failover/',
     },
   },
   opencode: {
@@ -34,7 +34,7 @@ const SETUP_GUIDES = {
         JSON.stringify(failoverRouter.buildOpenCodeRouterConfig({}), null, 2),
       ],
       verify_commands: ['opencode --version', 'natero-ctl doctor --scope router'],
-      doc_url: 'https://docs.natero.web.id/how-to/commandcode-and-failover',
+      doc_url: 'https://natero.web.id/docs/how-to/commandcode-and-failover/',
     },
   },
   antigravity: {
@@ -43,7 +43,7 @@ const SETUP_GUIDES = {
       config_files: ['.agents/mcp_config.json', '.agents/hooks.json', '.agents/agents/<id>.md'],
       exact_snippets: ['agy --no-server --add-dir .agents/skills/<id>'],
       verify_commands: ['natero-ctl doctor --scope mcp'],
-      doc_url: 'https://docs.natero.web.id/how-to/harness-self-setup',
+      doc_url: 'https://natero.web.id/docs/reference/cli-and-mcp/',
     },
   },
 };

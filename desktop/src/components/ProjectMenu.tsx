@@ -35,7 +35,6 @@ interface Props {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onOpenNewProject: () => Promise<void>;
-  onOpenSetup?: (journeyId?: string) => void;
   onSelectProject: (roomId: string, openWizard?: boolean) => void;
   onDeleteProject: (roomId: string) => void;
   onChangeProjectLogo?: (roomId: string) => Promise<void>;
@@ -49,7 +48,6 @@ export const ProjectMenu: React.FC<Props> = ({
   theme,
   onToggleTheme,
   onOpenNewProject,
-  onOpenSetup,
   onSelectProject,
   onDeleteProject,
   onChangeProjectLogo,
@@ -175,7 +173,6 @@ export const ProjectMenu: React.FC<Props> = ({
         {!onboardingDismissed && installedProviders.length === 0 && (
           <WindowsOnboardingBanner
             detectedCliCount={installedProviders.length}
-            onOpenSetup={(journeyId) => onOpenSetup?.(journeyId)}
             onDismiss={() => setOnboardingDismissed(true)}
           />
         )}

@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
-  Box,
   Camera,
   CheckCircle2,
   Compass,
@@ -25,7 +23,6 @@ import {
   Agent,
   AgentDelegationEvent,
   AgentRunStatus,
-  EnterpriseIntegrationConfig,
   ExecutiveReport,
   MilestoneItem,
   Room,
@@ -34,13 +31,12 @@ import {
   projectAccentColor,
 } from '../types';
 import { getRoleAvatarUrl } from '../utils/roleAvatar';
-import { VirtualOfficePane } from './VirtualOfficePane';
 import { DivisionGuide } from './TicketExtras';
 import { MessageComposer } from './MessageComposer';
 import { ReportReader } from './ReportReader';
 import { OpcInsightsDashboard } from './OpcInsightsDashboard';
 
-type CommandSubTab = 'overview' | 'kanban' | 'collaboration' | 'office';
+type CommandSubTab = 'overview' | 'kanban' | 'collaboration';
 
 interface Props {
   room: Room;
@@ -58,7 +54,6 @@ interface Props {
   onSelectAgentConsole: (agentId: string) => void;
   onOpenBacklogForMilestone: (milestoneId: string | null) => void;
   onOpenInbox: (focus?: 'all' | 'unread' | 'reports') => void;
-  onOpenQaHub: () => void;
   onChangeWorkspaceLogo: () => Promise<void>;
   onResetWorkspaceLogo: () => void;
   onAskCeoDecompose: (milestone: MilestoneItem) => void;
@@ -125,7 +120,6 @@ export const CommandCenterPane: React.FC<Props> = ({
   onSelectAgentConsole,
   onOpenBacklogForMilestone,
   onOpenInbox,
-  onOpenQaHub,
   onChangeWorkspaceLogo,
   onResetWorkspaceLogo,
   onAskCeoDecompose,
@@ -149,19 +143,7 @@ export const CommandCenterPane: React.FC<Props> = ({
   } | null>(null);
   const [steerNote, setSteerNote] = useState('');
   const [activeReport, setActiveReport] = useState<ExecutiveReport | null>(null);
-  const [integrations, setIntegrations] = useState<EnterpriseIntegrationConfig[]>(
-    room.enterprise_integrations || []
-  );
   const [collabGroup, setCollabGroup] = useState<string>('all');
-
-  useEffect(() => {
-    window.nateroAPI?.integrations
-      ?.list?.(room.id)
-      .then((res) => {
-        if (res?.ok && Array.isArray(res.integrations)) setIntegrations(res.integrations);
-      })
-      .catch(() => {});
-  }, [room.id, room.enterprise_integrations]);
 
   const milestones = room.milestones || [];
   const reports = useMemo(
@@ -404,16 +386,6 @@ export const CommandCenterPane: React.FC<Props> = ({
             data-tip="Live Collaboration|See every real agent, active ticket, worktree branch, and delegation flow"
           >
             <Network size={13} /> Fleet ({room.agents.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'office'}
-            className={`cmd-subtab ${subTab === 'office' ? 'active' : ''}`}
-            onClick={() => setSubTab('office')}
-            data-tip="3D Virtual Office|Interactive 2-floor virtual office synced to live workspace agents"
-          >
-            <Box size={13} /> 3D Office
           </button>
         </div>
       </header>
@@ -815,32 +787,6 @@ export const CommandCenterPane: React.FC<Props> = ({
               )}
             </section>
 
-            <section className="panel-card">
-              <div className="panel-title-row">
-                <div className="panel-title">
-                  <Activity size={15} color="var(--brand-cyan)" />
-                  <span>Enterprise Integrations Health</span>
-                </div>
-                <button type="button" className="btn btn-sm" onClick={onOpenQaHub}>
-                  Configure <ArrowRight size={11} />
-                </button>
-              </div>
-              <div className="ent-health-strip">
-                {integrations.map((intg) => (
-                  <button
-                    key={intg.id}
-                    type="button"
-                    className="ent-health-pill"
-                    onClick={onOpenQaHub}
-                    data-tip={`${intg.name}|State: ${intg.state} — ${intg.lastMessage || 'Click to configure or probe'}`}
-                  >
-                    <span className={`ent-dot st-${intg.state}`} />
-                    <span className="ent-name">{intg.name}</span>
-                    <span className="ent-state mono">{intg.state}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
           </div>
         </div>
       )}
@@ -1019,29 +965,6 @@ export const CommandCenterPane: React.FC<Props> = ({
         </div>
       )}
 
-      {/* SUB-TAB 3: EMBEDDED 3D VIRTUAL OFFICE */}
-      {subTab === 'office' && (
-        <div className="cmd-office-host">
-          <VirtualOfficePane
-            open={true}
-            embedded={true}
-            roomName={room.name}
-            workspacePath={room.workspace_path}
-            theme={theme}
-            agents={room.agents}
-            statusByAgent={statusByAgent}
-            milestonesCount={(room.milestones || []).length}
-            backlogCount={(room.tasks || []).length}
-            connectedToolsCount={
-              Array.isArray(room.tools)
-                ? (room.tools as Array<{ state?: string }>).filter((t) => t.state === 'connected_healthy').length
-                : 0
-            }
-            onSelectAgent={onSelectAgentConsole}
-            onNotify={onNotify}
-          />
-        </div>
-      )}
 
       {/* Executive Report Reader Modal */}
       {activeReport && <ReportReader roomId={room.id} report={activeReport} onClose={() => setActiveReport(null)} onNotify={onNotify} />}

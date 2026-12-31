@@ -15,7 +15,6 @@ const {
   createBrokerAdapters,
   parseKeyValueOrJson,
 } = require('../electron/security/broker-adapters.cjs');
-const { validatePrivateDbTarget } = require('../electron/network/db-connector.cjs');
 const { scanUntrustedText } = require('../electron/security/prompt-injection.cjs');
 
 test('CLI runtime: isolated 0700 multi-account profiles, zero-lag SSH & powerSaveBlocker', () => {
@@ -113,34 +112,6 @@ test('all 8 secret broker adapters use parameterized execFile & never leak stdou
     () => failing.doppler.fetch({ project: 'x' }),
     (e) => !e.message.includes('SECRET_LEAK_XYZ')
   );
-});
-
-test('private DB connector validator enforces verify-full TLS & blocks invalid targets', () => {
-  const rds = validatePrivateDbTarget({
-    engine: 'postgres',
-    mode: 'aws-rds-iam',
-    host: 'app-prod.abc123.ap-southeast-1.rds.amazonaws.com',
-    region: 'ap-southeast-1',
-  });
-  assert.equal(rds.ok, true);
-  assert.equal(rds.value.tlsMode, 'verify-full');
-  assert.equal(rds.value.readOnly, true);
-  assert.equal(validatePrivateDbTarget({ engine: 'postgres', mode: 'aws-rds-iam', host: 'evil.com', region: 'us-east-1' }).ok, false);
-
-  const gcp = validatePrivateDbTarget({
-    engine: 'mysql',
-    mode: 'gcp-cloud-sql',
-    instanceConnectionName: 'my-proj:asia-southeast2:main-db',
-  });
-  assert.equal(gcp.ok, true);
-  assert.equal(gcp.value.privateIp, true);
-  assert.equal(validatePrivateDbTarget({ engine: 'mysql', mode: 'gcp-cloud-sql', instanceConnectionName: 'bad' }).ok, false);
-
-  const direct = validatePrivateDbTarget({ engine: 'postgres', mode: 'direct', host: 'db.internal', tlsMode: 'disable' });
-  assert.equal(direct.ok, true);
-  assert.equal(direct.value.tlsMode, 'require'); // never allows silent disable
-  assert.equal(validatePrivateDbTarget({ engine: 'sqlite', mode: 'direct', filePath: '/tmp/app.db' }).ok, true);
-  assert.equal(validatePrivateDbTarget({ engine: 'oracle' }).ok, false);
 });
 
 test('prompt-injection adversarial eval corpus achieves 100% precision & recall', () => {

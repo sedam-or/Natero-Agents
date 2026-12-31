@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, Copy, Terminal, X } from 'lucide-react';
+import { Check, Copy, Terminal, X } from 'lucide-react';
 
 interface Props {
   detectedCliCount: number;
   runtimeWarning?: string | null;
-  onOpenSetup: (journeyId?: string) => void;
   onDismiss: () => void;
 }
 
@@ -18,7 +17,6 @@ const DEFAULT_QUICKSTARTS = [
 export const WindowsOnboardingBanner: React.FC<Props> = ({
   detectedCliCount,
   runtimeWarning,
-  onOpenSetup,
   onDismiss,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -58,9 +56,6 @@ export const WindowsOnboardingBanner: React.FC<Props> = ({
         <div className="win-onboard-actions">
           <button type="button" className="btn btn-sm" onClick={() => setExpanded((v) => !v)}>
             {expanded ? 'Hide Commands' : 'Install Commands'}
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenSetup('first-run')}>
-            3-Step Setup <ArrowRight size={12} aria-hidden={true} />
           </button>
           <button type="button" className="icon-btn" style={{ width: 26, height: 26 }} onClick={onDismiss} aria-label="Dismiss onboarding banner">
             <X size={13} />

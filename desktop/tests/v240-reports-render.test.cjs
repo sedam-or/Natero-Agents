@@ -49,6 +49,7 @@ test('report: waiting for a decision means naming it, and publishing again repla
   const { validateExecutiveReport, addReport } = require('../electron/orchestration/milestone-engine.cjs');
   const base = { trigger: 'sprint_review', title: 'Iklan Desember', verdict: 'needs_human_decision', executive_summary: 'x', author_agent: 'CEO Lead' };
   assert.match(validateExecutiveReport(base).error, /does not say which/);
+  for (const verdict of [undefined, 'Approve ']) assert.match(validateExecutiveReport({ ...base, verdict }).error, /does not say which/);
   const first = validateExecutiveReport({ ...base, decisions_needed: ['Pindahkan budget?'] }).report;
   const second = validateExecutiveReport({ ...base, title: 'iklan desember', decisions_needed: ['Pindahkan budget?', 'Jeda video?'] }).report;
   assert.deepEqual(addReport([first], second).map((r) => r.id), [second.id]);

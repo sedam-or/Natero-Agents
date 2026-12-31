@@ -32,9 +32,7 @@ It needs no account and sends no telemetry. The CLIs talk to their own providers
 | :---: | :---: |
 | ![A proposed team with its tickets](docs/assets/natero-v230-proposal.webp) | ![A ticket with its changed files and the approve button](docs/assets/natero-v230-review.webp) |
 
-| Preview | 3D office |
-| :---: | :---: |
-| ![The finished page in Preview Studio](docs/assets/natero-v230-preview.webp) | ![The agents of a project in the 3D office](docs/assets/natero-v230-office.webp) |
+![The finished page in Preview Studio](docs/assets/natero-v230-preview.webp)
 
 ## Install
 

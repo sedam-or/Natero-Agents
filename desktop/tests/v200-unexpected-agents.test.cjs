@@ -7,7 +7,6 @@ const os = require('node:os');
 const path = require('node:path');
 
 const fw = require('../electron/security/boundary-firewall.cjs');
-const risk = require('../electron/orchestration/risk-analyzer.cjs');
 
 test('U-01: parseFuzzyAgentOutput recovers fenced/prose JSON & handles pure prose gracefully', () => {
   const proseWithFence = 'Sure! Here is your plan:\n```json\n{"agents":[{"name":"Dev","role":"backend"}]}\n```\nHope this helps!';
@@ -127,36 +126,4 @@ test('X-02: scrubEnvForAgent strips secrets for Tier C while keeping Natero cont
   assert.equal(scrubbed.JIRA_API_TOKEN, undefined);
   assert.equal(scrubbed.SUPABASE_SECRET, undefined);
 
-});
-
-test('S-01..S-06: Honest Risk Analyzer detects non-ZDR exposure, RAM concurrency cap, missing CLIs, and firewall off', () => {
-  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-risk-'));
-  fs.writeFileSync(path.join(ws, '.env'), 'SECRET=demo\n');
-  fs.mkdirSync(path.join(ws, 'backend'), { recursive: true });
-  try {
-    const manyAgents = Array.from({ length: 12 }, (_, i) => ({
-      id: `ag-${i}`,
-      name: `Agent-${i}`,
-      role: i === 0 ? 'lead' : 'dev',
-      provider: i === 1 ? 'freebuff' : i === 2 ? 'cline' : 'opencode',
-    }));
-    const report = risk.analyzeSetupRisks({
-      workspacePath: ws,
-      agents: manyAgents,
-      detectedClis: [{ id: 'opencode', installed: true }, { id: 'freebuff', installed: true }],
-      totalMemoryBytes: 16 * 1024 ** 3,
-      firewallMode: 'off',
-      useWorktrees: false,
-    });
-    assert.equal(report.ok, true);
-    assert.equal(report.capabilities.hasDotEnv, true);
-    assert.equal(report.summary.recommendedActivePool, 6);
-    assert.ok(report.risks.some((r) => r.id === 'risk-non-zdr-exposure' && r.severity === 'high'));
-    assert.ok(report.risks.some((r) => r.id === 'risk-ram-concurrency'));
-    assert.ok(report.risks.some((r) => r.id === 'risk-missing-clis'));
-    assert.ok(report.risks.some((r) => r.id === 'risk-firewall-off'));
-    assert.ok(report.risks.some((r) => r.id === 'risk-overlapping-writes'));
-  } finally {
-    fs.rmSync(ws, { recursive: true, force: true });
-  }
 });

@@ -18,7 +18,6 @@ This checklist tracks security verification, rollback drills, launch hygiene, an
 | --- | --- | --- |
 | Core Security, Atomic State & IPC | `desktop/tests/core-security.test.cjs` | Automated (`pass`) |
 | 26-CLI Runtime, Secret Brokers & Injection Guard | `desktop/tests/m2-foundation.test.cjs`, `m2-runtime.test.cjs` | Automated (`pass`) |
-| Multi-Workspace, Single CEO Copilot & MCP Ports | `desktop/tests/m3-domain.test.cjs`, `m3-mcp-ports.test.cjs` | Automated (`pass`) |
 | Anti-Yes-Man, Anti-Rot & decisions | `desktop/tests/m4-anti-bias.test.cjs` | Automated (`pass`) |
 | Linux `.AppImage` & Windows `.exe` ConPTY + Office | `desktop/tests/os-profile.test.cjs`, `m5-windows-office.test.cjs` | Automated (`pass`) |
 | Tailscale Bridge, Android Shell, Jira QA & Trackers | `desktop/tests/m6-remote-qa.test.cjs` | Automated (`pass`) |

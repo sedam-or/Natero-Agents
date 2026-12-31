@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Paperclip, Send } from 'lucide-react';
 import { AttachmentList, useAttachments } from '../files/attachments';
 
