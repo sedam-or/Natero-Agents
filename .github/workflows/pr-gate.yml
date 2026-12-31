@@ -157,10 +157,29 @@ jobs:
           path: desktop/dist
           retention-days: 3
 
+  core-on-windows:
+    name: Data, Runs & Messages on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: 50 kills while saving, 500 messages, stop all, runs and recovery
+        run: node --test tests/v300-core.test.cjs tests/v230-state-and-runs.test.cjs
+
   pr-gate-summary:
     name: pr-gate-summary
     if: always()
-    needs: [commitlint, policy-and-license, syntax-python, desktop-check-and-build]
+    needs: [commitlint, policy-and-license, syntax-python, desktop-check-and-build, core-on-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -171,11 +190,13 @@ jobs:
           echo "policy-and-license=${{ needs.policy-and-license.result }}"
           echo "syntax-python=${{ needs.syntax-python.result }}"
           echo "desktop-check-and-build=${{ needs.desktop-check-and-build.result }}"
+          echo "core-on-windows=${{ needs.core-on-windows.result }}"
           for r in \
             "${{ needs.commitlint.result }}" \
             "${{ needs.policy-and-license.result }}" \
             "${{ needs.syntax-python.result }}" \
-            "${{ needs.desktop-check-and-build.result }}"; do
+            "${{ needs.desktop-check-and-build.result }}" \
+            "${{ needs.core-on-windows.result }}"; do
             if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
               echo "PR gate failed due to upstream status: $r"
               exit 1
@@ -183,7 +204,8 @@ jobs:
           done
           if [ "${{ needs.policy-and-license.result }}" != "success" ] || \
              [ "${{ needs.syntax-python.result }}" != "success" ] || \
-             [ "${{ needs.desktop-check-and-build.result }}" != "success" ]; then
+             [ "${{ needs.desktop-check-and-build.result }}" != "success" ] || \
+             [ "${{ needs.core-on-windows.result }}" != "success" ]; then
             echo "Mandatory PR gate job was skipped or failed."
             exit 1
           fi

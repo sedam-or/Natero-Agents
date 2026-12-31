@@ -17,6 +17,7 @@ const api = {
   ptyStart: (payload) => ipcRenderer.invoke('pty:start', payload),
   ptyWrite: (payload) => ipcRenderer.invoke('pty:write', payload),
   ptyResize: (payload) => ipcRenderer.invoke('pty:resize', payload),
+  ptyStopAll: () => ipcRenderer.invoke('pty:stopAll'),
   ptyStop: (agentId) => ipcRenderer.invoke('pty:stop', agentId),
   ptyBuffer: (agentId) => ipcRenderer.invoke('pty:buffer', agentId),
   ptyStatuses: () => ipcRenderer.invoke('pty:statuses'),
@@ -157,6 +158,21 @@ const api = {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('pty:state', handler);
     return () => ipcRenderer.removeListener('pty:state', handler);
+  },
+  messages: {
+    problems: (roomId) => ipcRenderer.invoke('messages:problems', roomId),
+    retry: (id) => ipcRenderer.invoke('messages:retry', id),
+    dismiss: (id) => ipcRenderer.invoke('messages:dismiss', id),
+    onChanged: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on('messages:changed', handler);
+      return () => ipcRenderer.removeListener('messages:changed', handler);
+    },
+  },
+  onNotice: (cb) => {
+    const handler = (_e, text) => cb(text);
+    ipcRenderer.on('app:notice', handler);
+    return () => ipcRenderer.removeListener('app:notice', handler);
   },
   onStateChanged: (cb) => {
     const handler = (_e, state) => cb(state);

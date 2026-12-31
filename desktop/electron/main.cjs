@@ -61,6 +61,8 @@ const agentManifest = require('./orchestration/agent-manifest.cjs');
 const worktreeManager = require('./orchestration/worktree-manager.cjs');
 const roleImport = require('./orchestration/role-import.cjs');
 const { createRunLog, actionKey } = require('./orchestration/run-log.cjs');
+const { createOutbox } = require('./orchestration/outbox.cjs');
+const { treeOf, endTree } = require('./platform/process-tree.cjs');
 const { requestApproval, decideApproval } = require('./security/approvals.cjs');
 const sharedContext = require('./orchestration/shared-context.cjs');
 const milestoneEngine = require('./orchestration/milestone-engine.cjs');
@@ -498,7 +500,8 @@ const stateStore = createStateStore({
   },
 });
 
-const runLog = createRunLog({ dir: path.join(DATA_DIR, 'runs') });
+const runLog = createRunLog({ db: () => stateStore.database() });
+const outbox = createOutbox({ db: () => stateStore.database() });
 // Actions an agent performs through Natero that must not happen twice after a resume.
 const LOGGED_ACTIONS = new Map([
   ['/agents', 'Added an agent'],
@@ -574,6 +577,7 @@ function listInterruptedRuns(room) {
       agentId: run.agentId,
       agentName: run.agentName,
       lastAt: run.lastAt,
+      reason: run.reason,
       done: run.actions.filter((a) => a.done && a.code < 400).map((a) => a.label),
       uncertain: run.actions.filter((a) => !a.done).map((a) => a.label),
     }));
@@ -641,6 +645,9 @@ async function deliverTicketWork(room, agent, ticketId, prompt) {
   const session = ptySessions.get(agent.id);
   if (!session || session.status !== 'running') throw new Error(`${agent.name} was stopped before the work reached it.`);
   if (!needsOtherFolder(room, agent, session, ticketId)) {
+    const limit = runLimit(room, agent, ticketId);
+    if (limit.blocked) throw new Error(limit.blocked);
+    if (limit.warning) sendToRenderer('app:notice', limit.warning);
     const res = await enqueueWarmDelivery(agent.id, session, prompt, { noEnter: false });
     trackRun(session, room, agent, { ticketId, prompt });
     return res;
@@ -2067,7 +2074,30 @@ function waitForSessionTuiReady(agentId, session, timeoutMs = 15000) {
 /**
  * Enqueue a serialized warm-start prompt delivery for a running PTY session.
  */
+/** Writes down what is about to be sent. A shell is left out: its commands must never run later. */
+function noteMessage(session, agentId, text) {
+  if (session?.provider === 'shell') return null;
+  try {
+    return outbox.add(session.roomId, agentId, text);
+  } catch (err) {
+    console.error(`[Natero] The message could not be saved: ${err.message}`);
+    return null;
+  }
+}
+
+function settleMessage(id, error = null) {
+  if (!id) return;
+  try {
+    if (error) outbox.failed(id, error);
+    else outbox.delivered(id);
+  } catch (err) {
+    console.error(`[Natero] The message status could not be saved: ${err.message}`);
+  }
+  sendToRenderer('messages:changed', null);
+}
+
 function enqueueWarmDelivery(agentId, session, text, opts = {}) {
+  const messageId = opts.messageId ?? (opts.raw ? null : noteMessage(session, agentId, text));
   const run = async () => {
     await waitForSessionTuiReady(agentId, session, opts.timeoutMs || 15000);
     // Enter would answer a permission question that is open, so the message waits for the user's answer.
@@ -2084,6 +2114,8 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
     // appeared, types it once more if not, and otherwise says that it did not arrive.
     for (let left = useRaw ? 0 : 1; ; left -= 1) {
       session.tap = '';
+      // Removed by the user, or already sent: it must not be typed.
+      if (messageId && left === 1 && !outbox.sending(messageId)) return { delivered: false };
       if (!writeAgentPty(agentId, payload)) throw new Error('Failed to write prompt to target agent PTY');
       if (useRaw) break;
       const until = Date.now() + 6000;
@@ -2113,7 +2145,16 @@ function enqueueWarmDelivery(agentId, session, text, opts = {}) {
     return { delivered: true };
   };
 
-  const next = session.deliveryChain.then(run, run);
+  const next = session.deliveryChain.then(run, run).then(
+    (res) => {
+      settleMessage(messageId);
+      return res;
+    },
+    (err) => {
+      settleMessage(messageId, err.message);
+      throw err;
+    }
+  );
   session.deliveryChain = next.catch((err) => console.warn(`[Natero] Message not delivered: ${err.message}`));
   // The sender is not kept waiting for a person.
   return session.asking ? Promise.resolve({ delivered: false, queued: true }) : next;
@@ -2132,13 +2173,18 @@ async function deliverMessage(room, agent, text, opts = {}) {
   if (!started.ok || !message) return started;
   const session = ptySessions.get(agent.id);
   if (!session || session.status !== 'running') return { ok: false, error: `${agent.name} could not be started.` };
+  let firstId = null;
   try {
     if (wasRunning || session.provider === 'shell') {
       await enqueueWarmDelivery(agent.id, session, message, { raw: session.provider === 'shell' });
     } else if (session.firstDelivery) {
+      // The first message travels with the start of the CLI.
+      firstId = noteMessage(session, agent.id, message);
       await session.firstDelivery;
+      settleMessage(firstId);
     }
   } catch (err) {
+    settleMessage(firstId, err.message);
     return { ...started, ok: false, error: err.message };
   }
   return { ...started, wasRunning };
@@ -2187,6 +2233,10 @@ function startAgentPty(room, agent, opts = {}) {
       };
     }
   }
+
+  const limit = opts.resumeRunId ? { blocked: null, warning: null } : runLimit(liveRoom, liveAgent, opts.ticketId);
+  if (limit.blocked) return { ok: false, error: limit.blocked };
+  if (limit.warning) sendToRenderer('app:notice', limit.warning);
 
   // Fail closed when workspace_path is missing or invalid (never fall back to $HOME or DATA_DIR)
   let cwd = resolveValidWorkspacePath(liveRoom);
@@ -2507,6 +2557,14 @@ function startAgentPty(room, agent, opts = {}) {
 
   ptySessions.set(liveAgent.id, session);
   emitPtyState(liveAgent.id, session);
+  // What was still waiting when Natero last closed goes out now.
+  if (session.provider !== 'shell') {
+    for (const waiting of outbox.held(liveAgent.id)) {
+      enqueueWarmDelivery(liveAgent.id, session, waiting.text, { messageId: waiting.id }).catch((err) =>
+        console.warn(`[Natero] Waiting message not delivered: ${err.message}`)
+      );
+    }
+  }
 
   const resetPrefix = shouldRestart ? '\x1b[0m\x1b[?1049l\x1b[?25h\x1b[2J\x1b[H' : '';
   const resumeTag = resumeSessionId ? ` \x1b[32m[resuming ${resumeSessionId.slice(0, 8)}]\x1b[0m` : '';
@@ -2641,6 +2699,9 @@ function startAgentPty(room, agent, opts = {}) {
         session.status = session.stopping ? 'stopped' : msg.code === 0 && !msg.signal ? 'finished' : 'failed';
         // A crash of the CLI leaves the run open, so the user is offered to continue it.
         if (session.status === 'finished') endSessionRun(session, 'finished');
+        else if (session.status === 'failed' && session.runId) {
+          runLog.setStatus(session.roomId, session.runId, 'disconnected', `The CLI stopped with code ${msg.code}.`);
+        }
         const exitBanner = `\r\n\x1b[0m\x1b[?25h\x1b[38;5;244m[Process exited with code ${msg.code}${msg.signal ? ` (signal ${msg.signal})` : ''}]\x1b[0m\r\n`;
         const exitSeq = appendSessionBuffer(session, exitBanner);
         sendToRenderer('pty:data', { agentId: liveAgent.id, data: exitBanner, seq: exitSeq });
@@ -2750,6 +2811,36 @@ function markStarted(roomId, ticketId) {
   }
 }
 
+/** The ticket's worker runs it. Any other agent that is given it is checking or helping. */
+function runKind(room, agent, ticketId) {
+  const task = sharedContext.findTask(room, ticketId);
+  return task?.assigned_agent_id && task.assigned_agent_id !== agent.id ? 'check' : 'work';
+}
+
+/** Why this agent may not get another run, or null. Continuing an open run is always allowed. */
+function runLimit(room, agent, ticketId) {
+  if (!ticketId || runLog.openRunOf(room.id, agent.id, ticketId)) return { blocked: null, warning: null };
+  return runLog.usage(room.id, ticketId, room.run_limits);
+}
+
+/** Keeps the status of each live run in step with what its terminal shows. */
+function syncRunStatuses() {
+  for (const session of ptySessions.values()) {
+    if (!session.runId || session.status !== 'running' || session.stopping) continue;
+    const activity = sessionActivity(session);
+    if (activity === 'starting') continue;
+    const [status, reason] =
+      activity === 'needs-you' ? ['needs_user', 'The agent asks for your permission.']
+      : activity === 'quota' ? ['waiting_quota', String(session.quota || 'The CLI has no quota left.')]
+      : ['running', ''];
+    try {
+      runLog.setStatus(session.roomId, session.runId, status, reason);
+    } catch (err) {
+      console.warn(`[Natero] Run status not saved: ${err.message}`);
+    }
+  }
+}
+
 function trackRun(session, room, agent, { ticketId, prompt = '', resumeRunId = null }) {
   if (!ticketId) return;
   markStarted(room.id, ticketId);
@@ -2758,7 +2849,7 @@ function trackRun(session, room, agent, { ticketId, prompt = '', resumeRunId = n
       session.runId = resumeRunId;
       return;
     }
-    session.runId = runLog.start({ roomId: room.id, agentId: agent.id, agentName: agent.name, ticketId, prompt });
+    session.runId = runLog.start({ roomId: room.id, agentId: agent.id, agentName: agent.name, ticketId, prompt, kind: runKind(room, agent, ticketId) });
   } catch (err) {
     console.error(`[Natero] Run log unavailable: ${err.message}`);
   }
@@ -4569,7 +4660,7 @@ handleIpc('runs:interrupted', (_e, roomId) => {
 handleIpc('runs:resume', (_e, payload) => {
   const room = (loadState().rooms || []).find((r) => r.id === payload?.roomId);
   const run = room ? runLog.get(room.id, payload.runId) : null;
-  if (!run || run.status !== 'open') return { ok: false, error: 'This run can no longer be continued.' };
+  if (!run || !run.open) return { ok: false, error: 'This run can no longer be continued.' };
   const agent = (room.agents || []).find((a) => a.id === run.agentId);
   if (!agent) return { ok: false, error: 'The agent of this run was removed.' };
   const live = ptySessions.get(agent.id);
@@ -4583,6 +4674,17 @@ handleIpc('runs:resume', (_e, payload) => {
   });
 });
 handleIpc('runs:dismiss', (_e, payload) => ({ ok: runLog.end(payload?.roomId, payload?.runId, 'dismissed') }));
+handleIpc('messages:problems', (_e, roomId) => outbox.problems(String(roomId || '')));
+handleIpc('messages:dismiss', (_e, id) => ({ ok: outbox.remove(String(id || '')) }));
+handleIpc('messages:retry', async (_e, id) => {
+  const message = outbox.get(String(id || ''));
+  if (!message || message.status !== 'failed') return { ok: false, error: 'This message is no longer waiting.' };
+  const room = (loadState().rooms || []).find((r) => r.id === message.roomId);
+  const agent = (room?.agents || []).find((a) => a.id === message.agentId);
+  if (!agent) return { ok: false, error: 'The agent of this message was removed.' };
+  outbox.remove(message.id);
+  return deliverMessage(room, agent, message.text);
+});
 handleIpc('roles:scan', (_e, roomId) => {
   const room = (loadState().rooms || []).find((r) => r.id === roomId);
   if (!room) return { ok: false, error: 'Room not found.' };
@@ -4790,6 +4892,21 @@ handleIpc('pty:resize', (_e, { agentId, cols, rows }) => {
 
 handleIpc('pty:stop', (_e, agentId) => {
   return stopAgentPty(agentId);
+});
+
+/** Stops every agent with everything it started, and says how many processes that was. */
+handleIpc('pty:stopAll', async () => {
+  const live = [...ptySessions.entries()].filter(([, s]) => s.status === 'running' || s.status === 'external');
+  let tree = [];
+  try {
+    // Looked up first: once an agent is gone, what it started is no longer linked to it.
+    tree = treeOf(live.map(([, s]) => s.proc?.pid).filter(Boolean));
+  } catch (err) {
+    console.warn(`[Natero] Could not list the running programs: ${err.message}`);
+  }
+  await Promise.all(live.map(([id]) => stopAgentPtyAndWait(id)));
+  const result = await endTree(tree);
+  return { ok: result.left === 0, agents: live.length, ...result };
 });
 
 handleIpc('pty:buffer', (_e, agentId) => {
@@ -6038,6 +6155,13 @@ function cleanupAllSessions() {
 
 app.whenReady().then(async () => {
   stagePersistentRuntime();
+  try {
+    runLog.importLegacy(path.join(DATA_DIR, 'runs'));
+    runLog.disconnectAll();
+    outbox.recover();
+  } catch (err) {
+    console.error(`[Natero] Run log unavailable: ${err.message}`);
+  }
   await startOrchestrationServer();
   // Safe 24h worktree TTL reaper on startup & every 30 min (never deletes dirty/unmerged worktrees)
   const runSafeReaper = () => {
@@ -6079,6 +6203,7 @@ app.whenReady().then(async () => {
     }
   };
   setInterval(watchForStalls, 20_000).unref();
+  setInterval(syncRunStatuses, 3000).unref();
   setTimeout(runSafeReaper, 15_000).unref();
   setInterval(runSafeReaper, 30 * 60 * 1000).unref();
   if (process.env.NATERO_HEADLESS_CTL_TEST === '1') {

@@ -590,6 +590,14 @@ export interface ApprovalRequest {
   expires_at: string | null;
 }
 
+export interface FailedMessage {
+  id: string;
+  agentId: string;
+  text: string;
+  error: string;
+  createdAt: string;
+}
+
 export interface InterruptedRun {
   runId: string;
   ticketId: string;
@@ -597,6 +605,7 @@ export interface InterruptedRun {
   agentId: string;
   agentName: string;
   lastAt: string;
+  reason: string;
   done: string[];
   uncertain: string[];
 }
@@ -699,6 +708,8 @@ export interface NateroAPI {
   }) => Promise<{ ok: boolean; wasRunning?: boolean; error?: string }>;
   ptyWrite: (payload: { agentId: string; data: string }) => Promise<boolean>;
   ptyResize: (payload: { agentId: string; cols: number; rows: number }) => Promise<boolean>;
+  /** Ends every agent and everything it started. `left` is what could not be stopped. */
+  ptyStopAll: () => Promise<{ ok: boolean; agents: number; processes: number; left: number }>;
   ptyStop: (agentId: string) => Promise<boolean>;
   ptyBuffer: (agentId: string) => Promise<{ status: AgentRunStatus; data: string; plain: string; seq?: number }>;
   ptyStatuses: () => Promise<Record<string, AgentRunStatus>>;
@@ -712,6 +723,14 @@ export interface NateroAPI {
   onPtyData: (cb: (payload: { agentId: string; data: string; seq?: number }) => void) => () => void;
   onPtyState: (cb: (payload: PtyStateEvent) => void) => () => void;
   onStateChanged: (cb: (state: AppState) => void) => () => void;
+  messages: {
+    problems: (roomId: string) => Promise<FailedMessage[]>;
+    retry: (id: string) => Promise<{ ok: boolean; error?: string }>;
+    dismiss: (id: string) => Promise<{ ok: boolean; error?: string }>;
+    onChanged: (cb: () => void) => () => void;
+  };
+  /** Something the user should know, like a run limit that is nearly reached. */
+  onNotice: (cb: (text: string) => void) => () => void;
   onAgentDelegation?: (cb: (event: AgentDelegationEvent) => void) => () => void;
   detectIdes?: () => Promise<IdeOption[]>;
   openIde?: (payload: { ideId: string; workspacePath: string }) => Promise<{ ok: boolean; error?: string; ide?: string }>;

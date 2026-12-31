@@ -3,23 +3,25 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { createStateStore } = require('../electron/state/store.cjs');
+const { openDatabase } = require('../electron/state/db.cjs');
+const { tempDir, closes } = require('./fixtures/temp-dir.cjs');
 const { mergeState } = require('../electron/state/merge.cjs');
 const { createRunLog, actionKey } = require('../electron/orchestration/run-log.cjs');
 const { requestApproval, decideApproval, APPROVAL_TTL_MS } = require('../electron/security/approvals.cjs');
 const { scanRoles, applyRoles, parseFrontMatter, resolveProvider, scopesOverlap } = require('../electron/orchestration/role-import.cjs');
 const agentManifest = require('../electron/orchestration/agent-manifest.cjs');
 
-function tempDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natero-v230-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return dir;
+
+/** A run log on its own database file, as a fresh process would open it. */
+function openRunLog(t, dir) {
+  const db = closes(dir, openDatabase(path.join(dir, 'runs.db')));
+  return createRunLog({ db: () => db });
 }
 
-function openStore(dir) {
-  return createStateStore({ dataDir: dir, statePath: path.join(dir, 'state.json'), allowLegacyMigration: () => false });
+function openStore(dir, extra = {}) {
+  return closes(dir, createStateStore({ dataDir: dir, statePath: path.join(dir, 'state.json'), allowLegacyMigration: () => false, ...extra }));
 }
 
 const room = (extra = {}) => ({ id: 'r1', name: 'Demo', agents: [], tasks: [], mail: [], ...extra });
@@ -144,24 +146,70 @@ test('a save based on an unknown version is refused instead of overwriting', (t)
   assert.equal(store.loadState().rooms.length, 1);
 });
 
-test('damaged data offers backups, keeps the damaged file and restores the chosen one', (t) => {
+const DAMAGED = '{"rooms": [';
+const files = (dir, part) => fs.readdirSync(dir).filter((f) => f.includes(part));
+
+test('the data of v2 is moved into the database once and the old file stays as it was', (t) => {
   const dir = tempDir(t);
   const file = path.join(dir, 'state.json');
-  const first = openStore(dir);
+  const v2 = JSON.stringify({ version: 1, active_room_id: 'r1', revision: 7, rooms: [room({ agents: [{ id: 'a1', name: 'Dev' }], tasks: [{ id: 't1' }, { id: 't2' }], notes: ['x'] })] });
+  fs.writeFileSync(file, v2);
+  const store = openStore(dir);
+  const state = store.loadState();
+  assert.deepEqual([state.revision, state.rooms[0].tasks.map((x) => x.id), state.rooms[0].notes], [7, ['t1', 't2'], ['x']]);
+  assert.equal(fs.readFileSync(file, 'utf8'), v2, 'v2.3.0 can still open it');
+  assert.equal(fs.readFileSync(`${file}.v2-backup`, 'utf8'), v2);
+  store.saveState({ ...state, rooms: [room({ tasks: [{ id: 't2' }, { id: 't1' }] })] });
+  store.close();
+  assert.deepEqual(openStore(dir).loadState().rooms[0].tasks.map((x) => x.id), ['t2', 't1'], 'the v2 file is not imported again');
+});
+
+test('a save writes only the rows that changed and counts their versions', (t) => {
+  const store = openStore(tempDir(t));
+  store.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ tasks: [{ id: 't1', title: 'a' }, { id: 't2', title: 'b' }] })] });
+  const state = store.loadState();
+  state.rooms[0].tasks[1].title = 'c';
+  store.saveState(state);
+  const versions = store.database().prepare("SELECT id, version FROM items WHERE kind = 'tasks' ORDER BY pos").all();
+  assert.deepEqual(versions.map((v) => [v.id, v.version]), [['t1', 1], ['t2', 2]]);
+  const empty = store.loadState();
+  empty.rooms = [];
+  store.saveState(empty);
+  assert.equal(store.database().prepare('SELECT COUNT(*) AS n FROM items').get().n, 0);
+});
+
+test('damaged data offers backups, keeps the damaged file and restores the chosen one', (t) => {
+  const dir = tempDir(t);
+  const open = () => openStore(dir, { backupEveryMs: 0 });
+  const first = open();
   first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'One' })] });
   first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'Two' })] });
   assert.throws(() => first.restoreBackup('bak.1'), /Nothing to restore/);
-  fs.writeFileSync(file, '{"rooms": [');
+  first.close();
+  for (const suffix of ['-wal', '-shm']) fs.rmSync(`${first.databasePath}${suffix}`, { force: true });
+  fs.writeFileSync(first.databasePath, DAMAGED);
 
-  const store = openStore(dir);
+  const store = open();
   assert.throws(() => store.loadState(), /corrupted/);
-  assert.equal(fs.readFileSync(file, 'utf8'), '{"rooms": [', 'nothing is replaced before the user chooses');
+  assert.equal(fs.readFileSync(store.databasePath, 'utf8'), DAMAGED, 'nothing is replaced before the user chooses');
   assert.deepEqual(store.listBackups().map((b) => [b.id, b.valid, b.rooms]), [['bak.1', true, 1]]);
   assert.throws(() => store.restoreBackup('../../etc/passwd'), /Unknown backup/);
   store.restoreBackup('bak.1');
   assert.equal(store.loadState().rooms[0].name, 'One');
-  assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.corrupt.')).length, 1);
+  assert.equal(files(dir, '.corrupt.').length, 1);
   store.saveState({ ...store.loadState(), active_room_id: null });
+});
+
+test('a damaged v2 file is kept and the app can start empty', (t) => {
+  const dir = tempDir(t);
+  fs.writeFileSync(path.join(dir, 'state.json'), DAMAGED);
+  const store = openStore(dir);
+  assert.throws(() => store.loadState(), /corrupted/);
+  assert.deepEqual(store.listBackups(), []);
+  store.startEmpty();
+  assert.deepEqual(store.loadState().rooms, []);
+  assert.equal(fs.readFileSync(path.join(dir, 'state.json.replaced'), 'utf8'), DAMAGED);
+  assert.equal(files(dir, '.corrupt.').length, 1);
 });
 
 test('a ticket survives sudden death and finished actions are answered, not repeated', (t) => {
@@ -169,17 +217,16 @@ test('a ticket survives sudden death and finished actions are answered, not repe
   const key = actionKey('POST', '/tasks', { title: 'New', a: 1 });
   assert.equal(key, actionKey('POST', '/tasks', { a: 1, title: 'New' }));
 
-  const before = createRunLog({ dir });
+  const before = openRunLog(t, dir);
   const runId = before.start({ roomId: 'r1', agentId: 'a1', agentName: 'Dev', ticketId: 'DEM-S1-01', prompt: 'Build it' });
   const done = before.beginAction('r1', runId, { key, label: 'Added a ticket: New' });
   before.finishAction('r1', runId, done.actionId, 201, { ok: true, task: { id: 't9' } });
   const failed = before.beginAction('r1', runId, { key: 'k-failed', label: 'Sent mail: x' });
   before.finishAction('r1', runId, failed.actionId, 400, { ok: false });
   before.beginAction('r1', runId, { key: 'k-open', label: 'Handed over a ticket: DEM-S1-01' });
-  // The process dies here, in the middle of writing a line.
-  fs.appendFileSync(path.join(dir, 'r1.jsonl'), '{"v":1,"type":"action.do');
-
-  const after = createRunLog({ dir });
+  // The process dies here.
+  const after = openRunLog(t, dir);
+  assert.equal(after.disconnectAll(), 1);
   const [run] = after.openRuns('r1');
   assert.equal(run.runId, runId);
   const brief = after.buildResumeBrief(run);
@@ -194,15 +241,73 @@ test('a ticket survives sudden death and finished actions are answered, not repe
   assert.equal(after.beginAction('r1', runId, { key: 'k-failed', label: 'x' }).state, 'run');
 
   after.end('r1', runId, 'handed_off');
-  assert.equal(createRunLog({ dir }).openRuns('r1').length, 0);
+  assert.equal(openRunLog(t, dir).openRuns('r1').length, 0);
 });
 
 test('a new run of the same agent replaces its older open run', (t) => {
-  const log = createRunLog({ dir: tempDir(t) });
+  const log = openRunLog(t, tempDir(t));
   const a = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
   const b = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-2' });
   assert.deepEqual(log.openRuns('r1').map((r) => r.runId), [b]);
-  assert.equal(log.get('r1', a).status, 'superseded');
+  assert.deepEqual([log.get('r1', a).status, log.get('r1', a).reason], ['cancelled', 'superseded']);
+});
+
+test('asking twice gives one run, a ticket has one worker, and a check does not replace it', (t) => {
+  const log = openRunLog(t, tempDir(t));
+  const ask = () => log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
+  assert.equal(new Set(Array.from({ length: 20 }, ask)).size, 1);
+  const check = log.start({ roomId: 'r1', agentId: 'qa', ticketId: 'T-1', kind: 'check' });
+  assert.equal(log.openRuns('r1').length, 2);
+  const next = log.start({ roomId: 'r1', agentId: 'a2', ticketId: 'T-1' });
+  assert.deepEqual(log.openRuns('r1').map((r) => r.runId).sort(), [check, next].sort());
+});
+
+test('each status carries its reason and its time, and overdue runs are marked', (t) => {
+  let clock = Date.parse('2026-12-31T00:00:00Z');
+  const dir = tempDir(t);
+  const db = closes(dir, openDatabase(path.join(dir, 'runs.db')));
+  const log = createRunLog({ db: () => db, now: () => new Date(clock).toISOString() });
+  const id = log.start({ roomId: 'r1', agentId: 'a1', ticketId: 'T-1' });
+  clock += 4 * 60_000;
+  assert.equal(log.get('r1', id).overdue, true, 'it never started');
+  for (const [status, reason] of [['running', ''], ['needs_user', 'asks'], ['waiting_quota', 'no quota'], ['disconnected', 'gone']]) {
+    assert.equal(log.setStatus('r1', id, status, reason), true);
+    const run = log.get('r1', id);
+    assert.deepEqual([run.status, run.reason, run.overdue, run.open], [status, reason, false, true]);
+  }
+  assert.throws(() => log.setStatus('r1', id, 'done'), /not the status of an open run/);
+  assert.equal(log.end('r1', id, 'failed'), true);
+  assert.equal(log.setStatus('r1', id, 'running'), false, 'a closed run stays closed');
+});
+
+test('the run limit warns at 80 percent and stops only the ticket that reached it', (t) => {
+  const log = openRunLog(t, tempDir(t));
+  const limits = { perTicket: 5, perDay: 100 };
+  for (let i = 0; i < 4; i += 1) log.end('r1', log.start({ roomId: 'r1', agentId: `a${i}`, ticketId: 'T-1' }), 'finished');
+  assert.match(log.usage('r1', 'T-1', limits).warning, /4 of 5/);
+  log.start({ roomId: 'r1', agentId: 'a9', ticketId: 'T-1' });
+  assert.match(log.usage('r1', 'T-1', limits).blocked, /ticket T-1 is reached/);
+  assert.equal(log.usage('r1', 'T-2', limits).blocked, null);
+  assert.match(log.usage('r1', 'T-2', { perDay: 5 }).blocked, /24 hours/);
+});
+
+test('open runs of v2.3.0 are taken over once', (t) => {
+  const dir = tempDir(t);
+  const runs = path.join(dir, 'runs');
+  fs.mkdirSync(runs);
+  const line = (ev) => `${JSON.stringify(ev)}\n`;
+  fs.writeFileSync(path.join(runs, 'r1.jsonl'),
+    line({ type: 'run.started', at: '2026-12-30T00:00:00.000Z', runId: 'old-1', roomId: 'r1', agentId: 'a1', ticketId: 'T-1', prompt: 'x' }) +
+    line({ type: 'action.started', runId: 'old-1', actionId: 'ac1', key: 'k', label: 'Added a ticket' }) +
+    line({ type: 'action.done', runId: 'old-1', actionId: 'ac1', code: 201, result: { ok: true } }) +
+    line({ type: 'run.started', runId: 'old-2', roomId: 'r1', agentId: 'a2', ticketId: 'T-2' }) +
+    line({ type: 'run.ended', runId: 'old-2', status: 'finished' }) + '{"type":"act');
+  const log = openRunLog(t, dir);
+  assert.equal(log.importLegacy(runs), 1);
+  const [run] = log.openRuns('r1');
+  assert.deepEqual([run.runId, run.status, run.actions.length, run.actions[0].done], ['old-1', 'disconnected', 1, true]);
+  assert.equal(log.importLegacy(runs), 0);
+  assert.equal(log.importLegacy(path.join(dir, 'none')), 0);
 });
 
 test('an approval covers one action, one agent, once, for a limited time', () => {
