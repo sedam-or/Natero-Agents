@@ -88,3 +88,11 @@ test('the eight divisions show their open work and what needs attention', async 
   assert.deepEqual(by.legal, ['open', 1, 'business']);
   assert.deepEqual(by.support, ['quiet', 0, 'business']);
 });
+
+test('a ticket is merged only after approval, and never with a failed check', () => {
+  const { mergeRefusal } = require('../electron/orchestration/divisions.cjs');
+  assert.match(mergeRefusal(undefined), /no longer/);
+  assert.match(mergeRefusal(task(1, 'review')), /Approve/);
+  assert.match(mergeRefusal(task(1, 'done', { checks: [{ id: 'qa', status: 'failed' }] })), /QA test/);
+  assert.equal(mergeRefusal(task(1, 'done', { checks: [{ id: 'qa', status: 'passed' }] })), null);
+});

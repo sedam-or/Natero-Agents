@@ -7,6 +7,7 @@ export const en = {
   decision: {
     permission: (agent: string, what: string) => `${agent} wants to ${what}`,
     permissionDetail: (reason: string) => `${reason || 'No reason given'} · A yes counts once, for 15 minutes.`,
+    route: (route: string, cost?: string) => `${route ? ` · Through ${route}.` : ''}${cost ? ` Cost: ${cost}.` : ''}`,
     terminal: (agent: string) => `${agent} is asking for permission`,
     terminalDetail: 'Work is paused until you answer in its terminal.',
     quota: (agent: string) => `${agent} ran out of quota`,

@@ -172,6 +172,14 @@ function recordCheck(room, task, input, agent, now = new Date().toISOString()) {
   return { ok: true, task, open: openChecks(task).map((c) => c.id) };
 }
 
+/** Why a ticket may not go into the project folder yet, or null (R-31). */
+function mergeRefusal(task) {
+  if (!task) return 'This ticket is no longer on the board.';
+  if (task.status !== 'done') return 'Approve this ticket before you merge it.';
+  const failed = (task.checks || []).find((c) => c.status === 'failed');
+  return failed ? `The ${CHECKS[failed.id]?.label || failed.id} check did not pass.` : null;
+}
+
 /** Refuses review until the checks are there. The user can always decide otherwise in the app. */
 /** After a passed check: who has to know, so a ticket with several checks does not stop after the first. */
 function afterPass(room, task, checkedBy) {
@@ -221,4 +229,4 @@ function briefLines(agent, task = null) {
 
 const view = () => DIVISIONS.map(({ match, ...d }) => ({ ...d, match: match.source }));
 
-module.exports = { DIVISIONS, CHECKS, divisionFor, checksFor, openChecks, checkersFor, recordCheck, afterPass, gate, briefLines, view };
+module.exports = { DIVISIONS, CHECKS, divisionFor, checksFor, openChecks, checkersFor, recordCheck, afterPass, gate, briefLines, view, mergeRefusal };

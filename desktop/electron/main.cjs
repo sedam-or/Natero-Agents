@@ -5712,10 +5712,10 @@ handleIpc('orchestration:mergeTickets', (_e, payload) => {
   const merged = [];
   const files = new Set();
   for (const ticketId of Array.isArray(payload.ticketIds) ? payload.ticketIds : []) {
-    const res = worktreeManager.mergeTicketIntoProject(room.workspace_path, {
-      ticketId,
-      title: sharedContext.findTask(room, ticketId)?.title,
-    });
+    const task = sharedContext.findTask(room, ticketId);
+    const refusal = divisions.mergeRefusal(task);
+    if (refusal) return { ok: false, merged, files: [...files], error: `${ticketId}: ${refusal}` };
+    const res = worktreeManager.mergeTicketIntoProject(room.workspace_path, { ticketId, title: task.title });
     // Later tickets may build on this one, so the first problem stops the rest.
     if (!res.ok) return { ok: false, merged, files: [...files], error: `${ticketId}: ${res.error.message}` };
     merged.push(ticketId);

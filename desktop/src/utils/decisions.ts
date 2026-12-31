@@ -46,7 +46,8 @@ export function decisions(room: Room, input: DecisionInput = {}): Decision[] {
   for (const a of room.approvals ?? []) {
     if (a.status !== 'pending') continue;
     const what = a.details ? `run “${a.details.tool}” on ${a.details.connection}` : `${a.action} on ${a.target}`;
-    add('permission', 1, a.id, t.permission(a.agent_name, what), t.permissionDetail(a.reason), a.created_at, a.details?.args);
+    const route = a.details ? t.route(a.details.route, a.details.cost) : '';
+    add('permission', 1, a.id, t.permission(a.agent_name, what), `${t.permissionDetail(a.reason)}${route}`, a.created_at, a.details?.args);
   }
   for (const agent of room.agents) {
     const state = input.activity?.[agent.id];
@@ -68,7 +69,7 @@ export function decisions(room: Room, input: DecisionInput = {}): Decision[] {
       if (failed) add('check', 2, task.id, t.failedCheck(ref, failed.id), clip(failed.note || task.title), failed.at || task.updated_at);
     }
     if (task.status === 'review' && !failed) add('review', 3, task.id, t.review(ref), task.title, task.updated_at);
-    if (task.status === 'done' && input.unmerged?.includes(ref)) add('merge', 3, task.id, t.merge(ref), t.mergeDetail, task.updated_at);
+    if (task.status === 'done' && !failed && input.unmerged?.includes(ref)) add('merge', 3, task.id, t.merge(ref), t.mergeDetail, task.updated_at);
   }
   for (const limit of input.limited ?? []) {
     const task = room.tasks.find((x) => ticketRef(x) === limit.ticketId);
