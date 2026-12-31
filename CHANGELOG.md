@@ -33,6 +33,8 @@ First stage of the v3 rebuild.
 
 ### Fixed
 
+- An agent whose ticket is finished goes back to the project folder for new work, so the result no longer ends up in the old ticket's folder.
+
 - Antigravity agents can no longer change the Git hooks or Git settings of a project.
 
 - An agent stopped by Antigravity's quota dialog is now reported as out of quota instead of looking busy.

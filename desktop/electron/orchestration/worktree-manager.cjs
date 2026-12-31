@@ -522,6 +522,13 @@ function ticketChanges(repoPath, { ticketId, title = '', maxChars = 60_000 }) {
   }
 }
 
+/** The ticket whose own folder this is, or null for any other folder. */
+function ticketOfFolder(repoPath, folder) {
+  if (!repoPath || !folder) return null;
+  const rel = path.relative(path.join(path.resolve(repoPath), '.worktrees'), path.resolve(folder));
+  return !rel || rel.startsWith('..') || path.isAbsolute(rel) ? null : rel.split(path.sep)[0];
+}
+
 /** Tickets whose work is not in the project folder yet. */
 function unmergedTickets(repoPath) {
   const repoCheck = checkGitRepoReady(repoPath);
@@ -589,6 +596,7 @@ function removeWorktreeForTask(repoPath, { ticketId, force = false } = {}) {
 }
 
 module.exports = {
+  ticketOfFolder,
   DEFAULT_TTL_HOURS,
   commitTicketWork,
   pullDependencies,

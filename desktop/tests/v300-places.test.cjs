@@ -118,3 +118,14 @@ test('divisions have limits that code enforces, and actions call for checks', ()
   assert.deepEqual(d.addChecksForAction({}, 'stripe__refund_payment'), ['qa', 'security']);
   assert.deepEqual(d.addChecksForAction({}, 'repo__list_files'), []);
 });
+
+test('a ticket folder is recognized as one', () => {
+  const path = require('node:path');
+  const { ticketOfFolder } = require('../electron/orchestration/worktree-manager.cjs');
+  const repo = path.resolve('project');
+  assert.equal(ticketOfFolder(repo, path.join(repo, '.worktrees', 'KS-S1-01')), 'KS-S1-01');
+  assert.equal(ticketOfFolder(repo, path.join(repo, '.worktrees', 'KS-S1-01', 'src')), 'KS-S1-01');
+  assert.equal(ticketOfFolder(repo, repo), null);
+  assert.equal(ticketOfFolder(repo, path.join(repo, '.worktrees')), null);
+  assert.equal(ticketOfFolder(repo, path.resolve('other')), null);
+});

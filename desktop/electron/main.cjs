@@ -633,7 +633,14 @@ const sessionActivity = (s) =>
 
 /** Whether this running agent sits in another folder than the ticket it is given. */
 function needsOtherFolder(room, agent, session, ticketId) {
-  if (!ticketId || !worksInTickets(agent) || session.provider === 'shell') return false;
+  if (!worksInTickets(agent) || session.provider === 'shell') return false;
+  if (!ticketId) {
+    // Work without a ticket does not belong in the folder of a finished one, where nobody would find it.
+    const old = worktreeManager.ticketOfFolder(room.workspace_path, session.cwd);
+    if (!old) return false;
+    const task = sharedContext.findTask(room, old);
+    return !task || task.status === 'done';
+  }
   const folder = ticketFolder(room, agent, ticketId);
   return Boolean(folder) && folder !== session.cwd;
 }
