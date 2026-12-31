@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.0] - not released yet
 
 First stage of the v3 rebuild.
 
