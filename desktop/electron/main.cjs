@@ -2818,6 +2818,19 @@ function runKind(room, agent, ticketId) {
 }
 
 /** Why this agent may not get another run, or null. Continuing an open run is always allowed. */
+function noteRefusal(room, agent, what, why) {
+  room.tool_log = [...(room.tool_log || []), { at: nowIso(), agent: agent?.name || 'unknown', tool: 'natero', action: what, result: 'refused', error: why }].slice(-500);
+}
+
+/** A business agent does not hand over code (R-13). Looks at what the ticket's own folder changed. */
+function divisionRefusal(room, task, caller) {
+  const makerId = task.maker_agent_id || task.assigned_agent_id;
+  const maker = (room.agents || []).find((a) => a.id === makerId) || caller;
+  if (!maker || !room.workspace_path) return null;
+  const changes = worktreeManager.ticketChanges(room.workspace_path, { ticketId: sharedContext.labelOf(task), title: task.title });
+  return changes.ok ? divisions.codeRefusal(maker, changes.value.files) : null;
+}
+
 function runLimit(room, agent, ticketId) {
   if (!ticketId || runLog.openRunOf(room.id, agent.id, ticketId)) return { blocked: null, warning: null };
   return runLog.usage(room.id, ticketId, room.run_limits);
@@ -3830,7 +3843,14 @@ function startOrchestrationServer() {
           if (rest === '/tasks/move' && req.method === 'POST') {
             const t = sharedContext.findTask(room, body.id);
             if (!t) return sendJson(404, { error: 'Task not found' });
-            const moved = sharedContext.moveTask(room, t, body.status || t.status, caller);
+            const status = body.status || t.status;
+            const outside = caller && /review|done/i.test(status) ? divisionRefusal(room, t, caller) : null;
+            if (outside) {
+              noteRefusal(room, caller, `move ${t.ticket_id}`, outside);
+              saveState(state, actor);
+              return sendJson(403, { ok: false, code: 'OUTSIDE_DIVISION', error: outside });
+            }
+            const moved = sharedContext.moveTask(room, t, status, caller);
             if (!moved.ok) return refuse(moved);
             const problem = commitFinishedWork(room, t);
             saveState(state, actor);
@@ -4125,9 +4145,26 @@ function startOrchestrationServer() {
               saveState(fresh, actor);
               sendToRenderer('state:changed', fresh);
             };
+            const forbidden = divisions.toolRefusal(caller, body.name);
+            if (forbidden) {
+              noteRefusal(room, caller, String(body.name || ''), forbidden);
+              saveState(state, actor);
+              return sendJson(403, { ok: false, code: 'TOOL_DENIED_BY_SCOPE', error: forbidden });
+            }
             const res = await tools().call(room, caller, String(body.name || ''), body.args, { ask, begin: record }, room.workspace_path || process.cwd());
             record(res.log);
             const { log: _log, ...answer } = res;
+            // Something happened outside: the ticket it was done for now needs the matching checks (R-80).
+            if (res.log && ['done', 'unknown'].includes(res.log.result)) {
+              const ticketId = runSession?.runId && runLog.get(room.id, runSession.runId)?.ticketId;
+              const task = ticketId && sharedContext.findTask(room, ticketId);
+              const added = task ? divisions.addChecksForAction(task, res.log.action) : [];
+              if (added.length) {
+                saveState(state, actor);
+                sendToRenderer('state:changed', state);
+                answer.checks_added = `${ticketId} now also needs: ${added.map((id) => divisions.CHECKS[id].label).join(', ')}. Someone else records them with tasks_check before review.`;
+              }
+            }
             return sendJson(200, answer);
           }
 
@@ -5713,7 +5750,7 @@ handleIpc('orchestration:mergeTickets', (_e, payload) => {
   const files = new Set();
   for (const ticketId of Array.isArray(payload.ticketIds) ? payload.ticketIds : []) {
     const task = sharedContext.findTask(room, ticketId);
-    const refusal = divisions.mergeRefusal(task);
+    const refusal = divisions.mergeRefusal(task) || divisionRefusal(room, task);
     if (refusal) return { ok: false, merged, files: [...files], error: `${ticketId}: ${refusal}` };
     const res = worktreeManager.mergeTicketIntoProject(room.workspace_path, { ticketId, title: task.title });
     // Later tickets may build on this one, so the first problem stops the rest.

@@ -96,3 +96,25 @@ test('a ticket is merged only after approval, and never with a failed check', ()
   assert.match(mergeRefusal(task(1, 'done', { checks: [{ id: 'qa', status: 'failed' }] })), /QA test/);
   assert.equal(mergeRefusal(task(1, 'done', { checks: [{ id: 'qa', status: 'passed' }] })), null);
 });
+
+test('divisions have limits that code enforces, and actions call for checks', () => {
+  const d = require('../electron/orchestration/divisions.cjs');
+  const rani = { name: 'Rani', role: 'growth marketing' };
+  const dewi = { name: 'Dewi', role: 'fullstack developer' };
+  const payments = { name: 'Eka', role: 'payment engineer' };
+  assert.match(d.codeRefusal(rani, ['materi/a.md', 'src/app.js']), /src\/app\.js/);
+  assert.equal(d.codeRefusal(rani, ['materi/a.md', 'poster/januari.html', 'data/x.csv']), null);
+  assert.equal(d.codeRefusal(dewi, ['src/app.js']), null);
+  assert.equal(d.codeRefusal(payments, ['src/pay.ts']), null, 'a role that builds software may write it');
+  assert.equal(d.codeRefusal({ ...rani, coordinator: true }, ['src/app.js']), null);
+  assert.match(d.toolRefusal(dewi, 'meta_ads__list_campaigns'), /advertising/);
+  assert.match(d.toolRefusal(dewi, 'custom-iklan__create'), /advertising/);
+  assert.equal(d.toolRefusal(dewi, 'github__list_reads'), null);
+  assert.equal(d.toolRefusal(rani, 'meta_ads__create_campaign'), null);
+  const ticket = { checks: [{ id: 'brand', status: 'passed' }] };
+  assert.deepEqual(d.addChecksForAction(ticket, 'custom-iklan__create_campaign'), ['claims']);
+  assert.deepEqual(d.addChecksForAction(ticket, 'mail__send_newsletter'), ['privacy']);
+  assert.deepEqual(d.addChecksForAction(ticket, 'mail__send_newsletter'), []);
+  assert.deepEqual(d.addChecksForAction({}, 'stripe__refund_payment'), ['qa', 'security']);
+  assert.deepEqual(d.addChecksForAction({}, 'repo__list_files'), []);
+});
