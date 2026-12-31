@@ -563,10 +563,11 @@ function validateExecutiveReport(payload = {}, { majorOnly = true } = {}) {
     return { ok: false, error: `decisions_needed exceeds concise cap (${decisionsNeeded.length} > ${MAX_REPORT_DECISIONS})` };
   }
 
-  if (payload.verdict === 'needs_human_decision' && decisionsNeeded.length === 0) {
-    return { ok: false, error: 'This report waits for a decision but does not say which. Put it in decisions_needed, or choose another verdict.' };
-  }
+  // A missing or misspelt verdict also means "waiting for the user", so it is checked after that default.
   const verdict = REPORT_VERDICTS.has(payload.verdict) ? payload.verdict : 'needs_human_decision';
+  if (verdict === 'needs_human_decision' && decisionsNeeded.length === 0) {
+    return { ok: false, error: 'This report waits for a decision but does not say which. Put it in decisions_needed, or choose another verdict (approve, revise, block).' };
+  }
   const now = new Date().toISOString();
   const report = {
     id: payload.id || `rep-${crypto.randomUUID().slice(0, 8)}`,
