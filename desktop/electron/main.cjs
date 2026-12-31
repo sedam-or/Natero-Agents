@@ -497,6 +497,7 @@ const stateStore = createStateStore({
   beforeWrite: sharedContext.recordActivity,
   afterWrite: (recorded) => {
     announceReadyTickets(recorded);
+    announceQuietBoard(recorded);
     scheduleVaultWrite();
   },
 });
@@ -686,6 +687,25 @@ function commitFinishedWork(room, task) {
   if (!room.workspace_path || !['review', 'done'].includes(task.status)) return '';
   const res = worktreeManager.commitTicketWork(room.workspace_path, { ticketId: sharedContext.labelOf(task), title: task.title });
   return res.ok ? '' : `The files of this ticket could not be committed: ${res.error.message} Fix this and commit them yourself.`;
+}
+
+/**
+ * The lead delegated the work and then waits. Nothing tells it that the last ticket is finished, so a
+ * report it promised would never come.
+ */
+function announceQuietBoard(recorded) {
+  const finished = new Map();
+  for (const { room, entry } of recorded) {
+    if (entry.kind === 'ticket.status' && sharedContext.findTask(room, entry.ticket)?.status === 'done') finished.set(room.id, { room, entry });
+  }
+  for (const { room, entry } of finished.values()) {
+    if ((room.tasks || []).some((t) => t.status === 'in-progress' || t.status === 'review')) continue;
+    const lead = (room.agents || []).find((a) => a.coordinator);
+    const session = lead && ptySessions.get(lead.id);
+    if (!session || session.status !== 'running' || session.provider === 'shell' || lead.id === entry.actor_id) continue;
+    const news = '[Natero] No ticket is in progress or waiting for review any more. If tickets are still to do, hand them out. If the user asked you for a report or a next step, do it now. Otherwise there is nothing to do.';
+    enqueueWarmDelivery(lead.id, session, news, { noEnter: false }).catch((err) => console.warn(`[Natero] Could not tell the lead that the work is done: ${err.message}`));
+  }
 }
 
 /** Tell a running agent that its ticket can start. If the owner is not running, tell the coordinator. */
