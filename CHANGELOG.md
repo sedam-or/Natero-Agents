@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+First stage of the v3 rebuild.
+
+### Changed
+
+- Electron 45.8.3.
+
+### Removed
+
+- The 3D office, the setup guides, the Security and CLI panel, the QA drawer, the inline browser and the integrations strip. Status stays on the status line and the agent list.
+
+### Fixed
+
+- CommandCode sessions no longer all look resumable, and no `.commandcode` folders are left behind.
+- A report that waits for your decision always names the decision.
+- Help links open pages that exist.
+
 ## [2.3.0] - 2026-12-27
 
 Agents share what they know, their work arrives in your project, and nothing you see is a placeholder. Tested with real teams on Antigravity CLI 1.6.4 and CommandCode 1.100.3, from the first proposal to merged and passing code. The 2.3.0 betas below are part of this release.
