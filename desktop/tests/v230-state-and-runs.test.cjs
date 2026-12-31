@@ -144,24 +144,74 @@ test('a save based on an unknown version is refused instead of overwriting', (t)
   assert.equal(store.loadState().rooms.length, 1);
 });
 
-test('damaged data offers backups, keeps the damaged file and restores the chosen one', (t) => {
+const DAMAGED = '{"rooms": [';
+const files = (dir, part) => fs.readdirSync(dir).filter((f) => f.includes(part));
+
+test('the data of v2 is moved into the database once and the old file stays as it was', (t) => {
   const dir = tempDir(t);
   const file = path.join(dir, 'state.json');
-  const first = openStore(dir);
+  const v2 = JSON.stringify({ version: 1, active_room_id: 'r1', revision: 7, rooms: [room({ agents: [{ id: 'a1', name: 'Dev' }], tasks: [{ id: 't1' }, { id: 't2' }], notes: ['x'] })] });
+  fs.writeFileSync(file, v2);
+  const store = openStore(dir);
+  t.after(() => store.close());
+  const state = store.loadState();
+  assert.deepEqual([state.revision, state.rooms[0].tasks.map((x) => x.id), state.rooms[0].notes], [7, ['t1', 't2'], ['x']]);
+  assert.equal(fs.readFileSync(file, 'utf8'), v2, 'v2.3.0 can still open it');
+  assert.equal(fs.readFileSync(`${file}.v2-backup`, 'utf8'), v2);
+  store.saveState({ ...state, rooms: [room({ tasks: [{ id: 't2' }, { id: 't1' }] })] });
+  store.close();
+  assert.deepEqual(openStore(dir).loadState().rooms[0].tasks.map((x) => x.id), ['t2', 't1'], 'the v2 file is not imported again');
+});
+
+test('a save writes only the rows that changed and counts their versions', (t) => {
+  const store = openStore(tempDir(t));
+  t.after(() => store.close());
+  store.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ tasks: [{ id: 't1', title: 'a' }, { id: 't2', title: 'b' }] })] });
+  const state = store.loadState();
+  state.rooms[0].tasks[1].title = 'c';
+  store.saveState(state);
+  const versions = store.database().prepare("SELECT id, version FROM items WHERE kind = 'tasks' ORDER BY pos").all();
+  assert.deepEqual(versions.map((v) => [v.id, v.version]), [['t1', 1], ['t2', 2]]);
+  const empty = store.loadState();
+  empty.rooms = [];
+  store.saveState(empty);
+  assert.equal(store.database().prepare('SELECT COUNT(*) AS n FROM items').get().n, 0);
+});
+
+test('damaged data offers backups, keeps the damaged file and restores the chosen one', (t) => {
+  const dir = tempDir(t);
+  const open = () => createStateStore({ dataDir: dir, statePath: path.join(dir, 'state.json'), allowLegacyMigration: () => false, backupEveryMs: 0 });
+  const first = open();
   first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'One' })] });
   first.saveState({ version: 1, active_room_id: 'r1', rooms: [room({ name: 'Two' })] });
   assert.throws(() => first.restoreBackup('bak.1'), /Nothing to restore/);
-  fs.writeFileSync(file, '{"rooms": [');
+  first.close();
+  for (const suffix of ['-wal', '-shm']) fs.rmSync(`${first.databasePath}${suffix}`, { force: true });
+  fs.writeFileSync(first.databasePath, DAMAGED);
 
-  const store = openStore(dir);
+  const store = open();
+  t.after(() => store.close());
   assert.throws(() => store.loadState(), /corrupted/);
-  assert.equal(fs.readFileSync(file, 'utf8'), '{"rooms": [', 'nothing is replaced before the user chooses');
+  assert.equal(fs.readFileSync(store.databasePath, 'utf8'), DAMAGED, 'nothing is replaced before the user chooses');
   assert.deepEqual(store.listBackups().map((b) => [b.id, b.valid, b.rooms]), [['bak.1', true, 1]]);
   assert.throws(() => store.restoreBackup('../../etc/passwd'), /Unknown backup/);
   store.restoreBackup('bak.1');
   assert.equal(store.loadState().rooms[0].name, 'One');
-  assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.corrupt.')).length, 1);
+  assert.equal(files(dir, '.corrupt.').length, 1);
   store.saveState({ ...store.loadState(), active_room_id: null });
+});
+
+test('a damaged v2 file is kept and the app can start empty', (t) => {
+  const dir = tempDir(t);
+  fs.writeFileSync(path.join(dir, 'state.json'), DAMAGED);
+  const store = openStore(dir);
+  t.after(() => store.close());
+  assert.throws(() => store.loadState(), /corrupted/);
+  assert.deepEqual(store.listBackups(), []);
+  store.startEmpty();
+  assert.deepEqual(store.loadState().rooms, []);
+  assert.equal(fs.readFileSync(path.join(dir, 'state.json.replaced'), 'utf8'), DAMAGED);
+  assert.equal(files(dir, '.corrupt.').length, 1);
 });
 
 test('a ticket survives sudden death and finished actions are answered, not repeated', (t) => {

@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { readState, damageDatabase } = require('./fixtures/app-data.cjs');
 
 const desktopDir = path.resolve(__dirname, '..');
 const electronBin = path.join(desktopDir, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
@@ -156,7 +157,7 @@ test('real window: approval, sudden death, resume, role import, all tabs, damage
     dataFile,
     JSON.stringify({ version: 1, active_room_id: 'r1', rooms: [{ id: 'r1', name: 'Demo', workspace_path: ws, agents: [agent], tasks: [task], mail: [], shared_memory: [], milestones: [{ id: 'm1', code: 'M1', title: 'One', status: 'proposed', proposed_tasks: [{ key: 'a', title: 'A' }] }] }] })
   );
-  const disk = () => JSON.parse(fs.readFileSync(dataFile, 'utf8')).rooms[0];
+  const disk = () => readState(dataFile).rooms[0];
 
   let app = await launch(dir);
   t.after(async () => {
@@ -251,11 +252,11 @@ test('real window: approval, sudden death, resume, role import, all tabs, damage
 
   // Damaged data: nothing is replaced until a backup is picked.
   await app.kill();
-  fs.writeFileSync(dataFile, '{"rooms": [');
+  const damaged = damageDatabase(dataFile, 'not a database');
   app = await launch(dir);
   await until('recovery screen', async () => (await app.text()).includes('could not be read') && (await app.text()).includes('Use this backup'));
   await app.shot('5-recovery');
-  assert.equal(fs.readFileSync(dataFile, 'utf8'), '{"rooms": [');
+  assert.equal(fs.readFileSync(damaged, 'utf8'), 'not a database');
   await app.click('Use this backup');
   await until('project back', async () => (await app.text()).includes('Demo'));
   assert.equal(disk().name, 'Demo');
@@ -284,7 +285,7 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
   ];
   const project = (id, name, list) => ({ id, name, workspace_path: path.join(dir, id === 'r1' ? 'p1' : 'p2'), agents: list, tasks: [], mail: [], shared_memory: [], milestones: [] });
   fs.writeFileSync(dataFile, JSON.stringify({ version: 1, active_room_id: 'r1', rooms: [project('r1', 'First', agents), project('r2', 'Second', [])] }));
-  const rooms = () => JSON.parse(fs.readFileSync(dataFile, 'utf8')).rooms;
+  const rooms = () => readState(dataFile).rooms;
   const log = () => (fs.existsSync(heard) ? fs.readFileSync(heard, 'utf8') : '');
 
   const app = await launch(dir, { HOME: path.join(dir, 'home') });
@@ -416,7 +417,7 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
     dataFile,
     JSON.stringify({ version: 1, active_room_id: 'r1', rooms: [{ id: 'r1', name: 'Demo', workspace_path: path.join(dir, 'p1'), agents: [agent('a1', 'Backend', 'engineering'), agent('a2', 'Ads', 'growth')], tasks: [ticket(1, 'a1'), ticket(2, 'a2', { depends_on: ['t1'] })], mail: [], shared_memory: [], milestones: [] }] })
   );
-  const disk = () => JSON.parse(fs.readFileSync(dataFile, 'utf8')).rooms[0];
+  const disk = () => readState(dataFile).rooms[0];
 
   let app = await launch(dir, { HOME: path.join(dir, 'home') });
   t.after(async () => {
@@ -575,7 +576,7 @@ test('real window: an agent whose quota runs out continues on its backup CLI', {
   const started = await app.run(`(async () => { const s = await window.nateroAPI.loadState(); return window.nateroAPI.ptyStart({ room: s.rooms[0], agent: s.rooms[0].agents[0] }); })()`);
   assert.equal(started.ok, true, started.error);
   const moved = await until('switch', () => {
-    const a = JSON.parse(fs.readFileSync(dataFile, 'utf8')).rooms[0].agents[0];
+    const a = readState(dataFile).rooms[0].agents[0];
     return a.provider === 'antigravity' && a;
   }, 40000);
   assert.equal(moved.model, null, 'a model id of the first CLI is not passed on');

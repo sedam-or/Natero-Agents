@@ -193,19 +193,20 @@ test('StateStore enforces atomic writes, backups, FIFO mutex, and corruption loc
       statePath,
       legacyCandidates: [],
       backupCount: 2,
+      backupEveryMs: 0,
       allowLegacyMigration: () => false,
     });
 
     const initial = store.loadState();
     assert.deepEqual(initial.rooms, []);
-    assert.equal(fs.existsSync(statePath), true);
+    assert.equal(fs.existsSync(store.databasePath), true);
 
     store.saveState({ version: 1, active_room_id: 'r1', rooms: [{ id: 'r1', name: 'One' }] });
     store.saveState({ version: 1, active_room_id: 'r2', rooms: [{ id: 'r2', name: 'Two' }] });
     store.saveState({ version: 1, active_room_id: 'r3', rooms: [{ id: 'r3', name: 'Three' }] });
-    assert.equal(fs.existsSync(`${statePath}.bak.1`), true);
-    assert.equal(fs.existsSync(`${statePath}.bak.2`), true);
-    assert.equal(parseAndValidateState(fs.readFileSync(statePath, 'utf8')).active_room_id, 'r3');
+    assert.equal(fs.existsSync(`${store.databasePath}.bak.1`), true);
+    assert.equal(fs.existsSync(`${store.databasePath}.bak.2`), true);
+    assert.equal(store.loadState().active_room_id, 'r3');
 
     const order = [];
     await Promise.all([
@@ -219,8 +220,10 @@ test('StateStore enforces atomic writes, backups, FIFO mutex, and corruption loc
     ]);
     assert.deepEqual(order, [1, 2]);
 
-    // Corrupt state.json -> must lock and preserve .corrupt.* copy
-    atomicWriteFileSync(statePath, '{not valid json', 0o600);
+    // A damaged database -> must lock and preserve a .corrupt.* copy
+    store.close();
+    for (const suffix of ['-wal', '-shm']) fs.rmSync(`${store.databasePath}${suffix}`, { force: true });
+    atomicWriteFileSync(store.databasePath, 'not a database', 0o600);
     assert.throws(() => store.loadState(), /corrupted/i);
     assert.equal(store.getStatus().corruptedLocked, true);
     assert.equal(fs.existsSync(store.getStatus().lastCorruptBackupPath), true);

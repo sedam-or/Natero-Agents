@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { validateStateShape } = require('../core/validation.cjs');
 const { mergeState } = require('./merge.cjs');
+const { openDatabase, readDocument, writeDocument } = require('./db.cjs');
 
 const SNAPSHOT_LIMIT = 256;
 const SNAPSHOT_MAX_CHARS = 48 * 1024 * 1024;
@@ -86,11 +87,12 @@ function parseAndValidateState(raw) {
 }
 
 /**
- * Durable StateStore with:
+ * Durable StateStore on SQLite with:
  *   - async FIFO write mutex (runExclusive)
  *   - corruption lock (.corrupt.<timestamp>) preventing silent overwrite
- *   - rolling .bak.1..N snapshots
- *   - atomic temp + fsync + rename + dir fsync
+ *   - rolling .bak.1..N snapshots, at most one per `backupEveryMs`
+ *   - one transaction per save, so a killed process leaves the last saved version
+ *   - the state.json of v2 is imported once and left untouched, so going back stays possible
  *   - revisions: a save based on an older version is merged, never written over newer data
  *   - recovery: list the backups and restore one the user picked
  */
@@ -99,6 +101,7 @@ function createStateStore({
   statePath,
   legacyCandidates = [],
   backupCount = 3,
+  backupEveryMs = 10 * 60 * 1000,
   allowLegacyMigration = () => !process.env.NATERO_DATA_DIR,
   // Called with the saved and the next version right before the write. May add to the next one.
   beforeWrite = null,
@@ -108,6 +111,9 @@ function createStateStore({
   let lastCorruptBackupPath = null;
   let lastStateError = null;
   let writeChain = Promise.resolve();
+  const dbPath = statePath.replace(/\.json$/, '') + '.db';
+  let connection = null;
+  let backedUpAt = null;
   // What each writer last saw, so a late save can be reduced to what it really changed.
   const snapshots = new Map();
   let snapshotChars = 0;
@@ -130,20 +136,80 @@ function createStateStore({
     return Number.isSafeInteger(state?.revision) && state.revision >= 0 ? state.revision : 0;
   }
 
-  function preserveCorruptStateFile(rawContent, reason) {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const corruptPath = `${statePath}.corrupt.${stamp}`;
+  /** Keeps a copy of the damaged file and stops all writing until the user decides. */
+  function lockAsCorrupt(file, reason) {
+    const corruptPath = `${file}.corrupt.${new Date().toISOString().replace(/[:.]/g, '-')}`;
     try {
-      atomicWriteFileSync(corruptPath, rawContent, 0o600);
+      fs.copyFileSync(file, corruptPath);
       lastCorruptBackupPath = corruptPath;
     } catch (err) {
       console.error(`[Natero] Could not preserve corrupt state copy: ${err.message}`);
-      lastCorruptBackupPath = statePath;
+      lastCorruptBackupPath = file;
     }
     stateCorruptedLocked = true;
-    lastStateError = `State file is corrupted (${reason}). Saved copy to ${lastCorruptBackupPath}; automatic writes are blocked to prevent data loss.`;
+    lastStateError = `The project data is corrupted (${reason}). Saved copy to ${lastCorruptBackupPath}; automatic writes are blocked to prevent data loss.`;
     console.error(`[Natero] ${lastStateError}`);
     return new Error(lastStateError);
+  }
+
+  function close() {
+    if (connection) connection.close();
+    connection = null;
+  }
+
+  function removeDatabaseFiles() {
+    close();
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(`${dbPath}${suffix}`, { force: true });
+  }
+
+  /** v2 kept everything in one JSON file. It is copied into the database and stays where it is. */
+  function importJsonState() {
+    const raw = fs.readFileSync(statePath, 'utf8');
+    let state;
+    try {
+      state = parseAndValidateState(raw);
+    } catch (err) {
+      throw lockAsCorrupt(statePath, err.message);
+    }
+    atomicWriteFileSync(`${statePath}.v2-backup`, raw, 0o600);
+    const staging = `${dbPath}.import`;
+    fs.rmSync(staging, { force: true });
+    const db = openDatabase(staging);
+    try {
+      writeDocument(db, state);
+      const [want, got] = [describeState(state), describeState(readDocument(db))];
+      if (JSON.stringify(want) !== JSON.stringify(got)) {
+        throw new Error(`Moving the project data failed: ${JSON.stringify(want)} went in, ${JSON.stringify(got)} came out.`);
+      }
+    } finally {
+      db.close();
+    }
+    fs.renameSync(staging, dbPath);
+    fsyncDir(dataDir);
+    console.log(`[Natero] Moved the project data from ${statePath} to ${dbPath}`);
+  }
+
+  /** The open database, or null while there is no data yet. */
+  function database({ create = false } = {}) {
+    if (connection) return connection;
+    ensureDir(dataDir, 0o700);
+    if (!fs.existsSync(dbPath)) {
+      migrateLegacyStateIfNeeded();
+      if (fs.existsSync(statePath)) importJsonState();
+      else if (!create) return null;
+    }
+    try {
+      connection = openDatabase(dbPath);
+    } catch (err) {
+      if (/newer Natero/.test(err.message)) throw err;
+      throw lockAsCorrupt(dbPath, err.message);
+    }
+    try {
+      fs.chmodSync(dbPath, 0o600);
+    } catch {
+      // Windows has no such permissions.
+    }
+    return connection;
   }
 
   function migrateLegacyStateIfNeeded() {
@@ -163,27 +229,15 @@ function createStateStore({
     return false;
   }
 
-  function rotateStateBackups() {
-    if (!fs.existsSync(statePath)) return;
-    const raw = fs.readFileSync(statePath, 'utf8');
-    try {
-      parseAndValidateState(raw);
-    } catch (err) {
-      throw preserveCorruptStateFile(raw, err.message);
-    }
-
+  function rotateBackups(db) {
+    if (backedUpAt !== null && Date.now() - backedUpAt < backupEveryMs) return;
     for (let i = backupCount; i >= 2; i -= 1) {
-      const src = `${statePath}.bak.${i - 1}`;
-      const dst = `${statePath}.bak.${i}`;
-      try {
-        if (fs.existsSync(src)) {
-          fs.renameSync(src, dst);
-        }
-      } catch (err) {
-        console.warn(`[Natero] Backup rotation warning (${src} -> ${dst}): ${err.message}`);
-      }
+      const src = `${dbPath}.bak.${i - 1}`;
+      if (fs.existsSync(src)) fs.renameSync(src, `${dbPath}.bak.${i}`);
     }
-    atomicWriteFileSync(`${statePath}.bak.1`, raw, 0o600);
+    fs.rmSync(`${dbPath}.bak.1`, { force: true });
+    db.prepare('VACUUM INTO ?').run(`${dbPath}.bak.1`);
+    backedUpAt = Date.now();
   }
 
   function assertUnlocked() {
@@ -195,12 +249,14 @@ function createStateStore({
   }
 
   function readCurrent() {
-    if (!fs.existsSync(statePath)) return null;
-    const raw = fs.readFileSync(statePath, 'utf8');
+    const db = database();
+    if (!db) return null;
     try {
-      return parseAndValidateState(raw);
+      const doc = readDocument(db);
+      return doc && parseAndValidateState(JSON.stringify(doc));
     } catch (err) {
-      throw preserveCorruptStateFile(raw, err.message);
+      close();
+      throw lockAsCorrupt(dbPath, err.message);
     }
   }
 
@@ -241,8 +297,9 @@ function createStateStore({
     if (view) remember(view, incoming);
     next = { ...next, revision: revisionOf(current) + 1 };
     const noted = beforeWrite && current ? beforeWrite(current, next, actor) : null;
-    rotateStateBackups();
-    atomicWriteFileSync(statePath, JSON.stringify(next, null, 2), 0o600);
+    const db = database({ create: true });
+    if (current) rotateBackups(db);
+    writeDocument(db, next);
     remember(`rev:${next.revision}`, next);
     if (conflicts.length > 0) {
       console.warn(`[Natero] Merged save, newest value kept for: ${conflicts.slice(0, 8).join('; ')}`);
@@ -271,24 +328,38 @@ function createStateStore({
     };
   }
 
+  /** Database backups, or those of v2 when its file could not be moved. */
+  function backupBase() {
+    return fs.existsSync(dbPath) ? dbPath : statePath;
+  }
+
+  function readBackup(file) {
+    if (!file.startsWith(dbPath)) return parseAndValidateState(fs.readFileSync(file, 'utf8'));
+    // Opened as a copy, so that looking at a backup never changes it.
+    const probe = `${file}.probe`;
+    fs.copyFileSync(file, probe);
+    try {
+      const db = openDatabase(probe);
+      try {
+        return parseAndValidateState(JSON.stringify(readDocument(db)));
+      } finally {
+        db.close();
+      }
+    } finally {
+      for (const suffix of ['', '-wal', '-shm']) fs.rmSync(`${probe}${suffix}`, { force: true });
+    }
+  }
+
   function listBackups() {
     const out = [];
     for (let i = 1; i <= backupCount; i += 1) {
-      const file = `${statePath}.bak.${i}`;
-      let fd = null;
+      const file = `${backupBase()}.bak.${i}`;
+      if (!fs.existsSync(file)) continue;
+      const savedAt = fs.statSync(file).mtime.toISOString();
       try {
-        fd = fs.openSync(file, 'r');
-        const savedAt = fs.fstatSync(fd).mtime.toISOString();
-        const raw = fs.readFileSync(fd, 'utf8');
-        try {
-          out.push({ id: `bak.${i}`, savedAt, valid: true, ...describeState(parseAndValidateState(raw)) });
-        } catch {
-          out.push({ id: `bak.${i}`, savedAt, valid: false });
-        }
-      } catch (err) {
-        if (err.code !== 'ENOENT') console.warn(`[Natero] Could not read backup ${file}: ${err.message}`);
-      } finally {
-        if (fd !== null) fs.closeSync(fd);
+        out.push({ id: `bak.${i}`, savedAt, valid: true, ...describeState(readBackup(file)) });
+      } catch {
+        out.push({ id: `bak.${i}`, savedAt, valid: false });
       }
     }
     return out;
@@ -300,8 +371,7 @@ function createStateStore({
     const index = match ? Number(match[1]) : 0;
     if (!stateCorruptedLocked) throw new Error('Nothing to restore: the project data is readable.');
     if (index < 1 || index > backupCount) throw new Error('Unknown backup.');
-    const restored = parseAndValidateState(fs.readFileSync(`${statePath}.bak.${index}`, 'utf8'));
-    return replaceDamagedState(restored);
+    return replaceDamagedState(readBackup(`${backupBase()}.bak.${index}`));
   }
 
   /** Last resort when no backup is readable. */
@@ -311,12 +381,15 @@ function createStateStore({
   }
 
   function replaceDamagedState(state) {
-    if (lastCorruptBackupPath === statePath) {
+    if (lastCorruptBackupPath === statePath || lastCorruptBackupPath === dbPath) {
       throw new Error('The damaged file could not be copied to a safe place, so it was not replaced.');
     }
     // Jump past every known revision so an old copy can never look current.
     const next = { ...state, revision: revisionOf(state) + 1000 };
-    atomicWriteFileSync(statePath, JSON.stringify(next, null, 2), 0o600);
+    removeDatabaseFiles();
+    // Without the damaged v2 file in the way, the new database is not imported from it again.
+    if (fs.existsSync(statePath)) fs.renameSync(statePath, `${statePath}.replaced`);
+    writeDocument(database({ create: true }), next);
     snapshots.clear();
     snapshotChars = 0;
     remember(`rev:${next.revision}`, next);
@@ -338,11 +411,7 @@ function createStateStore({
         lastStateError || `State file is corrupted and locked (backup: ${lastCorruptBackupPath})`
       );
     }
-    ensureDir(dataDir, 0o700);
-    if (!fs.existsSync(statePath)) {
-      migrateLegacyStateIfNeeded();
-    }
-    if (!fs.existsSync(statePath)) {
+    if (!readCurrent()) {
       const empty = { version: 1, active_room_id: null, rooms: [] };
       saveState(empty);
       return empty;
@@ -380,6 +449,9 @@ function createStateStore({
     startEmpty,
     runExclusive,
     getStatus,
+    database: () => database({ create: true }),
+    databasePath: dbPath,
+    close,
     atomicWriteFileSync,
     parseAndValidateState,
   };
