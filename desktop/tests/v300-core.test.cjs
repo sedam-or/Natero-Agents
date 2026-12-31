@@ -143,3 +143,16 @@ test('stop all ends the agent and every program below it, and counts them', asyn
   assert.deepEqual(await endTree(tree), { processes: 3, left: 0 });
   assert.deepEqual(stillRunning(tree), []);
 });
+
+test('R-70: two changes to one field do not overwrite each other, and the second writer is told', () => {
+  const { mergeState } = require('../electron/state/merge.cjs');
+  const doc = (title, note, at) => ({ rooms: [{ id: 'r', tasks: [{ id: 't', title, note, updated_at: at }] }] });
+  const base = doc('Old', '', '2026-01-01');
+  const first = doc('By the agent', '', '2026-01-02');
+  const same = mergeState(base, first, doc('By the user', '', '2026-01-03'), { keep: 'current' });
+  assert.equal(same.value.rooms[0].tasks[0].title, 'By the agent');
+  assert.equal(same.conflicts.length, 1);
+  const other = mergeState(base, first, doc('Old', 'user note', '2026-01-03'), { keep: 'current' });
+  assert.deepEqual(other.value.rooms[0].tasks[0], { id: 't', title: 'By the agent', note: 'user note', updated_at: '2026-01-03' });
+  assert.deepEqual(other.conflicts, [], 'different fields are no disagreement');
+});

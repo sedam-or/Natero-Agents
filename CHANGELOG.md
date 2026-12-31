@@ -8,7 +8,6 @@ A beta for trying out. Keep a copy of your projects, and report what breaks.
 
 - A command that an agent runs can read that agent's session token, because both run under your account. The token carries only that agent's rights and cannot approve anything.
 - Only Antigravity agents are kept from changing Git hooks. Other CLIs rely on their own permissions.
-- The screen still saves the whole document, so two changes made at the same moment can overwrite each other.
 - Search with Ctrl+K and an Indonesian interface are not in yet.
 
 First stage of the v3 rebuild.
@@ -42,6 +41,7 @@ First stage of the v3 rebuild.
 
 ### Fixed
 
+- When you and an agent change the same thing at the same moment, the change saved first stays and you are told, instead of yours replacing it without a word.
 - The CEO Lead is told when the last active ticket is finished, so a promised report no longer goes missing.
 
 - An agent whose ticket is finished goes back to the project folder for new work, so the result no longer ends up in the old ticket's folder.
