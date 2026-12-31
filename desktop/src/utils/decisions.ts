@@ -45,7 +45,7 @@ export function decisions(room: Room, input: DecisionInput = {}): Decision[] {
 
   for (const a of room.approvals ?? []) {
     if (a.status !== 'pending') continue;
-    const what = a.details ? `run “${a.details.tool}” on ${a.details.connection}` : `${a.action} on ${a.target}`;
+    const what = `run “${a.details?.tool ?? a.action}” on ${a.details?.connection ?? a.target}`;
     const route = a.details ? t.route(a.details.route, a.details.cost) : '';
     add('permission', 1, a.id, t.permission(a.agent_name, what), `${t.permissionDetail(a.reason)}${route}`, a.created_at, a.details?.args);
   }

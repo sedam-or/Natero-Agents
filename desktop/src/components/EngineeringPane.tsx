@@ -96,7 +96,7 @@ export const EngineeringPane: React.FC<Props> = ({
   return (
     <div className="eng-pane-root">
       <div className="eng-subbar">
-        <div className="eng-subtabs" role="tablist">
+        <div className="eng-subtabs">
           <button type="button" className={`eng-subtab ${subTab === 'cli' ? 'active' : ''}`} onClick={() => setSubTab('cli')}>
             <Terminal size={13} /> Live CLI ({engAgents.length})
           </button>

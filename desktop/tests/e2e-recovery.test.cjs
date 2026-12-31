@@ -220,19 +220,23 @@ test('real window: approval, sudden death, resume, role import, all tabs, damage
   assert.equal(again.body.replayed, true);
   assert.equal(disk().mail.length, mailCount, 'the mail was not sent twice');
 
-  // Every main tab opens without an error.
-  const tabs = await app.run(`[...document.querySelectorAll('.tab-btn')].map((b) => b.innerText.trim())`);
-  assert.ok(tabs.length >= 5, `tabs: ${tabs}`);
-  for (let i = 0; i < tabs.length; i += 1) {
-    await app.run(`document.querySelectorAll('.tab-btn')[${i}]?.click()`);
-    await sleep(700);
-    assert.ok((await app.text()).length > 50, `${tabs[i]} is blank: ${app.pageErrors.join("\n")}`);
-    await app.shot(`3-tab-${i}`);
+  // Every place and each of its pages opens without an error.
+  const go = (place) => app.runWith(`(name) => { const b = [...document.querySelectorAll('.place-link')].find((x) => x.innerText.trim().startsWith(name)); if (b) b.click(); return Boolean(b); }`, place);
+  const tab = (name) => app.runWith(`(name) => { const b = [...document.querySelectorAll('[role=tab]')].find((x) => x.innerText.trim().startsWith(name)); if (b) b.click(); return Boolean(b); }`, name);
+  for (const [place, pages] of [['CEO room', ['Summary', 'Chat']], ['Work', []], ['Agents', ['Terminals', 'Setup']], ['Results', ['Inbox', 'Preview']], ['Settings', ['General', 'Connections', 'Knowledge']]]) {
+    assert.equal(await go(place), true, place);
+    for (const page of pages.length ? pages : ['']) {
+      if (page) await until(`page ${page}`, () => tab(page));
+      await sleep(700);
+      assert.ok((await app.text()).length > 50, `${place} ${page} is blank: ${app.pageErrors.join('\n')}`);
+      await app.shot(`3-${place}-${page}`);
+    }
   }
   assert.deepEqual(app.pageErrors, []);
 
   // Role import: shown first, applied only after the choice and the last button.
-  await app.run(`[...document.querySelectorAll('.tab-btn')].find((b) => /studio/i.test(b.innerText) && !/preview/i.test(b.innerText)).click()`);
+  await go('Agents');
+  await until('setup page', () => tab('Setup'));
   await app.click('Import roles from this folder');
   await until('role list', async () => (await app.text()).includes('1 role found'));
   assert.equal(disk().agents.length, 1);
@@ -360,7 +364,9 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
     );
   const locked = () => app.run(`[...document.querySelectorAll('.arch-gate-actions button')].filter((b) => b.disabled).length`);
   await app.run(`(() => { [...document.querySelectorAll('button, [role=button], [class*=card]')].find((x) => x.innerText.includes('First')).click(); return true; })()`);
-  await until('project menu', () => app.run(`(() => { window.confirm = () => true; const b = document.querySelector('[aria-label="More workspace tools"]'); if (b) b.click(); return Boolean(b); })()`));
+  const place = (name) =>
+    until(`place ${name}`, () => app.runWith(`(name) => { window.confirm = () => true; const b = [...document.querySelectorAll('.place-link')].find((x) => x.innerText.trim().startsWith(name)); if (b) b.click(); return Boolean(b); }`, name));
+  await place('Settings');
   await app.click('Change the team');
   const two = { blueprint: { schemaVersion: 1, summary: 'Two more', agents: ['Writer', 'Analyst'].map((name) => ({ action: 'create', name, provider: 'claude', role: 'qa' })) } };
   assert.equal((await api(socket, token, '/blueprint/propose', two)).status, 200);
@@ -386,6 +392,7 @@ test('real window: messages arrive or say why not, proposals stay put and stay i
   await until('team saved', () => rooms()[0].agents.length === 5);
 
   // A message that cannot arrive is shown and kept.
+  await place('Agents');
   await until('broken agent', () => app.run(`(() => { const c = [...document.querySelectorAll('.agent-card')].find((x) => x.innerText.includes('Broken')); if (c) c.click(); return Boolean(c); })()`));
   await app.click('Prompt');
   await type('.composer textarea', 'do not lose me');
@@ -449,7 +456,7 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
   // A proposed memory is shared only after the user approves it in the window.
   assert.equal((await api(socket, beToken, '/memory', { key: 'api-url', content: 'The API lives under /v1' })).status, 202);
   assert.deepEqual((await api(socket, adsToken, '/memory')).body, []);
-  await until('memory banner', async () => (await app.text()).includes('1 proposed memory is waiting'));
+  await until('memory decision', async () => (await app.text()).includes('1 proposed memory to review'));
   await app.click('Review');
   await until('proposal', async () => (await app.text()).includes('The API lives under /v1'));
   await app.shot('6-memory');
@@ -466,13 +473,15 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
   // An edit of the file is proposed, and applies only after approval.
   fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replaceAll('/v1', '/v2 for [[DEM-S1-01]]'));
   assert.match((await api(socket, adsToken, '/knowledge/read?name=api-url')).body.body, /under \/v1$/);
-  await until('edit banner', async () => (await app.text()).includes('1 proposed memory is waiting'));
+  const place = (name) => app.runWith(`(name) => { const b = [...document.querySelectorAll('.place-link')].find((x) => x.innerText.trim().startsWith(name)); if (b) b.click(); return Boolean(b); }`, name);
+  await place('CEO room');
+  await until('edit decision', async () => (await app.text()).includes('1 proposed memory to review'));
   await app.click('Review');
   await until('edit proposal', async () => (await app.text()).includes('Edited in the vault'));
   await app.click('Approve');
   await until('edit saved', () => disk().shared_memory[0].content.includes('/v2'));
   assert.ok((await api(socket, adsToken, '/knowledge/read?name=DEM-S1-01')).body.backlinks.includes('api-url'));
-  await app.run(`(() => { document.querySelector('[data-tip^="Knowledge"]')?.click(); return true; })()`);
+  await until('knowledge page', () => app.run(`(() => { const b = [...document.querySelectorAll('[role=tab]')].find((x) => x.innerText.trim() === 'Knowledge'); if (b) b.click(); return Boolean(b); })()`));
   await until('vault panel', async () => (await app.text()).includes('Obsidian Vault'));
   await app.shot('6b-knowledge');
 
@@ -481,6 +490,7 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
   const finished = await api(socket, beToken, '/tasks/move', { id: 'DEM-S1-01', status: 'done' });
   assert.equal(finished.body.task.status, 'review', 'only the user can approve a ticket');
   assert.ok(!/DEM-S1-02 can start/.test(fs.readFileSync(heard('Ads'), 'utf8')));
+  await place('CEO room');
   await until('review offered', async () => (await app.text()).includes('ready for your review'));
   await app.click('Review');
   await until('ticket open', async () => (await app.text()).includes('Send back'));
@@ -496,7 +506,7 @@ test('real window: two divisions share tickets, notes and approved memory', { sk
   const brief = (await api(socket2, token2, '/context?ticket=DEM-S1-02')).body.brief;
   assert.match(brief, /Result: Signup endpoint is live/);
   assert.equal((await api(socket2, token2, '/tasks/move', { id: 'DEM-S1-02', status: 'in-progress' })).status, 200);
-  await app.run(`(() => { const b = [...document.querySelectorAll('.tab-btn')][0]; b.click(); return true; })()`);
+  await app.run(`(() => { [...document.querySelectorAll('.place-link')].find((x) => x.innerText.trim() === 'Work').click(); return true; })()`);
   await sleep(700);
   await app.shot('7-board');
   assert.deepEqual(app.pageErrors, []);

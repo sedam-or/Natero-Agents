@@ -6,6 +6,10 @@ First stage of the v3 rebuild.
 
 ### Added
 
+- **Five places:** CEO room, Work, Agents, Results and Settings, in one sidebar. Natero opens in the CEO room.
+- **CEO room:** what changed since your last visit, one list of everything waiting for you, work in progress, the eight divisions, and the message box.
+- A new look in mint and deep green, light and dark. Every screen passes the automatic WCAG 2.2 AA check.
+- A ticket is merged only after you approve it, and never while one of its checks has failed.
 - **Stop all:** one button ends every agent and the programs they started, and says how many processes stopped.
 - Runs have a status, a reason and a limit per ticket and per day. A warning comes at 80 percent.
 - A message that does not reach its agent stays listed until you send it again or discard it.

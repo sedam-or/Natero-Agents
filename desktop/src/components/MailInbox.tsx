@@ -139,7 +139,7 @@ export const MailInbox: React.FC<Props> = ({
           <div className="form-grid">
             <div className="field">
               <label>From</label>
-              <select className="select" value={from} onChange={(e) => setFrom(e.target.value)}>
+              <select className="select" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)}>
                 <option value="Boss">You</option>
                 {room.agents.map((a) => (
                   <option key={a.id} value={a.name}>
@@ -150,7 +150,7 @@ export const MailInbox: React.FC<Props> = ({
             </div>
             <div className="field">
               <label>To (Agent or Inbox)</label>
-              <select className="select" value={to} onChange={(e) => setTo(e.target.value)}>
+              <select className="select" aria-label="To (Agent or Inbox)" value={to} onChange={(e) => setTo(e.target.value)}>
                 <option value="inbox">inbox (Broadcast / Coordinator)</option>
                 {room.agents.map((a) => (
                   <option key={a.id} value={a.name}>

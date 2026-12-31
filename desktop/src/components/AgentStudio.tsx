@@ -415,7 +415,7 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="studio-failover-grid">
               <div className="field">
                 <label>Division</label>
-                <select
+                <select aria-label="Division"
                   className="select"
                   value={agent.division || (agent.coordinator ? 'executive' : 'engineering')}
                   onChange={(e) =>
@@ -434,7 +434,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Working style</label>
-                <input
+                <input aria-label="Working style"
                   className="input"
                   placeholder="e.g. Concise, skeptical staff engineer; cite exact file lines"
                   value={agent.persona_notes || ''}
@@ -450,7 +450,7 @@ export const AgentStudio: React.FC<Props> = ({
               <div className="field">
                 <label>Local router address (OmniRoute or 9Router)</label>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input
+                  <input aria-label="Local router address (OmniRoute or 9Router)"
                     className="input mono"
                     placeholder="http://127.0.0.1:20128/v1"
                     value={agent.router_base_url ?? 'http://127.0.0.1:20128/v1'}
@@ -483,7 +483,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Backup CLIs, in order</label>
-                <input
+                <input aria-label="Backup CLIs, in order"
                   className="input mono"
                   placeholder="Any installed CLI"
                   value={
@@ -610,7 +610,7 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="form-grid">
               <div className="field">
                 <label>Agent Name</label>
-                <input
+                <input aria-label="Agent Name"
                   className="input"
                   value={agent.name}
                   onChange={(e) =>
@@ -624,7 +624,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Role (preset or custom)</label>
-                <input
+                <input aria-label="Role (preset or custom)"
                   className="input"
                   list="studio-role-presets"
                   value={agent.role}
@@ -644,7 +644,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Group / Squad</label>
-                <input
+                <input aria-label="Group / Squad"
                   className="input"
                   placeholder="e.g. Engineering, Research"
                   value={agent.group || ''}
@@ -660,7 +660,7 @@ export const AgentStudio: React.FC<Props> = ({
               <div className="field">
                 <label>Hex Color</label>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <input
+                  <input aria-label="Hex Color"
                     type="color"
                     value={agent.custom_color || '#fb923c'}
                     onChange={(e) =>
@@ -678,7 +678,7 @@ export const AgentStudio: React.FC<Props> = ({
                       cursor: 'pointer',
                     }}
                   />
-                  <input
+                  <input aria-label="Hex colour value"
                     className="input mono"
                     value={agent.custom_color || '#fb923c'}
                     onChange={(e) =>
@@ -698,6 +698,8 @@ export const AgentStudio: React.FC<Props> = ({
                     <button
                       key={c}
                       type="button"
+                      aria-label={`Use colour ${c}`}
+                      aria-pressed={(agent.custom_color || '#fb923c') === c}
                       className={`swatch-dot ${(agent.custom_color || '#fb923c') === c ? 'active' : ''}`}
                       style={{ background: c }}
                       onClick={() =>
@@ -732,6 +734,7 @@ export const AgentStudio: React.FC<Props> = ({
               <button
                 type="button"
                 role="switch"
+                aria-label="Coordinator / Orchestrator Agent"
                 aria-checked={agent.coordinator}
                 className={`switch-btn ${agent.coordinator ? 'on' : ''}`}
               >
@@ -761,6 +764,7 @@ export const AgentStudio: React.FC<Props> = ({
               <button
                 type="button"
                 role="switch"
+                aria-label="Auto-Resume Previous Conversation"
                 aria-checked={autoResumeOn}
                 className={`switch-btn ${autoResumeOn ? 'on' : ''}`}
               >
@@ -830,7 +834,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Reasoning Effort</label>
-                <select
+                <select aria-label="Reasoning Effort"
                   className="select"
                   value={agent.reasoning_effort || ''}
                   onChange={(e) =>
@@ -989,6 +993,7 @@ export const AgentStudio: React.FC<Props> = ({
             <button
               type="button"
               role="switch"
+                aria-label="Raw / Minimal Boot Prompt"
               aria-checked={agent.minimal_system_prompt}
               className={`switch-btn ${agent.minimal_system_prompt ? 'on' : ''}`}
             >
@@ -1026,7 +1031,7 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="form-grid">
               <div className="field">
                 <label>Wing</label>
-                <select
+                <select aria-label="Wing"
                   className="input"
                   value={agent.scope?.wing || 'development'}
                   onChange={(e) =>
@@ -1055,7 +1060,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Access Mode</label>
-                <select
+                <select aria-label="Access Mode"
                   className="input"
                   value={agent.scope?.access || 'read-write'}
                   onChange={(e) =>
@@ -1079,7 +1084,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Allowed Paths (comma-separated globs)</label>
-                <input
+                <input aria-label="Allowed Paths (comma-separated globs)"
                   className="input mono"
                   placeholder="desktop/src/**, docs/**"
                   value={(agent.scope?.allowedPaths || []).join(', ')}
@@ -1101,7 +1106,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Denied Paths (comma-separated globs)</label>
-                <input
+                <input aria-label="Denied Paths (comma-separated globs)"
                   className="input mono"
                   placeholder=".env*, **/*.key, infra/secrets/**"
                   value={(agent.scope?.deniedPaths || []).join(', ')}
@@ -1170,7 +1175,7 @@ export const AgentStudio: React.FC<Props> = ({
               <div className="form-grid">
                 <div className="field">
                   <label>Allowed MCP Servers (comma-separated)</label>
-                  <input
+                  <input aria-label="Allowed MCP Servers (comma-separated)"
                     className="input mono"
                     placeholder="natero, github"
                     value={(agent.allowed_mcp_servers || ['natero']).join(', ')}
@@ -1185,7 +1190,7 @@ export const AgentStudio: React.FC<Props> = ({
                 </div>
                 <div className="field">
                   <label>Workflow SOP Path</label>
-                  <input
+                  <input aria-label="Workflow SOP Path"
                     className="input mono"
                     placeholder={`.agents/skills/${(agent.manifest_id || agent.name || 'agent').toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}/workflow.md`}
                     value={agent.workflow_path || ''}
@@ -1320,6 +1325,7 @@ export const AgentStudio: React.FC<Props> = ({
               <button
                 type="button"
                 role="switch"
+                aria-label="Always Memorize"
                 aria-checked={agent.always_memorize}
                 className={`switch-btn ${agent.always_memorize ? 'on' : ''}`}
               >
@@ -1339,7 +1345,7 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="form-grid" style={{ gridTemplateColumns: '1fr 2fr auto', alignItems: 'end' }}>
               <div className="field">
                 <label>Key</label>
-                <input
+                <input aria-label="Key"
                   className="input"
                   placeholder="e.g. coding-style"
                   value={quickNoteKey}
@@ -1348,7 +1354,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Content</label>
-                <input
+                <input aria-label="Content"
                   className="input"
                   placeholder="Knowledge injected into this agent's boot prompt..."
                   value={quickNoteContent}
@@ -1615,7 +1621,7 @@ export const AgentStudio: React.FC<Props> = ({
             <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
               <div className="field">
                 <label>Concurrent Tasks</label>
-                <input
+                <input aria-label="Concurrent Tasks"
                   className="input tabular"
                   placeholder="∞"
                   disabled={agent.capacities.unlimited}
@@ -1633,7 +1639,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Context Tokens</label>
-                <input
+                <input aria-label="Context Tokens"
                   className="input tabular"
                   placeholder="∞"
                   disabled={agent.capacities.unlimited}
@@ -1651,7 +1657,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Memory Notes</label>
-                <input
+                <input aria-label="Memory Notes"
                   className="input tabular"
                   placeholder="∞"
                   disabled={agent.capacities.unlimited}
@@ -1669,7 +1675,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Scrollback Lines</label>
-                <input
+                <input aria-label="Scrollback Lines"
                   className="input tabular"
                   placeholder="∞"
                   disabled={agent.capacities.unlimited}
@@ -1687,7 +1693,7 @@ export const AgentStudio: React.FC<Props> = ({
               </div>
               <div className="field">
                 <label>Auto-Pause (min)</label>
-                <input
+                <input aria-label="Auto-Pause (min)"
                   className="input tabular"
                   placeholder="∞"
                   disabled={agent.capacities.unlimited}
