@@ -43,6 +43,7 @@ export const en = {
       read: 'Read report',
       approve: 'Approve',
       merge: 'Merge',
+      approvePlan: 'Approve plan',
       memory: 'Review memory',
     },
   },

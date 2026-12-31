@@ -114,6 +114,10 @@ export const CeoRoom: React.FC<CeoRoomProps> = (p) => {
       case 'report':
         return [[a.read, () => setReading(room.executive_reports?.find((r) => r.id === d.target) ?? null)]];
       case 'plan':
+        return [
+          [a.open, p.onOpenWork],
+          [a.approvePlan, () => void run(d.id, () => api.milestones!.approve({ roomId, milestoneId: d.target, humanApproved: true }))],
+        ];
       case 'milestone':
         return [[a.open, p.onOpenWork]];
       case 'review':

@@ -5802,6 +5802,14 @@ handleIpc('milestones:approve', (_e, payload) => {
   state.rooms[rIdx] = res.room;
   saveState(state);
   sendToRenderer('state:changed', state);
+  // Work starts with the approval (R-10): the lead hears which tickets it may hand out now.
+  const lead = (res.room.agents || []).find((a) => a.coordinator);
+  if (lead && res.createdTasks.length) {
+    const lines = res.createdTasks.map((t) => `${t.ticket_id} ${t.title}${t.depends_on.length ? ' (waits for others)' : ''}`);
+    deliverMessage(res.room, lead, `The user approved the plan. These tickets are on the board:\n${lines.join('\n')}\nStart the ones that wait for nothing, and the others when what they wait for is done.`)
+      .then((sent) => { if (!sent.ok) console.error('[Natero] The lead was not told about the approved plan:', String(sent.error).replace(/\n|\r/g, '')); })
+      .catch((err) => console.error('[Natero] The lead was not told about the approved plan:', String(err.message).replace(/\n|\r/g, '')));
+  }
   return { ok: true, createdTasks: res.createdTasks, room: res.room };
 });
 
