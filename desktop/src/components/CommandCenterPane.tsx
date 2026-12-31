@@ -336,7 +336,7 @@ export const CommandCenterPane: React.FC<Props> = ({
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h2 className="cmd-center-title">{room.name} Command Center</h2>
+              <h2 className="cmd-center-title">{room.name}</h2>
               {activeBranch && (
                 <span className="mini-chip">
                   <GitBranch size={10} /> {activeBranch}

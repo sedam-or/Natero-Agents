@@ -1,41 +1,42 @@
 :root,
 html[data-theme='light'] {
   /* Natero v2.0.0 — Precision Instrumentalist (Architectural Paper · 95/5 Neutral-First · Zero AI Slop) */
-  --bg-base: #f5f5f2;
-  --bg-backdrop: #f5f5f2;
-  --bg-rail: #ecece7;
-  --bg-sidebar: #f2f2ee;
+  --bg-base: #f4faf7;
+  --bg-backdrop: #f4faf7;
+  --bg-rail: #d9eee6;
+  --bg-sidebar: #e9f5f0;
   --bg-surface: #ffffff;
   --bg-surface-solid: #ffffff;
-  --bg-surface-2: #f9f9f6;
-  --bg-surface-3: #efefe9;
-  --bg-surface-4: #e4e4dc;
-  --bg-hover: rgba(17, 19, 24, 0.045);
+  --bg-surface-2: #f4faf7;
+  --bg-surface-3: #e6f2ed;
+  --bg-surface-4: #d3e7df;
+  --bg-hover: rgba(12, 92, 76, 0.07);
   --bg-input: #ffffff;
-  --bg-terminal: #fafaf8;
+  --bg-terminal: #fbfdfc;
 
-  --border: rgba(17, 19, 24, 0.09);
-  --border-hi: rgba(17, 19, 24, 0.18);
+  --border: #c9e0d8;
+  --border-hi: #9cc5b8;
   --glass-blur: none;
 
-  --wordmark: #111318;
-  --text-primary: #111318;
-  --text-secondary: #3f4552;
-  --text-muted: #666d7c;
-  --text-dim: #7c8392;
+  --wordmark: #0b2b25;
+  --text-primary: #0b2b25;
+  --text-secondary: #24483f;
+  --text-muted: #3f5f57;
+  --text-dim: #4f6f67;
 
   /* Primary CTA: Authoritative Graphite Ink (NOT generic Tailwind blue!) */
-  --accent: #111318;
-  --accent-hover: #242934;
-  --accent-hi: #0b0c0e;
-  --accent-lo: #2f3542;
-  --accent-bg: rgba(17, 19, 24, 0.06);
-  --accent-fill: #111318;
-  --accent-fill-hover: #242934;
+  --need: #ffe3d3;
+  --accent: #0c5c4c;
+  --accent-hover: #0a4c3f;
+  --accent-hi: #083e33;
+  --accent-lo: #24483f;
+  --accent-bg: rgba(12, 92, 76, 0.10);
+  --accent-fill: #0c5c4c;
+  --accent-fill-hover: #0a4c3f;
   --on-accent: #ffffff;
-  --accent-dim: rgba(17, 19, 24, 0.08);
-  --accent-glow: rgba(17, 19, 24, 0.04);
-  --accent-border: rgba(17, 19, 24, 0.24);
+  --accent-dim: rgba(12, 92, 76, 0.12);
+  --accent-glow: rgba(12, 92, 76, 0.05);
+  --accent-border: rgba(12, 92, 76, 0.36);
 
   /* Punctuation Accent (<= 5% screen): Signal Vermilion */
   --accent-signal: #d9411e;
@@ -52,7 +53,7 @@ html[data-theme='light'] {
   --info: #3f4552;
   --info-bg: rgba(17, 19, 24, 0.06);
 
-  --success: #157a4c;
+  --success: #0f6b42;
   --success-hi: #11623d;
   --success-bg: rgba(21, 122, 76, 0.09);
   --success-dim: rgba(21, 122, 76, 0.11);
@@ -83,11 +84,11 @@ html[data-theme='light'] {
   --tool-notes: #3f4552;
   --tool-conn: #0f766e;
 
-  --radius-chip: 6px;
-  --radius-control: 8px;
-  --radius-frame: 10px;
-  --radius-hero: 14px;
-  --radius-pill: 6px;
+  --radius-chip: 8px;
+  --radius-control: 12px;
+  --radius-frame: 16px;
+  --radius-hero: 20px;
+  --radius-pill: 999px;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-kinetic-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
 
@@ -101,41 +102,42 @@ html[data-theme='light'] {
 
 html[data-theme='dark'] {
   /* Natero v2.0.0 — Precision Instrumentalist (Obsidian Instrument · Zero Pure #000 · Zero Mesh Soup) */
-  --bg-base: #0b0c0e;
-  --bg-backdrop: #0b0c0e;
-  --bg-rail: #101216;
-  --bg-sidebar: #111318;
-  --bg-surface: #14171d;
-  --bg-surface-solid: #14171d;
-  --bg-surface-2: #1a1e26;
-  --bg-surface-3: #222833;
-  --bg-surface-4: #2d3442;
-  --bg-hover: rgba(242, 244, 248, 0.055);
-  --bg-input: #101216;
-  --bg-terminal: #0e1014;
+  --bg-base: #082019;
+  --bg-backdrop: #082019;
+  --bg-rail: #0a261e;
+  --bg-sidebar: #0b2820;
+  --bg-surface: #0f2f27;
+  --bg-surface-solid: #0f2f27;
+  --bg-surface-2: #133830;
+  --bg-surface-3: #19433a;
+  --bg-surface-4: #215045;
+  --bg-hover: rgba(143, 227, 200, 0.08);
+  --bg-input: #0a261e;
+  --bg-terminal: #06190f;
 
-  --border: rgba(242, 244, 248, 0.08);
-  --border-hi: rgba(242, 244, 248, 0.17);
+  --border: #265247;
+  --border-hi: #3a7263;
   --glass-blur: none;
 
-  --wordmark: #f2f3f5;
-  --text-primary: #f2f3f5;
-  --text-secondary: #b4bac5;
-  --text-muted: #7e8696;
-  --text-dim: #626a7a;
+  --wordmark: #e6f6f0;
+  --text-primary: #e6f6f0;
+  --text-secondary: #c4ded4;
+  --text-muted: #b0d0c5;
+  --text-dim: #93b7aa;
 
   /* Primary CTA: Crisp Chalk Ink */
-  --accent: #f2f3f5;
-  --accent-hover: #ffffff;
-  --accent-hi: #ffffff;
-  --accent-lo: #d4d8e0;
-  --accent-bg: rgba(242, 243, 245, 0.08);
-  --accent-fill: #f2f3f5;
-  --accent-fill-hover: #ffffff;
-  --on-accent: #0b0c0e;
-  --accent-dim: rgba(242, 243, 245, 0.10);
-  --accent-glow: rgba(242, 243, 245, 0.05);
-  --accent-border: rgba(242, 243, 245, 0.24);
+  --need: #40291f;
+  --accent: #8fe3c8;
+  --accent-hover: #aaeed7;
+  --accent-hi: #c4f4e4;
+  --accent-lo: #6fc9ad;
+  --accent-bg: rgba(143, 227, 200, 0.12);
+  --accent-fill: #8fe3c8;
+  --accent-fill-hover: #aaeed7;
+  --on-accent: #062019;
+  --accent-dim: rgba(143, 227, 200, 0.14);
+  --accent-glow: rgba(143, 227, 200, 0.06);
+  --accent-border: rgba(143, 227, 200, 0.40);
 
   /* Punctuation Accent (<= 5% screen): Ember Signal */
   --accent-signal: #ff5733;
@@ -162,7 +164,7 @@ html[data-theme='dark'] {
   --warning-bg: rgba(245, 184, 65, 0.12);
   --warning-dim: rgba(245, 184, 65, 0.12);
 
-  --danger: #f87171;
+  --danger: #ff9c90;
   --danger-fill: #dc2626;
   --danger-bg: rgba(248, 113, 113, 0.12);
   --danger-dim: rgba(248, 113, 113, 0.12);
@@ -297,15 +299,15 @@ body,
    ============================================================ */
 .app-shell {
   display: grid;
-  grid-template-columns: 244px 298px 1fr;
+  grid-template-columns: 216px minmax(0, 1fr);
   height: 100vh;
   width: 100vw;
   background: var(--bg-backdrop);
   transition: grid-template-columns 180ms var(--ease-out-expo);
 }
 
-.app-shell.rail-collapsed {
-  grid-template-columns: 60px 286px 1fr;
+.app-shell.with-team {
+  grid-template-columns: 216px 286px minmax(0, 1fr);
 }
 
 /* Column 1: Projects / Rooms Rail */
@@ -2686,10 +2688,10 @@ body,
 
 @media (max-width: 1120px) {
   .app-shell {
-    grid-template-columns: 184px 236px 1fr;
+    grid-template-columns: 184px minmax(0, 1fr);
   }
   .app-shell.rail-collapsed {
-    grid-template-columns: 52px 232px 1fr;
+    grid-template-columns: 184px minmax(0, 1fr);
   }
   .stage {
     padding: 12px 14px;
@@ -2705,7 +2707,7 @@ body,
     grid-template-columns: 1fr 1fr;
   }
   .wizard-body {
-    grid-template-columns: 224px 206px 1fr;
+    grid-template-columns: 184px minmax(0, 1fr);
   }
 }
 
@@ -5167,3 +5169,6 @@ body,
 .division-guide dt { color: var(--text-secondary); }
 .division-guide dd { margin: 0; }
 .division-guide ol { margin: 0; padding-left: 20px; }
+
+/* White initials on the light accent colours are too faint to read. */
+.ws-logo-btn > span { color: #062019; }

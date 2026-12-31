@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useGuide } from '../utils/useGuide';
 import {
   Activity,
   FileCode2,
@@ -7,7 +6,6 @@ import {
   GitCommit,
   Mail,
   RefreshCw,
-  ShieldCheck,
   Terminal,
 } from 'lucide-react';
 import { Agent, AgentRunStatus, Room, TaskItem, formatRelativeTime } from '../types';
@@ -53,7 +51,6 @@ export const EngineeringPane: React.FC<Props> = ({
   const [worktrees, setWorktrees] = useState<Array<{ id?: string; ticketId?: string; agentId?: string; branchName: string; worktreePath: string; status: string }>>([]);
   const [showWorktreeModal, setShowWorktreeModal] = useState(false);
   const [loadingSdlc, setLoadingSdlc] = useState(false);
-  const [showExplain, closeShowExplain] = useGuide('engineering');
 
   const engAgents = useMemo(() => room.agents.filter(isEngineeringAgent), [room.agents]);
   const engAgentIds = useMemo(() => new Set(engAgents.map((a) => a.id)), [engAgents]);
@@ -98,22 +95,8 @@ export const EngineeringPane: React.FC<Props> = ({
 
   return (
     <div className="eng-pane-root">
-      {showExplain && (
-        <div className="natero-orient-strip">
-          <div className="natero-orient-left">
-            <ShieldCheck size={14} />
-            <span>
-              Coding work lives here: live terminals, branches and handoffs. Business and marketing stay in Cockpit, so coding agents are not distracted by them.
-            </span>
-          </div>
-          <button type="button" className="natero-orient-close" onClick={closeShowExplain}>
-            Got it
-          </button>
-        </div>
-      )}
-
       <div className="eng-subbar">
-        <div className="eng-subtabs" role="tablist">
+        <div className="eng-subtabs">
           <button type="button" className={`eng-subtab ${subTab === 'cli' ? 'active' : ''}`} onClick={() => setSubTab('cli')}>
             <Terminal size={13} /> Live CLI ({engAgents.length})
           </button>

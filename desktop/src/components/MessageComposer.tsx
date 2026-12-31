@@ -2,6 +2,9 @@ import { useRef, useState } from 'react';
 import { Paperclip, Send } from 'lucide-react';
 import { AttachmentList, useAttachments } from '../files/attachments';
 
+/** Unsent text per project, so it is still there after a visit elsewhere. */
+const drafts = new Map<string, string>();
+
 /** Write to an agent, with files: a button, drag and drop, or paste. */
 export function MessageComposer({
   roomId,
@@ -16,7 +19,11 @@ export function MessageComposer({
   placeholder: string;
   onNotify: (msg: string) => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setDraft] = useState(() => drafts.get(roomId) ?? '');
+  const setText = (value: string) => {
+    drafts.set(roomId, value);
+    setDraft(value);
+  };
   const { items, attach, remove, clear, waiting, ready } = useAttachments(roomId, workspaceRoot, onNotify);
   const [over, setOver] = useState(false);
   const [sending, setSending] = useState(false);

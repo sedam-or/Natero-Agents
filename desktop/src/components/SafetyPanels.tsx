@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { AppState, ApprovalRequest, FailedMessage, InterruptedRun, RoleScan, Room, StateRecoveryInfo } from '../types';
+import type { AppState, RoleScan, Room, StateRecoveryInfo } from '../types';
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const when = (iso: string) => new Date(iso).toLocaleString();
@@ -63,123 +63,7 @@ export const RecoveryScreen: React.FC<{ onRestored: (state: AppState) => void }>
 };
 
 /** Questions from agents and tickets that were cut off, above whatever tab is open. */
-function prettyValues(args: string): string {
-  try {
-    const parsed = JSON.parse(args);
-    return Object.keys(parsed).length === 0 ? 'No values' : JSON.stringify(parsed, null, 2);
-  } catch {
-    return args;
-  }
-}
 
-export const SafetyBanners: React.FC<{ room: Room; onNotify: (msg: string) => void; onOpenAgent: (id: string) => void; onOpenMemory: () => void }> = ({
-  room,
-  onNotify,
-  onOpenAgent,
-  onOpenMemory,
-}) => {
-  const [runs, setRuns] = useState<InterruptedRun[]>([]);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const refresh = useCallback(() => {
-    window.nateroAPI.runs.interrupted(room.id).then(setRuns).catch((err) => onNotify(`Could not read interrupted tickets: ${err.message}`));
-    // onNotify is recreated on every render of App and does not change what is loaded.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room.id]);
-  useEffect(refresh, [refresh, room.tasks]);
-
-  const [lost, setLost] = useState<FailedMessage[]>([]);
-  useEffect(() => {
-    const read = () => window.nateroAPI.messages.problems(room.id).then(setLost).catch(() => setLost([]));
-    read();
-    return window.nateroAPI.messages.onChanged(read);
-  }, [room.id]);
-  const settle = async (m: FailedMessage, kind: 'retry' | 'dismiss') => {
-    setBusy(m.id);
-    const res = await window.nateroAPI.messages[kind](m.id);
-    setBusy(null);
-    setLost(await window.nateroAPI.messages.problems(room.id));
-    if (!res.ok) onNotify(res.error || 'That did not work');
-  };
-
-  const pending = (room.approvals ?? []).filter((a) => a.status === 'pending');
-  const memories = room.memory_proposals ?? [];
-  if (pending.length === 0 && runs.length === 0 && memories.length === 0 && lost.length === 0) return null;
-
-  const decide = async (a: ApprovalRequest, approve: boolean) => {
-    setBusy(a.id);
-    const res = await window.nateroAPI.approvals.decide({ roomId: room.id, approvalId: a.id, approve });
-    setBusy(null);
-    if (!res.ok) onNotify(res.error || 'Could not save your answer');
-    else onNotify(res.delivered ? `Answer sent to ${a.agent_name}` : `Saved. ${a.agent_name} is not running and sees it at the next request`);
-  };
-  const act = async (run: InterruptedRun, kind: 'resume' | 'dismiss') => {
-    setBusy(run.runId);
-    const res = await window.nateroAPI.runs[kind]({ roomId: room.id, runId: run.runId });
-    setBusy(null);
-    refresh();
-    if (!res.ok) onNotify(res.error || 'That did not work');
-    else if (kind === 'resume') onOpenAgent(run.agentId);
-  };
-
-  return (
-    <section className="safety-banners" aria-label="Needs your answer">
-      {pending.map((a) => (
-        <div key={a.id} className="safety-banner">
-          <div>
-            <strong>
-              {a.agent_name} wants to run “{a.details?.tool ?? a.action}” on {a.details?.connection ?? a.target}
-            </strong>
-            {a.details ? (
-              <>
-                <span>{a.reason ? `${a.reason} ` : ''}A yes counts once, for 15 minutes, and only for these values:</span>
-                <pre className="approval-values">{prettyValues(a.details.args)}</pre>
-              </>
-            ) : (
-              <span>{a.reason || 'No reason given'} · A yes counts once, for 15 minutes.</span>
-            )}
-          </div>
-          <button type="button" className="btn btn-sm" disabled={busy === a.id} onClick={() => decide(a, false)}>Reject</button>
-          <button type="button" className="btn btn-sm btn-primary" disabled={busy === a.id} onClick={() => decide(a, true)}>Allow once</button>
-        </div>
-      ))}
-      {lost.map((m) => (
-        <div key={m.id} className="safety-banner">
-          <div>
-            <strong>A message to {(room.agents.find((a) => a.id === m.agentId) || { name: 'a removed agent' }).name} did not arrive</strong>
-            <span>{m.error} “{m.text.length > 160 ? `${m.text.slice(0, 160)}…` : m.text}”</span>
-          </div>
-          <button type="button" className="btn btn-sm" disabled={busy === m.id} onClick={() => settle(m, 'dismiss')}>Discard</button>
-          <button type="button" className="btn btn-sm btn-primary" disabled={busy === m.id} onClick={() => settle(m, 'retry')}>Send again</button>
-        </div>
-      ))}
-      {memories.length > 0 && (
-        <div className="safety-banner">
-          <div>
-            <strong>{memories.length === 1 ? '1 proposed memory is' : `${memories.length} proposed memories are`} waiting for your review</strong>
-            <span>From {[...new Set(memories.map((m) => m.author))].slice(0, 3).join(', ')} · Agents read a memory only after you approve it.</span>
-          </div>
-          <button type="button" className="btn btn-sm btn-primary" onClick={onOpenMemory}>Review</button>
-        </div>
-      )}
-      {runs.map((r) => (
-        <div key={r.runId} className="safety-banner">
-          <div>
-            <strong>{r.ticketId} was interrupted{r.title ? `: ${r.title}` : ''}</strong>
-            <span>
-              {r.reason ? `${r.reason} ` : ''}{r.agentName} · last activity {when(r.lastAt)} · {count(r.done.length, 'finished action')} will not be repeated
-              {r.uncertain.length > 0 ? ` · ${r.uncertain.length} to check first` : ''}
-            </span>
-          </div>
-          <button type="button" className="btn btn-sm" disabled={busy === r.runId} onClick={() => act(r, 'dismiss')}>Leave it</button>
-          <button type="button" className="btn btn-sm btn-primary" disabled={busy === r.runId} onClick={() => act(r, 'resume')}>Continue</button>
-        </div>
-      ))}
-    </section>
-  );
-};
-
-/** Memories agents proposed. Nothing is shared before the user approves it. */
 export const MemoryProposals: React.FC<{ room: Room; onNotify: (msg: string) => void }> = ({ room, onNotify }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const proposals = room.memory_proposals ?? [];
