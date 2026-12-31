@@ -10,6 +10,7 @@ First stage of the v3 rebuild.
 
 ### Removed
 
+- The Android companion (`mobile/`) and its web screen. v3 is a desktop app.
 - The 3D office, the setup guides, the Security and CLI panel, the QA drawer, the inline browser and the integrations strip. Status stays on the status line and the agent list.
 
 ### Fixed

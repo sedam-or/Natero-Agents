@@ -47,38 +47,10 @@ test('M7 #36: 12 community templates parse cleanly and match schema contract', (
   }
 });
 
-test('M7 #42: Android release workflow enforces SHA pinning, targetSdk 36, SBOM, Cosign & SLSA L3', () => {
-  const wfPath = path.join(ROOT, '.github', 'workflows', 'android-release.yml');
-  const wf = fs.readFileSync(wfPath, 'utf8');
-  assert.match(wf, /^permissions:\s*\{\}/m);
-  assert.match(wf, /targetSdk 36/);
-  assert.match(wf, /assembleDirectRelease/);
-  assert.match(wf, /bundlePlayRelease/);
-  assert.match(wf, /cyclonedx-json/);
-  assert.match(wf, /spdx-json/);
-  assert.match(wf, /SHA256SUMS/);
-  assert.match(wf, /cosign sign-blob/);
-  assert.match(wf, /attest-build-provenance/);
-
-  // Every third-party `uses:` must be pinned to a 40-char commit SHA
-  const usesLines = wf.match(/uses:\s*[^\s]+/g) || [];
-  assert.ok(usesLines.length >= 6);
-  for (const line of usesLines) {
-    assert.match(line, /@[0-9a-f]{40}$/, `Unpinned action found: ${line}`);
-  }
-
-  const gradle = fs.readFileSync(path.join(ROOT, 'mobile', 'android', 'android', 'app', 'build.gradle'), 'utf8');
-  assert.match(gradle, /compileSdk 36/);
-  assert.match(gradle, /targetSdk 36/);
-  assert.match(gradle, /versionName "1\.0\.0"/);
-});
-
 test('M7 #33/#37/#38/#43: Privacy, Enterprise/Cloud & GA Checklist meet compliance requirements', () => {
   const privacy = fs.readFileSync(path.join(ROOT, 'docs', 'privacy.md'), 'utf8');
   assert.match(privacy, /Zero data collected/i);
   assert.match(privacy, /UU PDP/i);
-  assert.match(privacy, /Read-Only Demo Mode/i);
-  assert.match(privacy, /REQUEST_INSTALL_PACKAGES/);
 
   const ent = fs.readFileSync(path.join(ROOT, 'docs', 'guides', 'enterprise-and-cloud.md'), 'utf8');
   assert.match(ent, /Zero-Trust/i);
