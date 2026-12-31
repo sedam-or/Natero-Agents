@@ -1420,7 +1420,7 @@ async function handleMessage(msg) {
         capabilities: { tools: {} },
         serverInfo: {
           name: 'natero',
-          version: '2.3.0',
+          version: '3.0.0-beta.1',
         },
       });
       return;
