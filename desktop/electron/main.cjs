@@ -3,7 +3,6 @@
 const {
   app,
   BrowserWindow,
-  WebContentsView,
   ipcMain,
   dialog,
   shell,
@@ -45,24 +44,16 @@ const {
   resolveDefaultShell,
   buildPlatformWindowOptions,
   buildTitleBarOverlay,
-  buildExternalTerminalPopout,
   parseWslDistros,
-  getWindowsInstallQuickstarts,
 } = require('./platform/win32-shell.cjs');
 const { safeWriteChildStdin, tryLoadNodePty } = require('./pty/adapter.cjs');
 const { createWin32PtyBridge } = require('./pty/win32-bridge.cjs');
-const { CLI_CATALOG, diagnoseCliStart, effortFlagValue } = require('./cli/catalog.cjs');
+const {effortFlagValue } = require('./cli/catalog.cjs');
 const cliModels = require('./cli/models.cjs');
-const { buildMultiAccountSpawnEnv, buildSshCommand, createPowerSaveController } = require('./cli/runtime.cjs');
-const { SECRET_BROKERS } = require('./security/secret-broker.cjs');
+const { buildMultiAccountSpawnEnv,createPowerSaveController } = require('./cli/runtime.cjs');
 const { createBrokerAdapters } = require('./security/broker-adapters.cjs');
 const workspaceLogo = require('./security/workspace-logo.cjs');
 const { scanUntrustedText } = require('./security/prompt-injection.cjs');
-const { evaluateCommandPolicy, getPolicySummary } = require('./security/permission-policy.cjs');
-const { validateReadOnlySql } = require('./network/proxy-and-db.cjs');
-const { validatePrivateDbTarget } = require('./network/db-connector.cjs');
-const m3 = require('./m3/index.cjs');
-const m4 = require('./m4/index.cjs');
 const architect = require('./architect/system-context.cjs');
 const { createProposalStore } = require('./architect/proposal-store.cjs');
 const handoffEngine = require('./orchestration/handoff-engine.cjs');
@@ -82,7 +73,6 @@ const { createConnector, createSecretStore } = require('./integrations/mcp-conne
 const { createToolService, resolveSecretRef } = require('./integrations/tool-service.cjs');
 const { createBridge } = require('./integrations/harness-bridge.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
-const riskAnalyzer = require('./orchestration/risk-analyzer.cjs');
 const attachments = require('./files/attachments.cjs');
 const divisions = require('./orchestration/divisions.cjs');
 const stallWatch = require('./orchestration/stall-watch.cjs');
@@ -97,15 +87,8 @@ const sdlcInspector = require('./engineering/sdlc-inspector.cjs');
 const vault = require('./knowledge/vault.cjs');
 const doctorEngine = require('./diagnostics/doctor-engine.cjs');
 const runtimeFailover = failoverRouter.createFailoverRouter();
-const mutationGate = metricsEngine.createMutationGate();
 const toolProvisioner = require('./qa/tool-provisioner.cjs');
 const secretBrokerAdapters = createBrokerAdapters();
-const officeSm = require('./m5/office-state-machine.cjs');
-const qaRunners = require('./m5/qa-runners.cjs');
-const tailscaleBridge = require('./m6/tailscale-bridge.cjs');
-const jiraQaAudit = require('./m6/jira-qa-audit.cjs');
-const m6Trackers = require('./m6/trackers-chatops-multidevice.cjs');
-const m6Sessions = tailscaleBridge.createBridgeSessionManager();
 const architectProposals = createProposalStore({
   validate: architect.validateBlueprint,
   isExample: architect.isSchemaExample,
@@ -348,8 +331,6 @@ const {
   sanitizeAgentEnvVars,
   timingSafeStringEqual,
   isAllowedHostHeader,
-  isStrictHttpUrl,
-  normalizeBrowserUrl,
   isSafeExternalUrl: isSafeExternalUrlGuard,
   isAllowedAppOrigin: isAllowedAppOriginGuard,
   resolveValidWorkspacePath,
@@ -1498,38 +1479,6 @@ function canResumeSession(provider, cwd, sessionId) {
       }
     } catch {}
     return false;
-  }
-
-  if (provider === 'commandcode' || provider === 'cmd') {
-    try {
-      const cmdDir = path.join(cwd, '.commandcode');
-      ensureDir(cmdDir, 0o700);
-      const configPath = path.join(cmdDir, 'mcp.json');
-      const allowNatero = !Array.isArray(agent.allowed_mcp_servers) || agent.allowed_mcp_servers.includes('natero');
-      const nextCfg = {
-        mcpServers: {
-          ...(allowNatero
-            ? {
-                natero: {
-                  command: nodeBin,
-                  args: [mcpScript],
-                  ...(nonSecretEnv ? { env: nonSecretEnv } : {}),
-                },
-              }
-            : {}),
-        },
-      };
-      atomicWriteFileSync(configPath, JSON.stringify(nextCfg, null, 2) + '\n', 0o600);
-      ensureGitInfoExclude(cwd, '.commandcode/mcp.json');
-      const extraEnv = {};
-      if (agent.router_base_url) {
-        extraEnv.OPENAI_BASE_URL = String(agent.router_base_url).trim();
-        extraEnv.CMD_LOCAL_ONLY = '1';
-      }
-      return { extraArgs: [], extraEnv, mcpConfigPath: configPath };
-    } catch {
-      return { extraArgs: [], extraEnv: {}, mcpConfigPath: null };
-    }
   }
 
   if (provider === 'commandcode' || provider === 'cmd') return UUID_RE.test(sessionId);
@@ -4497,7 +4446,6 @@ function createWindow() {
     console.error(`[Natero] Renderer process gone: ${details.reason} (exitCode=${details.exitCode})`);
   });
   mainWindow.on('closed', () => {
-    destroyBrowserView();
     mainWindow = null;
   });
 
@@ -4661,13 +4609,11 @@ handleIpc('roles:apply', (_e, payload) => {
   sendToRenderer('state:changed', state);
   return { ok: true, created: res.value.created, updated: res.value.updated, archived: res.value.archived };
 });
-handleIpc('state:path', () => STATE_PATH);
 handleIpc('cli:detect', () => detectClis());
 handleIpc('cli:models', (_e, provider) =>
   cliModels.listModels(String(provider), binaryFor(provider))
 );
 handleIpc('git:branch', (_e, dir) => getGitBranch(dir));
-handleIpc('memory:materialize', (_e, room) => materializeMemory(room));
 
 handleIpc('dialog:pickFolder', async (_e, defaultPath) => {
   const res = await dialog.showOpenDialog(mainWindow, {
@@ -5139,7 +5085,6 @@ text = "#0f172a"
   };
 });
 
-// Sandboxed Inline Browser (single lazy WebContentsView)
 const IDE_CATALOG = [
   { id: 'code', label: 'VS Code', binary: 'code' },
   { id: 'cursor', label: 'Cursor', binary: 'cursor' },
@@ -5148,299 +5093,6 @@ const IDE_CATALOG = [
   { id: 'zed', label: 'Zed', binary: 'zed' },
   { id: 'antigravity', label: 'Antigravity IDE', binary: 'antigravity' },
 ];
-
-let browserView = null;
-let browserAttached = false;
-let browserVisible = false;
-let browserLastBounds = { x: 0, y: 0, width: 0, height: 0 };
-let browserState = {
-  url: '',
-  title: '',
-  loading: false,
-  canGoBack: false,
-  canGoForward: false,
-  error: null,
-  visible: false,
-};
-
-// isStrictHttpUrl & normalizeBrowserUrl imported from ./security/guards.cjs
-
-function clampBrowserBounds(raw) {
-  const clamp = (v) => Math.max(0, Math.min(16384, Math.round(Number(v) || 0)));
-  return {
-    x: clamp(raw && raw.x),
-    y: clamp(raw && raw.y),
-    width: clamp(raw && raw.width),
-    height: clamp(raw && raw.height),
-  };
-}
-
-function emitBrowserState(patch = {}) {
-  browserState = { ...browserState, ...patch, visible: browserVisible };
-  sendToRenderer('browser:state', { ...browserState });
-}
-
-function syncBrowserNavFlags(wc) {
-  if (!wc || wc.isDestroyed()) {
-    return { canGoBack: false, canGoForward: false };
-  }
-  if (wc.navigationHistory && typeof wc.navigationHistory.canGoBack === 'function') {
-    return {
-      canGoBack: wc.navigationHistory.canGoBack(),
-      canGoForward: wc.navigationHistory.canGoForward(),
-    };
-  }
-  return {
-    canGoBack: typeof wc.canGoBack === 'function' ? wc.canGoBack() : false,
-    canGoForward: typeof wc.canGoForward === 'function' ? wc.canGoForward() : false,
-  };
-}
-
-function detachBrowserView() {
-  if (!browserView) {
-    browserAttached = false;
-    return;
-  }
-  try {
-    browserView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-  } catch {}
-  if (browserAttached && mainWindow && !mainWindow.isDestroyed()) {
-    try {
-      mainWindow.contentView.removeChildView(browserView);
-    } catch {}
-  }
-  browserAttached = false;
-}
-
-function attachBrowserViewIfReady() {
-  if (!browserView || !browserVisible || !browserState.url) return;
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (browserLastBounds.width <= 0 || browserLastBounds.height <= 0) {
-    detachBrowserView();
-    return;
-  }
-  if (!browserAttached) {
-    try {
-      mainWindow.contentView.addChildView(browserView);
-      browserAttached = true;
-    } catch (err) {
-      emitBrowserState({ error: `Failed to attach browser view: ${err.message}` });
-      return;
-    }
-  }
-  try {
-    browserView.setBounds(browserLastBounds);
-  } catch {}
-}
-
-function destroyBrowserView() {
-  detachBrowserView();
-  if (browserView) {
-    try {
-      if (browserView.webContents && !browserView.webContents.isDestroyed()) {
-        browserView.webContents.close();
-      }
-    } catch {}
-    browserView = null;
-  }
-  browserVisible = false;
-  browserLastBounds = { x: 0, y: 0, width: 0, height: 0 };
-  browserState = {
-    url: '',
-    title: '',
-    loading: false,
-    canGoBack: false,
-    canGoForward: false,
-    error: null,
-    visible: false,
-  };
-}
-
-function ensureBrowserView() {
-  if (browserView && browserView.webContents && !browserView.webContents.isDestroyed()) {
-    return browserView;
-  }
-  browserView = new WebContentsView({
-    webPreferences: {
-      partition: 'persist:natero-browser',
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-    },
-  });
-  try {
-    browserView.setBackgroundColor('#ffffff');
-  } catch {}
-
-  const wc = browserView.webContents;
-
-  wc.setWindowOpenHandler(({ url }) => {
-    if (isStrictHttpUrl(url)) {
-      wc.loadURL(url).catch(() => {});
-    }
-    return { action: 'deny' };
-  });
-
-  wc.on('will-navigate', (event, url) => {
-    if (!isStrictHttpUrl(url)) {
-      event.preventDefault();
-      emitBrowserState({ error: 'Blocked navigation to non-HTTP(S) URL.' });
-    }
-  });
-
-  wc.on('will-redirect', (event, url) => {
-    if (!isStrictHttpUrl(url)) {
-      event.preventDefault();
-      emitBrowserState({ error: 'Blocked redirect to non-HTTP(S) URL.' });
-    }
-  });
-
-  wc.on('did-start-loading', () => {
-    emitBrowserState({ loading: true, error: null, ...syncBrowserNavFlags(wc) });
-  });
-
-  wc.on('did-stop-loading', () => {
-    emitBrowserState({
-      loading: false,
-      url: wc.getURL() || browserState.url,
-      title: wc.getTitle() || browserState.title,
-      ...syncBrowserNavFlags(wc),
-    });
-  });
-
-  wc.on('did-navigate', (_e, url) => {
-    emitBrowserState({
-      url: url || wc.getURL(),
-      title: wc.getTitle() || '',
-      error: null,
-      ...syncBrowserNavFlags(wc),
-    });
-  });
-
-  wc.on('did-navigate-in-page', (_e, url) => {
-    emitBrowserState({
-      url: url || wc.getURL(),
-      title: wc.getTitle() || browserState.title,
-      ...syncBrowserNavFlags(wc),
-    });
-  });
-
-  wc.on('page-title-updated', (_e, title) => {
-    emitBrowserState({ title: title || '' });
-  });
-
-  wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame || errorCode === -3) return;
-    emitBrowserState({
-      loading: false,
-      url: validatedURL || browserState.url,
-      error: errorDescription ? `Load failed (${errorCode}): ${errorDescription}` : `Load failed (${errorCode})`,
-      ...syncBrowserNavFlags(wc),
-    });
-  });
-
-  wc.on('render-process-gone', (_e, details) => {
-    emitBrowserState({
-      loading: false,
-      error: `Browser tab crashed (${details.reason}). Reload or navigate to recover.`,
-    });
-  });
-
-  return browserView;
-}
-
-handleIpc('browser:setVisible', (_e, visible) => {
-  browserVisible = !!visible;
-  if (browserVisible) {
-    attachBrowserViewIfReady();
-  } else {
-    detachBrowserView();
-  }
-  emitBrowserState({});
-  return { ok: true, ...browserState };
-});
-
-handleIpc('browser:setBounds', (_e, bounds) => {
-  browserLastBounds = clampBrowserBounds(bounds);
-  if (browserVisible) {
-    attachBrowserViewIfReady();
-  }
-  return { ok: true, bounds: browserLastBounds };
-});
-
-handleIpc('browser:navigate', (_e, rawUrl) => {
-  const checked = normalizeBrowserUrl(rawUrl);
-  if (!checked.ok) {
-    emitBrowserState({ error: checked.error, loading: false });
-    return { ok: false, error: checked.error };
-  }
-  const view = ensureBrowserView();
-  emitBrowserState({ url: checked.url, error: null, loading: true });
-  attachBrowserViewIfReady();
-  view.webContents.loadURL(checked.url).catch((err) => {
-    if (!err || err.code === 'ERR_ABORTED' || err.errno === -3) return;
-    emitBrowserState({
-      loading: false,
-      error: err.message || 'Navigation failed.',
-    });
-  });
-  return { ok: true, url: checked.url };
-});
-
-handleIpc('browser:action', (_e, action) => {
-  if (!browserView || !browserView.webContents || browserView.webContents.isDestroyed()) {
-    return { ok: false, error: 'Browser is not initialized.' };
-  }
-  const wc = browserView.webContents;
-  switch (action) {
-    case 'back':
-      if (wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack()) {
-        if (wc.navigationHistory && typeof wc.navigationHistory.goBack === 'function') {
-          wc.navigationHistory.goBack();
-        } else {
-          wc.goBack();
-        }
-      }
-      return { ok: true };
-    case 'forward':
-      if (wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward()) {
-        if (wc.navigationHistory && typeof wc.navigationHistory.goForward === 'function') {
-          wc.navigationHistory.goForward();
-        } else {
-          wc.goForward();
-        }
-      }
-      return { ok: true };
-    case 'reload':
-      if (!browserState.url) return { ok: false, error: 'No URL loaded.' };
-      emitBrowserState({ error: null, loading: true });
-      wc.reload();
-      return { ok: true };
-    case 'stop':
-      wc.stop();
-      emitBrowserState({ loading: false });
-      return { ok: true };
-    case 'openExternal': {
-      const target = wc.getURL() || browserState.url;
-      if (!isStrictHttpUrl(target)) {
-        return { ok: false, error: 'No valid http(s) URL to open externally.' };
-      }
-      shell.openExternal(target).catch(() => {});
-      return { ok: true, url: target };
-    }
-    default:
-      return { ok: false, error: `Unsupported browser action: ${String(action)}` };
-  }
-});
-
-handleIpc('browser:close', () => {
-  destroyBrowserView();
-  sendToRenderer('browser:state', { ...browserState });
-  return { ok: true };
-});
 
 // Open IDE Detection & Parameterized Launcher
 handleIpc('ide:detect', () => {
@@ -5486,81 +5138,6 @@ handleIpc('ide:open', (_e, payload) => {
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
 });
-
-handleIpc('m2:cliCatalog', () => CLI_CATALOG);
-
-handleIpc('m2:diagnoseCli', (_e, providerId) => {
-  return diagnoseCliStart(String(providerId || ''), RICH_PATH);
-});
-
-handleIpc('m2:secretBrokers', () => SECRET_BROKERS);
-
-handleIpc('m2:policySummary', () => getPolicySummary());
-
-handleIpc('m2:evaluateCommand', (_e, payload) => {
-  const cmd = payload && typeof payload === 'object' ? payload.command : '';
-  const turboEnabled = payload && typeof payload === 'object' ? payload.turboEnabled !== false : true;
-  return evaluateCommandPolicy(cmd, { turboEnabled });
-});
-
-handleIpc('m2:scanUntrusted', (_e, text) => {
-  return scanUntrustedText(typeof text === 'string' ? text : '');
-});
-
-handleIpc('m2:validateSql', (_e, payload) => {
-  const sql = payload && typeof payload === 'object' ? payload.sql : '';
-  const allowWrite = !!(payload && typeof payload === 'object' && payload.allowWrite);
-  return validateReadOnlySql(sql, { allowWrite });
-});
-
-handleIpc('m2:buildSshCommand', (_e, payload) => buildSshCommand(payload || {}));
-
-handleIpc('m2:validateDbTarget', (_e, payload) => validatePrivateDbTarget(payload || {}));
-
-// M3 Multi-Workspace, CEO Copilot, Templates, Fleet Ops, Automation, Knowledge & Input/Media IPC
-handleIpc('m3:listTemplates', () => m3.listTemplatePacks());
-handleIpc('m3:instantiateTemplate', (_e, payload) => m3.instantiateTemplatePack(payload || {}));
-handleIpc('m3:migrateLegacyState', (_e, payload) => {
-  const opts = payload && typeof payload === 'object' ? payload : {};
-  const legacy = opts.state || loadState();
-  return m3.migrateLegacyStateToProjects(legacy, { groupIntoWings: !!opts.groupIntoWings });
-});
-handleIpc('m3:evaluateAcl', (_e, payload) => m3.evaluateAcl(payload || {}));
-handleIpc('m3:createHandoff', (_e, payload) => m3.createHandoffContract(payload || {}));
-handleIpc('m3:transitionHandoff', (_e, payload) => m3.transitionHandoff(payload || {}));
-handleIpc('m3:executiveDigest', (_e, payload) => m3.buildExecutiveDigest(payload || {}));
-handleIpc('m3:buildTeamPlan', (_e, payload) => m3.buildAgentTeamRunPlan(payload || {}));
-handleIpc('m3:buildWorktreeCmd', (_e, payload) => m3.buildSafeGitWorktreeCommand(payload || {}));
-handleIpc('m3:selectModelTier', (_e, payload) => m3.selectModelTier(payload || {}));
-handleIpc('m3:ingestFeedback', (_e, payload) => m3.ingestFeedbackItem(payload || {}));
-handleIpc('m3:validatePromptChain', (_e, payload) => m3.validatePromptChain(payload || {}));
-handleIpc('m3:validateObsidianPath', (_e, payload) => m3.validateObsidianVaultPath(payload || {}));
-handleIpc('m3:validateMcpCatalog', (_e, payload) => m3.validateSharedMcpCatalog(payload || {}));
-handleIpc('m3:validateMediaUpload', (_e, payload) => {
-  const p = payload && typeof payload === 'object' ? payload : {};
-  const buf = typeof p.base64 === 'string' ? Buffer.from(p.base64, 'base64') : p.buffer;
-  return m3.validateMediaUpload({ fileName: p.fileName, mimeType: p.mimeType, buffer: buf, maxBytes: p.maxBytes });
-});
-
-// M4 Anti-Yes-Man, Anti-Rot, Decision Ledger, Review Ops, Observability & Windows Onboarding IPC
-handleIpc('m4:evaluateReviewGate', (_e, payload) => m4.evaluateReviewGate(payload || {}));
-handleIpc('m4:evaluateContextBudget', (_e, payload) => m4.evaluateContextBudget(payload || {}));
-handleIpc('m4:buildFreshReviewerSpec', (_e, payload) => m4.buildFreshReviewerSpec(payload || {}));
-handleIpc('m4:detectCompactionRot', (_e, payload) => m4.detectCompactionRot(payload || {}));
-handleIpc('m4:detectCircularDelegation', (_e, payload) => m4.detectCircularDelegation(payload || {}));
-handleIpc('m4:appendDecision', (_e, payload) => m4.appendDecisionEntry(payload || {}));
-handleIpc('m4:verifyLedger', (_e, ledger) => m4.verifyLedgerIntegrity(ledger));
-handleIpc('m4:queryLedger', (_e, payload) => {
-  const p = payload && typeof payload === 'object' ? payload : {};
-  return m4.queryDecisionLedger(p.ledger, p.filters);
-});
-handleIpc('m4:formatCommitTrailer', (_e, payload) => m4.formatCommitWithTrailer(payload || {}));
-handleIpc('m4:validateCommitHeader', (_e, payload) => m4.validateConventionalCommit(payload || {}));
-handleIpc('m4:sanitizeMermaid', (_e, source) => m4.sanitizeMermaidDiagram(source));
-handleIpc('m4:trackTokenBurn', (_e, payload) => m4.trackTokenCostBurn(payload || {}));
-handleIpc('m4:evaluateRunaway', (_e, payload) => m4.evaluateRunawayProcesses(payload || {}));
-handleIpc('m4:checkEvidenceGaps', (_e, payload) => m4.checkEvidenceGaps(payload || {}));
-handleIpc('m4:searchProject', (_e, payload) => m4.searchProjectRecords(payload || {}));
 handleIpc('platform:osProfile', () => getOsProfile());
 handleIpc('theme:syncNative', (_e, mode) => {
   const safeMode = mode === 'dark' || mode === 'light' || mode === 'system' ? mode : 'system';
@@ -5589,69 +5166,6 @@ handleIpc('platform:detectWsl', () => {
     return { available: true, distros: [], error: err.message };
   }
 });
-handleIpc('platform:openExternalTerminal', (_e, payload) => {
-  const rawCwd = payload && typeof payload.cwd === 'string' ? payload.cwd.trim() : '';
-  const safeCwd = rawCwd && fs.existsSync(rawCwd) ? rawCwd : undefined;
-  const title = payload && typeof payload.title === 'string' ? payload.title : 'Natero';
-  const pop = buildExternalTerminalPopout({ platform: process.platform, cwd: safeCwd || '', title, resolveBinary });
-  if (!pop) return { ok: false, error: 'No supported external terminal found in PATH' };
-  const spawnOpts = { cwd: safeCwd, detached: true, stdio: 'ignore', shell: false };
-  try {
-    let child;
-    switch (pop.kind) {
-      case 'windows-terminal':
-        child = spawn('wt.exe', pop.args, spawnOpts);
-        break;
-      case 'pwsh':
-        child = spawn('pwsh.exe', pop.args, spawnOpts);
-        break;
-      case 'powershell':
-        child = spawn('powershell.exe', pop.args, spawnOpts);
-        break;
-      case 'alacritty':
-        child = spawn('alacritty', pop.args, spawnOpts);
-        break;
-      default:
-        return { ok: false, error: `Unsupported terminal kind: ${pop.kind}` };
-    }
-    child.unref();
-    return { ok: true, kind: pop.kind, bin: pop.bin };
-  } catch (err) {
-    return { ok: false, error: err.message };
-  }
-});
-handleIpc('m5:officeCatalog', () => ({
-  themes: officeSm.OFFICE_THEMES,
-  roles: officeSm.ROLE_IDENTITIES,
-  budgets: {
-    maxStaticTris: officeSm.MAX_STATIC_TRIS,
-    maxRoleRigTris: officeSm.MAX_ROLE_RIG_TRIS,
-    maxAtlasPx: officeSm.MAX_ATLAS_PX,
-    maxDrawCalls: officeSm.MAX_DRAW_CALLS,
-    maxGlbBytes: officeSm.MAX_GLB_BYTES,
-  },
-}));
-handleIpc('m5:validateGlb', (_e, bytes) => {
-  const buf = Buffer.isBuffer(bytes)
-    ? bytes
-    : bytes instanceof Uint8Array
-      ? Buffer.from(bytes)
-      : Buffer.alloc(0);
-  return officeSm.validateCustomGlb(buf);
-});
-handleIpc('m5:qaRunners', () => qaRunners.createRunnerCatalog({ resolveBinary }));
-handleIpc('m5:authorizeCdp', (_e, payload) => qaRunners.authorizeChromeCdpSession(payload || {}));
-handleIpc('m5:authorizePublish', (_e, payload) => qaRunners.authorizeLiveSitePublish(payload || {}));
-handleIpc('m5:windowsQuickstarts', () => getWindowsInstallQuickstarts());
-handleIpc('m6:createQrPairing', (_e, payload) => m6Sessions.createQrPairing(payload || {}));
-handleIpc('m6:auditLoopholes', (_e, payload) =>
-  jiraQaAudit.auditBusinessProcessLoopholes(payload?.specText || '', { domain: payload?.domain || 'general' })
-);
-handleIpc('m6:verifyJiraReq', (_e, payload) => jiraQaAudit.verifyJiraRequirementToCode(payload || {}));
-handleIpc('m6:trackers', () => m6Trackers.ISSUE_TRACKER_ADAPTERS);
-handleIpc('m6:lockScreenDigest', (_e, payload) => m6Trackers.buildLockScreenDigest(payload || {}));
-handleIpc('m6:selectOptimalHost', (_e, payload) => m6Trackers.selectOptimalHost(payload?.hosts || [], payload || {}));
-handleIpc('m4:diagnoseWindowsOnboarding', (_e, payload) => m4.diagnoseWindowsOnboarding(payload || {}));
 
 // v1.0.6 — AI Setup Architect Chat & Instant Proposal Review Gate
 handleIpc('architect:buildContext', (_e, payload) => {
@@ -6107,21 +5621,6 @@ handleIpc('milestones:create', (_e, payload) => {
   return { ok: true, milestone: res.milestone, room };
 });
 
-handleIpc('milestones:propose', (_e, payload) => {
-  const state = loadState();
-  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
-  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
-  const room = state.rooms[rIdx];
-  const ms = (room.milestones || []).find((m) => m.id === payload?.milestoneId);
-  const res = milestoneEngine.proposeMilestoneDecomposition(ms, payload?.tasks || [], room.tasks || []);
-  if (!res.ok) return res;
-  room.milestones = (room.milestones || []).map((m) => (m.id === res.milestone.id ? res.milestone : m));
-  room.updated_at = nowIso();
-  saveState(state);
-  sendToRenderer('state:changed', state);
-  return { ok: true, milestone: res.milestone, room };
-});
-
 handleIpc('milestones:approve', (_e, payload) => {
   const state = loadState();
   const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
@@ -6184,63 +5683,6 @@ handleIpc('mail:decide', (_e, payload) => {
   return { ok: true, idempotent: res.idempotent, mail: res.mail, revisionMail: res.revisionMail || null, room: res.room };
 });
 
-handleIpc('qa:discover', async (_e, workspacePath) => {
-  const tools = await toolProvisioner.discoverQaTools({ cwd: workspacePath || process.cwd() });
-  return { ok: true, tools };
-});
-
-handleIpc('qa:run', async (_e, payload) => {
-  return await toolProvisioner.runAllowlistedTool({
-    runnerId: payload?.runnerId,
-    workspacePath: payload?.workspacePath || process.cwd(),
-    options: payload?.options || {},
-  });
-});
-
-handleIpc('integrations:list', (_e, roomId) => {
-  const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === roomId);
-  return {
-    ok: true,
-    integrations: enterpriseHub.buildDefaultIntegrations(room?.enterprise_integrations || []),
-    brokers: Object.keys(secretBrokerAdapters),
-  };
-});
-
-handleIpc('integrations:configure', (_e, payload) => {
-  const state = loadState();
-  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
-  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
-  const room = state.rooms[rIdx];
-  const res = enterpriseHub.configureIntegration(room.enterprise_integrations || [], payload?.id, payload?.patch || {});
-  if (!res.ok) return res;
-  room.enterprise_integrations = res.integrations;
-  room.updated_at = nowIso();
-  saveState(state);
-  sendToRenderer('state:changed', state);
-  return { ok: true, integration: res.integration, integrations: res.integrations };
-});
-
-handleIpc('integrations:probe', async (_e, payload) => {
-  const state = loadState();
-  const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
-  if (rIdx < 0) return { ok: false, error: 'Room not found.' };
-  const room = state.rooms[rIdx];
-  const res = await enterpriseHub.probeIntegrationLive(room.enterprise_integrations || [], payload?.id, {
-    cwd: room.workspace_path || process.cwd(),
-  });
-  if (!res.ok) return res;
-  room.enterprise_integrations = res.integrations;
-  room.updated_at = nowIso();
-  saveState(state);
-  sendToRenderer('state:changed', state);
-  return { ok: true, integration: res.integration, integrations: res.integrations };
-});
-
-handleIpc('integrations:authorize', (_e, payload) => {
-  return enterpriseHub.authorizeIntegrationAction(payload || {});
-});
-
 // ---- v2.0.0 Flexible Tool Hub IPC ----
 handleIpc('tools:list', (_e, roomId) => {
   const state = loadState();
@@ -6282,10 +5724,6 @@ handleIpc('tools:probe', async (_e, payload) => {
   saveState(state);
   sendToRenderer('state:changed', state);
   return { ok: true, tool: res.tool, tools: res.tools };
-});
-
-handleIpc('tools:authorize', (_e, payload) => {
-  return toolHub.authorizeToolAction(payload || {});
 });
 
 /** A sign-in or a test can take minutes; only the tools are then written into the newest state. */
@@ -6387,15 +5825,6 @@ handleIpc('preview:sendRevision', async (_e, payload) => {
   return { ok: true, mail: msg, delivered: true };
 });
 
-// ---- v2.0.0 Boundary Firewall, Honest Risk Analyzer & One-Time Setup Lifecycle IPC ----
-handleIpc('firewall:evaluate', (_e, payload) => {
-  return boundaryFirewall.evaluatePathAccess(payload || {});
-});
-
-handleIpc('risks:analyze', (_e, payload) => {
-  return riskAnalyzer.analyzeSetupRisks(payload || {});
-});
-
 handleIpc('setup:setState', (_e, payload) => {
   const state = loadState();
   const rIdx = (state.rooms || []).findIndex((r) => r.id === payload?.roomId);
@@ -6416,29 +5845,8 @@ handleIpc('setup:setState', (_e, payload) => {
   return { ok: true, room };
 });
 
-handleIpc('failover:status', async (_e, roomId) => {
-  const state = loadState();
-  const room = (state.rooms || []).find((r) => r.id === roomId);
-  const baseUrl = room?.router_base_url || 'http://127.0.0.1:20128/v1';
-  const proxy = await failoverRouter.probeOmniRouteProxy(baseUrl, { timeoutMs: 1200 });
-  const nodeRuntime = failoverRouter.resolveCompatibleNodeBin({ minMajor: 22, minMinor: 22, minPatch: 2 });
-  return {
-    ok: true,
-    routes: runtimeFailover.getSnapshot().routes,
-    proxyAlive: Boolean(proxy.ok),
-    proxyModels: proxy.models || [],
-    nodeRuntime,
-    baseUrl,
-  };
-});
-
 handleIpc('failover:probeProxy', async (_e, baseUrl) => {
   return failoverRouter.probeOmniRouteProxy(baseUrl || 'http://127.0.0.1:20128/v1');
-});
-
-handleIpc('failover:resetCooldown', (_e, routeKey) => {
-  runtimeFailover.resetCooldown(routeKey);
-  return { ok: true, routes: runtimeFailover.getSnapshot().routes };
 });
 
 /** Acts on a used-up quota once the agent has stopped working. */
@@ -6537,14 +5945,6 @@ handleIpc('insights:getDashboard', (_e, payload) => {
   };
 });
 
-handleIpc('insights:proposeMutation', (_e, payload) => {
-  return mutationGate.propose(payload || {});
-});
-
-handleIpc('insights:confirmMutation', (_e, payload) => {
-  return mutationGate.confirm(payload || {});
-});
-
 handleIpc('engineering:getSdlcSnapshot', (_e, roomId) => {
   const state = loadState();
   const room = (state.rooms || []).find((r) => r.id === roomId);
@@ -6602,10 +6002,6 @@ handleIpc('doctor:run', (_e, payload) => {
   });
 });
 
-handleIpc('doctor:getGuide', (_e, payload) => {
-  return doctorEngine.generateSetupGuide(payload || {});
-});
-
 handleIpc('doctor:applyFix', (_e, payload) => {
   const state = loadState();
   const room = (state.rooms || []).find((r) => r.id === payload?.roomId);
@@ -6623,7 +6019,6 @@ handleIpc('doctor:applyFix', (_e, payload) => {
 
 function cleanupAllSessions() {
   powerSaveCtrl.releaseAll();
-  destroyBrowserView();
   for (const id of Array.from(ptySessions.keys())) {
     const s = ptySessions.get(id);
     if (s && !s.stopping) {

@@ -55,12 +55,8 @@ import { MemoryVault } from './components/MemoryVault';
 import { BacklogBoard } from './components/BacklogBoard';
 import { InboxTab, MailInbox } from './components/MailInbox';
 import { NateroMascot } from './components/NateroMascot';
-import { InlineBrowserPane } from './components/InlineBrowserPane';
-import { M2ControlPanel } from './components/M2ControlPanel';
-import { M3SetupWizards } from './components/M3SetupWizards';
 import { getRoleAvatarUrl } from './utils/roleAvatar';
 import { SetupArchitectPane } from './components/SetupArchitectPane';
-import { QaRunnersDrawer } from './components/QaRunnersDrawer';
 import { CommandCenterPane } from './components/CommandCenterPane';
 import { TooltipProvider } from './components/TooltipProvider';
 import { RecoveryScreen, RoleImportDialog, SafetyBanners } from './components/SafetyPanels';
@@ -74,7 +70,7 @@ import { nextStep, type AgentActivity, type NextAction } from './utils/next-step
 const ToolsHubPane = React.lazy(() => import('./components/ToolsHubPane').then((m) => ({ default: m.ToolsHubPane })));
 
 type ScreenMode = 'projects' | 'workspace';
-type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'browser';
+type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
 
 const TAB_LABELS: Record<TabId, string> = {
@@ -86,7 +82,6 @@ const TAB_LABELS: Record<TabId, string> = {
   mail: 'Hub',
   preview: 'Hub',
   tools: 'Hub',
-  browser: 'Hub',
 };
 const ACTIVITY_LABELS: Record<AgentActivity, string> = {
   starting: 'Starting',
@@ -153,11 +148,7 @@ export default function App() {
   });
   const [ideMenuOpen, setIdeMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const [m2PanelOpen, setM2PanelOpen] = useState(false);
   const [architectOpen, setArchitectOpen] = useState(false);
-  const [setupOpen, setSetupOpen] = useState(false);
-  const [setupJourneyId, setSetupJourneyId] = useState<string | null>(null);
-  const [qaOpen, setQaOpen] = useState(false);
   const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
   const [reviewTicketId, setReviewTicketId] = useState<string | null>(null);
   const [inboxFocusTab, setInboxFocusTab] = useState<InboxTab>('all');
@@ -1039,23 +1030,10 @@ export default function App() {
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
           onOpenNewProject={handleOpenNewProject}
-          onOpenSetup={(journeyId) => {
-            setSetupJourneyId(journeyId || null);
-            setSetupOpen(true);
-          }}
           onSelectProject={handleSelectProject}
           onDeleteProject={handleDeleteProject}
           onChangeProjectLogo={handleChangeWorkspaceLogo}
           onResetProjectLogo={handleResetWorkspaceLogo}
-        />
-        <M3SetupWizards
-          open={setupOpen}
-          initialJourneyId={setupJourneyId}
-          onNotify={notify}
-          onClose={() => {
-            setSetupOpen(false);
-            setSetupJourneyId(null);
-          }}
         />
         {toast && <div className="toast">{toast}</div>}
       </>
@@ -1524,9 +1502,9 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className={`tab-btn ${activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' || activeTab === 'browser' ? 'active' : ''}`}
+                className={`tab-btn ${activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' ? 'active' : ''}`}
                 onClick={() => setActiveTab('mail')}
-                data-tip="Review & Ecosystem Hub|Unified Inbox, Preview Studio (Photo/Video/Web), Tools & Ads MCP Hub & Inline Browser|Ctrl+5"
+                data-tip="Review & Ecosystem Hub|Unified Inbox, Preview Studio (Photo/Video/Web), Tools & Ads MCP Hub|Ctrl+5"
               >
                 <Plug size={14} /> Hub
                 {unreadMailCount > 0 && (
@@ -1588,29 +1566,6 @@ export default function App() {
                     }}
                   >
                     <Wand2 size={13} /> Change the team
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="topbar-more-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setM2PanelOpen(true);
-                    }}
-                  >
-                    <Shield size={13} color="var(--accent)" /> Security &amp; CLI Hub
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="topbar-more-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setSetupJourneyId(null);
-                      setSetupOpen(true);
-                    }}
-                  >
-                    <Compass size={13} color="var(--brand-cyan)" /> Setup guides
                   </button>
                 </div>
               )}
@@ -1697,7 +1652,7 @@ export default function App() {
           }}
           onOpenMemory={() => setActiveTab('memory')}
         />
-        <div className={`stage ${activeTab === 'console' || activeTab === 'browser' ? 'stage-flush' : ''}`}>
+        <div className={`stage ${activeTab === 'console' ? 'stage-flush' : ''}`}>
           {(activeTab === 'command' || activeTab === 'backlog') && (
             <CommandCenterPane
               room={activeRoom}
@@ -1857,7 +1812,6 @@ export default function App() {
                 setInboxFocusTab(focus || 'all');
                 setActiveTab('mail');
               }}
-              onOpenQaHub={() => setQaOpen(true)}
               onChangeWorkspaceLogo={() => handleChangeWorkspaceLogo(activeRoom.id)}
               onResetWorkspaceLogo={() => handleResetWorkspaceLogo(activeRoom.id)}
               onAskCeoDecompose={handleAskCeoDecompose}
@@ -2074,7 +2028,7 @@ export default function App() {
             />
           )}
 
-          {(activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' || activeTab === 'browser') && (
+          {(activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools') && (
             <div className="hub-subbar" role="tablist" aria-label="Review & Ecosystem Hub">
               <button
                 type="button"
@@ -2097,13 +2051,6 @@ export default function App() {
                 onClick={() => setActiveTab('tools')}
               >
                 <Plug size={13} /> Tools &amp; Ads MCP
-              </button>
-              <button
-                type="button"
-                className={`hub-subtab ${activeTab === 'browser' ? 'active' : ''}`}
-                onClick={() => setActiveTab('browser')}
-              >
-                <Globe size={13} /> Inline Web
               </button>
             </div>
           )}
@@ -2202,22 +2149,6 @@ export default function App() {
             </React.Suspense>
           )}
 
-          {activeTab === 'browser' && (
-            <InlineBrowserPane
-              visible={
-                activeTab === 'browser' &&
-                screen === 'workspace' &&
-                !wizardState.open &&
-                !ideMenuOpen &&
-                !moreMenuOpen &&
-                !m2PanelOpen &&
-                !setupOpen &&
-                !architectOpen &&
-                !qaOpen
-              }
-              onNotify={notify}
-            />
-          )}
         </div>
       </main>
 
@@ -2321,25 +2252,7 @@ export default function App() {
         <RoleImportDialog room={activeRoom} onClose={() => setRoleImportOpen(false)} onNotify={notify} />
       )}
 
-      {m2PanelOpen && <M2ControlPanel onClose={() => setM2PanelOpen(false)} />}
 
-      <M3SetupWizards
-        open={setupOpen}
-        initialJourneyId={setupJourneyId}
-        onNotify={notify}
-        onClose={() => {
-          setSetupOpen(false);
-          setSetupJourneyId(null);
-        }}
-      />
-
-      <QaRunnersDrawer
-        open={qaOpen}
-        roomId={activeRoom.id}
-        workspacePath={activeRoom.workspace_path}
-        onNotify={notify}
-        onClose={() => setQaOpen(false)}
-      />
 
 
       {delegationToast && (

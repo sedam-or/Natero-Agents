@@ -24,7 +24,6 @@ import {
   Agent,
   AgentDelegationEvent,
   AgentRunStatus,
-  EnterpriseIntegrationConfig,
   ExecutiveReport,
   MilestoneItem,
   Room,
@@ -56,7 +55,6 @@ interface Props {
   onSelectAgentConsole: (agentId: string) => void;
   onOpenBacklogForMilestone: (milestoneId: string | null) => void;
   onOpenInbox: (focus?: 'all' | 'unread' | 'reports') => void;
-  onOpenQaHub: () => void;
   onChangeWorkspaceLogo: () => Promise<void>;
   onResetWorkspaceLogo: () => void;
   onAskCeoDecompose: (milestone: MilestoneItem) => void;
@@ -123,7 +121,6 @@ export const CommandCenterPane: React.FC<Props> = ({
   onSelectAgentConsole,
   onOpenBacklogForMilestone,
   onOpenInbox,
-  onOpenQaHub,
   onChangeWorkspaceLogo,
   onResetWorkspaceLogo,
   onAskCeoDecompose,
@@ -147,19 +144,7 @@ export const CommandCenterPane: React.FC<Props> = ({
   } | null>(null);
   const [steerNote, setSteerNote] = useState('');
   const [activeReport, setActiveReport] = useState<ExecutiveReport | null>(null);
-  const [integrations, setIntegrations] = useState<EnterpriseIntegrationConfig[]>(
-    room.enterprise_integrations || []
-  );
   const [collabGroup, setCollabGroup] = useState<string>('all');
-
-  useEffect(() => {
-    window.nateroAPI?.integrations
-      ?.list?.(room.id)
-      .then((res) => {
-        if (res?.ok && Array.isArray(res.integrations)) setIntegrations(res.integrations);
-      })
-      .catch(() => {});
-  }, [room.id, room.enterprise_integrations]);
 
   const milestones = room.milestones || [];
   const reports = useMemo(
@@ -803,32 +788,6 @@ export const CommandCenterPane: React.FC<Props> = ({
               )}
             </section>
 
-            <section className="panel-card">
-              <div className="panel-title-row">
-                <div className="panel-title">
-                  <Activity size={15} color="var(--brand-cyan)" />
-                  <span>Enterprise Integrations Health</span>
-                </div>
-                <button type="button" className="btn btn-sm" onClick={onOpenQaHub}>
-                  Configure <ArrowRight size={11} />
-                </button>
-              </div>
-              <div className="ent-health-strip">
-                {integrations.map((intg) => (
-                  <button
-                    key={intg.id}
-                    type="button"
-                    className="ent-health-pill"
-                    onClick={onOpenQaHub}
-                    data-tip={`${intg.name}|State: ${intg.state} — ${intg.lastMessage || 'Click to configure or probe'}`}
-                  >
-                    <span className={`ent-dot st-${intg.state}`} />
-                    <span className="ent-name">{intg.name}</span>
-                    <span className="ent-state mono">{intg.state}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
           </div>
         </div>
       )}
