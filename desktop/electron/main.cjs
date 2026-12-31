@@ -4629,6 +4629,8 @@ handleIpc('state:save', (_e, payload) => {
     const res = stateStore.commitState(payload.state, {
       base: payload.base,
       view: `view:${payload.view.slice(0, 64)}`,
+      // Two changes to one field: the one saved first stays, and the window says so (R-70).
+      keep: 'current',
     });
     return { ok: true, state: res.state, conflicts: res.conflicts };
   } catch (err) {

@@ -3,6 +3,7 @@
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const en = {
+  notSavedConflict: 'Someone else changed the same thing first. Their version is shown, so make your change again if you still want it.',
   places: { ceo: 'CEO room', work: 'Work', agents: 'Agents', results: 'Results', settings: 'Settings' },
   decision: {
     permission: (agent: string, what: string) => `${agent} wants to ${what}`,

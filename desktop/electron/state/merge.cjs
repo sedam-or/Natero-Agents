@@ -9,7 +9,8 @@
  * Rules:
  *  - objects merge per key; lists of `{ id }` items merge per item
  *  - a deletion wins over an edit of the same item
- *  - when both sides changed the same field, the incoming value wins and the path is reported
+ *  - when both sides changed the same field, the path is reported and the incoming value wins,
+ *    unless the caller asks to keep what was saved first (R-70)
  *  - counters in MAX_KEYS never go backwards
  */
 
@@ -49,7 +50,7 @@ function startsWithAll(list, prefix) {
   return list.length >= prefix.length && prefix.every((v, i) => deepEqual(v, list[i]));
 }
 
-function mergeKeyedList(base, current, incoming, path, conflicts) {
+function mergeKeyedList(base, current, incoming, path, conflicts, keep) {
   const toMap = (list) => new Map(list.map((x) => [x.id, x]));
   const b = toMap(base);
   const c = toMap(current);
@@ -79,12 +80,12 @@ function mergeKeyedList(base, current, incoming, path, conflicts) {
     }
     if (!c.has(id)) out.push(n.get(id));
     else if (!n.has(id)) out.push(c.get(id));
-    else out.push(mergeValue(inBase ? b.get(id) : {}, c.get(id), n.get(id), `${path}[${id}]`, conflicts));
+    else out.push(mergeValue(inBase ? b.get(id) : {}, c.get(id), n.get(id), `${path}[${id}]`, conflicts, keep));
   }
   return out;
 }
 
-function mergeValue(base, current, incoming, path, conflicts) {
+function mergeValue(base, current, incoming, path, conflicts, keep) {
   if (deepEqual(current, incoming)) return current;
   if (deepEqual(base, incoming)) return current;
   if (deepEqual(base, current)) return incoming;
@@ -97,10 +98,11 @@ function mergeValue(base, current, incoming, path, conflicts) {
       const pick = (o) => (Object.hasOwn(o, key) && o[key] !== undefined ? o[key] : MISSING);
       const [vb, vc, vn] = [pick(from), pick(current), pick(incoming)];
       const here = path ? `${path}.${key}` : key;
-      const merged =
-        MAX_KEYS.has(key) && Number.isFinite(vc) && Number.isFinite(vn)
-          ? Math.max(vc, vn)
-          : mergeValue(vb, vc, vn, here, conflicts);
+      let merged;
+      if (MAX_KEYS.has(key) && Number.isFinite(vc) && Number.isFinite(vn)) merged = Math.max(vc, vn);
+      // Both writers touch this on every change, so it is not a disagreement: the later time counts.
+      else if (key === 'updated_at' && typeof vc === 'string' && typeof vn === 'string') merged = vc > vn ? vc : vn;
+      else merged = mergeValue(vb, vc, vn, here, conflicts, keep);
       if (merged !== MISSING) out[key] = merged;
     }
     return out;
@@ -109,7 +111,7 @@ function mergeValue(base, current, incoming, path, conflicts) {
   if (Array.isArray(current) && Array.isArray(incoming)) {
     const from = Array.isArray(base) ? base : [];
     if (idsOf(from) && idsOf(current) && idsOf(incoming)) {
-      return mergeKeyedList(from, current, incoming, path, conflicts);
+      return mergeKeyedList(from, current, incoming, path, conflicts, keep);
     }
     if (startsWithAll(current, from) && startsWithAll(incoming, from)) {
       return [...current, ...incoming.slice(from.length)];
@@ -117,7 +119,7 @@ function mergeValue(base, current, incoming, path, conflicts) {
   }
 
   conflicts.push(path);
-  return incoming;
+  return keep === 'current' ? current : incoming;
 }
 
 /** Both writers may hand out the same ticket number. The one saved first keeps it. */
@@ -150,10 +152,10 @@ function renumberDuplicateTickets(merged, current, conflicts) {
   return merged;
 }
 
-function mergeState(base, current, incoming) {
+function mergeState(base, current, incoming, { keep = 'incoming' } = {}) {
   const conflicts = [];
   // Copy first: the result must not share objects with the caller's snapshots.
-  const value = structuredClone(mergeValue(base, current, incoming, '', conflicts));
+  const value = structuredClone(mergeValue(base, current, incoming, '', conflicts, keep));
   return { value: renumberDuplicateTickets(value, current, conflicts), conflicts };
 }
 

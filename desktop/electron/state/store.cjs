@@ -267,7 +267,7 @@ function createStateStore({
    *  - view: token under which this exact document is remembered, so the same writer can keep
    *    editing its own copy before it has seen the merged result
    */
-  function commitState(state, { base = null, view = null, actor = null } = {}) {
+  function commitState(state, { base = null, view = null, actor = null, keep = 'incoming' } = {}) {
     assertUnlocked();
     const check = validateStateShape(state);
     if (!check.ok) throw new Error(check.error.message);
@@ -289,7 +289,7 @@ function createStateStore({
           err.code = 'STALE_STATE';
           throw err;
         }
-        const res = mergeState(JSON.parse(baseRaw), current, incoming);
+        const res = mergeState(JSON.parse(baseRaw), current, incoming, { keep });
         next = res.value;
         conflicts = res.conflicts;
         merged = true;
@@ -303,7 +303,7 @@ function createStateStore({
     writeDocument(db, next);
     remember(`rev:${next.revision}`, next);
     if (conflicts.length > 0) {
-      console.warn(`[Natero] Merged save, newest value kept for: ${conflicts.slice(0, 8).join('; ')}`);
+      console.warn(`[Natero] Merged save, ${keep === 'current' ? 'first' : 'newest'} value kept for: ${conflicts.slice(0, 8).join('; ')}`);
     }
     if (noted && afterWrite) afterWrite(noted);
     return { state: next, merged, conflicts };

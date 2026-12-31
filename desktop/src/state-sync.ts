@@ -15,6 +15,8 @@ export interface SaveResult {
   state?: AppState;
   code?: string;
   error?: string;
+  /** Fields somebody else had changed first, so this save did not change them. */
+  conflicts?: string[];
 }
 
 interface Pending {
@@ -28,6 +30,7 @@ interface Options {
   reload: () => Promise<AppState>;
   onState: (state: SyncedState) => void;
   onError: (message: string) => void;
+  onConflict?: () => void;
   delayMs?: number;
 }
 
@@ -35,7 +38,7 @@ function revisionOf(state: AppState): number {
   return (state as { revision?: number }).revision ?? 0;
 }
 
-export function createStateSync({ save, reload, onState, onError, delayMs = 150 }: Options) {
+export function createStateSync({ save, reload, onState, onError, onConflict, delayMs = 150 }: Options) {
   let pending: Pending | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let queue: Promise<unknown> = Promise.resolve();
@@ -70,6 +73,8 @@ export function createStateSync({ save, reload, onState, onError, delayMs = 150 
     sending -= 1;
     if (res.ok && res.state) {
       unsaved.delete(job.view);
+      // A new number for a ticket is not a lost change.
+      if (res.conflicts?.some((c) => !/^ticket \S+ renumbered/.test(c))) onConflict?.();
       if (!pending && sending === 0) showNewest(res.state);
       return true;
     }

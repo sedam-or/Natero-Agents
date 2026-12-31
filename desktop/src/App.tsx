@@ -156,6 +156,7 @@ export default function App() {
       reload: () => window.nateroAPI.loadState(),
       onState: (next) => setState(next),
       onError: (message) => notify(`Not saved: ${message}`),
+      onConflict: () => notify(en.notSavedConflict),
     })
   );
   const [activity, setActivity] = useState<Record<string, AgentActivity>>({});
