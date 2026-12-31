@@ -1,23 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  Brain,
-  ChevronDown,
   Code2,
-  Compass,
   Copy,
   Crown,
-  Eye,
   FolderOpen,
   FolderPlus,
-  GitBranch,
-  Mail,
   Moon,
-  MoreHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
   Play,
-  Plug,
   Plus,
   Search,
   Shield,
@@ -41,7 +30,6 @@ import {
   Room,
   TaskItem,
   TaskStatus,
-  projectAccentColor,
   shortenPath,
 } from './types';
 import { ProjectMenu } from './components/ProjectMenu';
@@ -55,29 +43,40 @@ import { getRoleAvatarUrl } from './utils/roleAvatar';
 import { SetupArchitectPane } from './components/SetupArchitectPane';
 import { CommandCenterPane } from './components/CommandCenterPane';
 import { TooltipProvider } from './components/TooltipProvider';
-import { RecoveryScreen, RoleImportDialog, SafetyBanners } from './components/SafetyPanels';
+import { RecoveryScreen, RoleImportDialog } from './components/SafetyPanels';
+import { PlaceNav, type Place } from './places/PlaceNav';
+import { CeoRoom } from './places/CeoRoom';
+import { useWaiting } from './places/useWaiting';
+import { decisions } from './utils/decisions';
+import { en } from './text/en';
 import { createStateSync } from './state-sync';
-import { NateroLogoMark } from './components/NateroLogoMark';
 import { PreviewStudioPane } from './components/PreviewStudioPane';
 import { EngineeringPane } from './components/EngineeringPane';
-import { OrientationBar } from './components/OrientationBar';
-import { nextStep, type AgentActivity, type NextAction } from './utils/next-step';
+import { type AgentActivity, type NextAction } from './utils/next-step';
 
 const ToolsHubPane = React.lazy(() => import('./components/ToolsHubPane').then((m) => ({ default: m.ToolsHubPane })));
 
 type ScreenMode = 'projects' | 'workspace';
-type TabId = 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools';
+type TabId = 'ceo' | 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'general';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
 
-const TAB_LABELS: Record<TabId, string> = {
-  command: 'Cockpit',
-  backlog: 'Cockpit',
-  console: 'Engineering',
-  studio: 'Studio',
-  memory: 'Knowledge',
-  mail: 'Hub',
-  preview: 'Hub',
-  tools: 'Hub',
+const PLACE_OF: Record<TabId, Place> = {
+  ceo: 'ceo',
+  command: 'work',
+  backlog: 'work',
+  console: 'agents',
+  studio: 'agents',
+  mail: 'results',
+  preview: 'results',
+  tools: 'settings',
+  memory: 'settings',
+  general: 'settings',
+};
+/** The pages inside a place that has more than one. */
+const PAGES: Partial<Record<Place, Array<[TabId, string]>>> = {
+  agents: [['console', 'Terminals'], ['studio', 'Setup']],
+  results: [['mail', 'Inbox'], ['preview', 'Preview']],
+  settings: [['general', 'General'], ['tools', 'Connections'], ['memory', 'Knowledge']],
 };
 const ACTIVITY_LABELS: Record<AgentActivity, string> = {
   starting: 'Starting',
@@ -91,22 +90,9 @@ export default function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [screen, setScreen] = useState<ScreenMode>('projects');
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<TabId>('console');
+  const [activeTab, setActiveTab] = useState<TabId>('ceo');
   const [agentSearch, setAgentSearch] = useState('');
   const [agentFilter, setAgentFilter] = useState<AgentStatusFilter>('all');
-  const [railCollapsed, setRailCollapsed] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 1180 : false
-  );
-  const userToggledRail = useRef(false);
-
-  useEffect(() => {
-    const onResize = () => {
-      if (userToggledRail.current) return;
-      setRailCollapsed(window.innerWidth < 1180);
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
   const [activeBranch, setActiveBranch] = useState<string | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -142,8 +128,6 @@ export default function App() {
       return '';
     }
   });
-  const [ideMenuOpen, setIdeMenuOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [architectOpen, setArchitectOpen] = useState(false);
   const [backlogMilestoneFilter, setBacklogMilestoneFilter] = useState<string | null>(null);
   const [reviewTicketId, setReviewTicketId] = useState<string | null>(null);
@@ -151,8 +135,6 @@ export default function App() {
   const [doctorOpen, setDoctorOpen] = useState(false);
   const [doctorReport, setDoctorReport] = useState<any>(null);
   const [doctorLoading, setDoctorLoading] = useState(false);
-  const ideDropdownRef = useRef<HTMLDivElement | null>(null);
-  const moreDropdownRef = useRef<HTMLDivElement | null>(null);
   const [statusByAgent, setStatusByAgent] = useState<Record<string, AgentRunStatus>>({});
   const [sessionMetaByAgent, setSessionMetaByAgent] = useState<Record<string, AgentSessionMeta>>({});
   const [delegationByAgent, setDelegationByAgent] = useState<Record<string, AgentDelegationEvent>>({});
@@ -351,6 +333,7 @@ export default function App() {
     if (!state || state.rooms.length === 0) return null;
     return state.rooms.find((r) => r.id === state.active_room_id) || state.rooms[0];
   }, [state]);
+  const waiting = useWaiting(activeRoom, (msg) => notify(msg));
   const doneTickets = activeRoom?.tasks.filter((t) => t.status === 'done').map((t) => t.id).join() || '';
   useEffect(() => {
     setUnmerged([]);
@@ -396,23 +379,6 @@ export default function App() {
     return activeRoom.agents.filter((a) => statusByAgent[a.id] === 'running').length;
   }, [activeRoom, statusByAgent]);
 
-  useEffect(() => {
-    if (!ideMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (!ideDropdownRef.current?.contains(e.target as Node)) {
-        setIdeMenuOpen(false);
-      }
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIdeMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onEsc);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onEsc);
-    };
-  }, [ideMenuOpen]);
 
   const installedIdes = useMemo(
     () => detectedIdes.filter((i) => !!i.path),
@@ -442,7 +408,6 @@ export default function App() {
     try {
       localStorage.setItem('natero-default-ide', targetIde.id);
     } catch {}
-    setIdeMenuOpen(false);
     const res = await window.nateroAPI.openIde({
       ideId: targetIde.id,
       workspacePath: activeRoom.workspace_path,
@@ -454,23 +419,6 @@ export default function App() {
     notify(`Opening ${activeRoom.name} in ${targetIde.label}`);
   };
 
-  useEffect(() => {
-    if (!moreMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (!moreDropdownRef.current?.contains(e.target as Node)) {
-        setMoreMenuOpen(false);
-      }
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMoreMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onEsc);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onEsc);
-    };
-  }, [moreMenuOpen]);
 
   const unreadMailCount = useMemo(() => {
     if (!activeRoom) return 0;
@@ -489,8 +437,8 @@ export default function App() {
     const q = agentSearch.trim().toLowerCase();
     return activeRoom.agents.filter((a) => {
       const st = statusByAgent[a.id] || 'idle';
-      if (agentFilter === 'live' && st !== 'running') return false;
-      if (agentFilter === 'idle' && st === 'running') return false;
+      if (activeRoom.agents.length > 6 && agentFilter === 'live' && st !== 'running') return false;
+      if (activeRoom.agents.length > 6 && agentFilter === 'idle' && st === 'running') return false;
       if (!q) return true;
       return (
         a.name.toLowerCase().includes(q) ||
@@ -561,31 +509,28 @@ export default function App() {
 
       if (screen !== 'workspace') return;
 
-      if (key === 'b') {
+      if (key === 'k') {
         e.preventDefault();
-        userToggledRail.current = true;
-        setRailCollapsed((c) => !c);
-      } else if (key === 'k') {
-        e.preventDefault();
-        agentSearchRef.current?.focus();
+        setActiveTab('console');
+        window.setTimeout(() => agentSearchRef.current?.focus(), 0);
       } else if (key === 'n') {
         e.preventDefault();
         setWizardState({ open: true, initial: false });
       } else if (key === '1') {
         e.preventDefault();
-        setActiveTab('command');
+        setActiveTab('ceo');
       } else if (key === '2') {
         e.preventDefault();
-        setActiveTab('console');
+        setActiveTab('command');
       } else if (key === '3') {
         e.preventDefault();
-        setActiveTab('studio');
+        setActiveTab('console');
       } else if (key === '4') {
         e.preventDefault();
-        setActiveTab('memory');
+        setActiveTab('mail');
       } else if (key === '5') {
         e.preventDefault();
-        setActiveTab('mail');
+        setActiveTab('general');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -600,7 +545,7 @@ export default function App() {
     const lead = target.agents.find((a) => a.coordinator) || target.agents[0] || null;
     setSelectedAgentId(lead?.id || null);
     setScreen('workspace');
-    setActiveTab('console');
+    setActiveTab(openWizard ? 'console' : 'ceo');
     if (openWizard) {
       setWizardState({ open: true, initial: target.agents.length === 0 });
     }
@@ -1072,155 +1017,27 @@ export default function App() {
     }
   };
 
+  const place = PLACE_OF[activeTab];
+  const waitingList = decisions(activeRoom, { activity, unmerged, ...waiting });
+
   return (
-    <div className={`app-shell ${railCollapsed ? 'rail-collapsed' : ''}`}>
+    <div className={`app-shell ${place === 'agents' ? 'with-team' : ''}`}>
       <TooltipProvider />
-      {/* Column 1: Collapsible Projects Rail */}
-      <aside className="rail">
-        <div className="brand-header">
-          {!railCollapsed ? (
-            <>
-              <div className="brand-left">
-                <button
-                  type="button"
-                  style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex' }}
-                  onClick={() => setScreen('projects')}
-                  title="Back to Project Launcher"
-                >
-                  <NateroLogoMark size={26} variant="app-icon" />
-                </button>
-                <div className="brand-title">Natero</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setScreen('projects')}
-                  title="All Projects Launcher"
-                >
-                  <ArrowLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => {
-                    userToggledRail.current = true;
-                    setRailCollapsed(true);
-                  }}
-                  title="Collapse projects rail (Ctrl+B)"
-                >
-                  <PanelLeftClose size={14} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => {
-                userToggledRail.current = true;
-                setRailCollapsed(false);
-              }}
-              title="Expand projects rail (Ctrl+B)"
-            >
-              <PanelLeftOpen size={15} />
-            </button>
-          )}
-        </div>
+      <PlaceNav
+        project={activeRoom.name}
+        place={place}
+        waiting={waitingList.length}
+        running={activeRoom.agents.filter((a) => statusByAgent[a.id] === 'running').length}
+        onPlace={(next) => setActiveTab(next === 'ceo' ? 'ceo' : next === 'work' ? 'command' : next === 'agents' ? 'console' : next === 'results' ? 'mail' : 'general')}
+        onProjects={() => setScreen('projects')}
+        onStopAll={async () => {
+          const res = await window.nateroAPI.ptyStopAll();
+          notify(res.ok ? `Stopped ${res.agents} agent${res.agents === 1 ? '' : 's'} (${res.processes} processes).` : `${res.left} of ${res.processes} processes could not be stopped.`);
+        }}
+      />
 
-        {!railCollapsed && (
-          <div className="rail-section-head">
-            <span>Projects ({state.rooms.length})</span>
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ width: 24, height: 24 }}
-              onClick={handleOpenNewProject}
-              title="Open / Add Project Folder (Ctrl+O)"
-            >
-              <FolderPlus size={13} />
-            </button>
-          </div>
-        )}
-
-        <div className="rail-list">
-          {state.rooms.map((room) => {
-            const active = room.id === activeRoom.id;
-            const roomRunning = room.agents.filter((a) => statusByAgent[a.id] === 'running').length;
-            const accent = projectAccentColor(room.id + room.name);
-            return (
-              <button
-                key={room.id}
-                type="button"
-                className={`room-item ${active ? 'active' : ''}`}
-                onClick={() => handleSelectProject(room.id, false)}
-                title={`${room.name} — ${room.workspace_path}`}
-              >
-                <div
-                  className="room-monogram"
-                  style={{ background: room.logo_data_url ? 'transparent' : accent, overflow: 'hidden' }}
-                >
-                  {room.logo_data_url ? (
-                    <img src={room.logo_data_url} alt={`${room.name} logo`} className="ws-logo-img" />
-                  ) : (
-                    room.name.slice(0, 2).toUpperCase()
-                  )}
-                  {roomRunning > 0 && <span className="status-dot running" />}
-                </div>
-                {!railCollapsed && (
-                  <div className="room-item-body">
-                    <div className="room-item-top">
-                      <span className="room-item-name">{room.name}</span>
-                      <span className={`mini-chip tabular ${roomRunning > 0 ? 'live' : ''}`}>
-                        {roomRunning > 0 ? `${roomRunning} live` : room.agents.length}
-                      </span>
-                    </div>
-                    <span className="room-item-path">{shortenPath(room.workspace_path)}</span>
-                  </div>
-                )}
-              </button>
-            );
-          })}
-
-          {railCollapsed && (
-            <button
-              type="button"
-              className="room-item"
-              onClick={handleOpenNewProject}
-              title="Open Project Folder (Ctrl+O)"
-            >
-              <FolderPlus size={16} color="var(--accent)" />
-            </button>
-          )}
-        </div>
-
-        <div className="rail-footer">
-          <div className="rail-actions" style={{ flexDirection: railCollapsed ? 'column' : 'row' }}>
-            <button
-              type="button"
-              className={railCollapsed ? 'icon-btn' : 'btn btn-sm btn-secondary'}
-              style={railCollapsed ? undefined : { flex: 1 }}
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              title="Toggle Obsidian Instrument / Architectural Paper theme"
-            >
-              {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
-              {!railCollapsed && (theme === 'dark' ? 'Light' : 'Dark')}
-            </button>
-            {!railCollapsed && (
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={handleOpenNewProject}
-                title="Open Project Folder (Ctrl+O)"
-              >
-                <Plus size={13} /> Project
-              </button>
-            )}
-          </div>
-        </div>
-      </aside>
-
-      {/* Column 2: Agents Sidebar */}
+      {/* The team list, in the Agents place only */}
+      {place === 'agents' && (
       <section className="agents-col">
         <div className="agents-header">
           <div className="agents-header-top">
@@ -1259,7 +1076,7 @@ export default function App() {
             )}
           </div>
 
-          {activeRoom.agents.length > 0 && (
+          {activeRoom.agents.length > 6 && (
             <div className="filter-pills">
               <button
                 type="button"
@@ -1283,7 +1100,7 @@ export default function App() {
                 Idle ({activeRoom.agents.length - roomLiveCount})
               </button>
             </div>
-          )}
+            )}
         </div>
 
         <div className="agents-list">
@@ -1371,6 +1188,7 @@ export default function App() {
                       )}
                     </div>
 
+                    {isSelected && (
                     <div className="agent-card-actions">
                       {isRunning ? (
                         <button
@@ -1434,6 +1252,7 @@ export default function App() {
                         <Trash2 size={11} />
                       </button>
                     </div>
+                    )}
                   </div>
                 </div>
               );
@@ -1441,227 +1260,26 @@ export default function App() {
           )}
         </div>
       </section>
+      )}
 
-      {/* Column 3: Main Workspace */}
+      {/* The current place */}
       <main className="workspace">
-        <header className="topbar">
-          <div className="topbar-left">
-            <div className="topbar-project-crumb">
-              <span className="topbar-project-name">{activeRoom.name}</span>
-              {activeBranch && (
-                <span className="mini-chip">
-                  <GitBranch size={10} /> {activeBranch}
-                </span>
-              )}
-            </div>
-
-            <div className="tabs tabs-5pillar">
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'command' || activeTab === 'backlog' ? 'active' : ''}`}
-                onClick={() => setActiveTab('command')}
-                data-tip="OPC Cockpit|Business & Ads MCP Charts, Decision Queue, Unified Milestones ↔ Kanban|Ctrl+1"
-              >
-                <Compass size={14} /> Cockpit
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'console' ? 'active' : ''}`}
-                onClick={() => setActiveTab('console')}
-                data-tip="Engineering SDLC|Isolated Live CLI, Git Branches & 24h Worktrees, Draft Changelog & Tech Handoffs|Ctrl+2"
-              >
-                <Terminal size={14} /> Engineering
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'studio' ? 'active' : ''}`}
-                onClick={() => setActiveTab('studio')}
-                data-tip="Agent Studio|Full Setup: Persona, System Prompt, Capabilities, CommandCode CLI & OmniRoute Failover|Ctrl+3"
-              >
-                <Sliders size={14} /> Studio
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'memory' ? 'active' : ''}`}
-                onClick={() => setActiveTab('memory')}
-                data-tip="Knowledge Vault|Project memory and knowledge graph in an Obsidian vault|Ctrl+4"
-              >
-                <Brain size={14} /> Knowledge
-                <span className="tab-count tabular">
-                  {activeRoom.shared_memory.length + (selectedAgent?.memory_notes.length || 0)}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools' ? 'active' : ''}`}
-                onClick={() => setActiveTab('mail')}
-                data-tip="Review & Ecosystem Hub|Unified Inbox, Preview Studio (Photo/Video/Web), Tools & Ads MCP Hub|Ctrl+5"
-              >
-                <Plug size={14} /> Hub
-                {unreadMailCount > 0 && (
-                  <span className="tab-count tabular unread">{unreadMailCount}</span>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="topbar-right">
-            {anyRunning && (
-              <button
-                type="button"
-                className="m3-topbar-btn"
-                data-tip="Stop all|Ends every agent in every project, together with the programs they started"
-                onClick={async () => {
-                  const res = await window.nateroAPI.ptyStopAll();
-                  notify(
-                    res.ok
-                      ? `Stopped ${res.agents} agent${res.agents === 1 ? '' : 's'} (${res.processes} processes).`
-                      : `${res.left} of ${res.processes} processes could not be stopped.`
-                  );
-                }}
-              >
-                <Square size={13} aria-hidden={true} />
-                <span className="m3-topbar-label">Stop all</span>
-              </button>
+        {place !== 'ceo' && (
+          <header className="place-head">
+            <h1>{en.places[place]}</h1>
+            {PAGES[place] && (
+              <div className="place-tabs" role="tablist" aria-label={en.places[place]}>
+                {PAGES[place]!.map(([id, label]) => (
+                  <button key={id} type="button" role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}>
+                    {label}
+                    {id === 'mail' && unreadMailCount > 0 && <span className="tab-count tabular unread">{unreadMailCount}</span>}
+                  </button>
+                ))}
+              </div>
             )}
-            <button
-              type="button"
-              className="m3-topbar-btn"
-              onClick={async () => {
-                setDoctorOpen(true);
-                setDoctorLoading(true);
-                try {
-                  const res = await (window.nateroAPI as any)?.doctor?.run?.(activeRoom.id, 'all');
-                  if (res) setDoctorReport(res);
-                } finally {
-                  setDoctorLoading(false);
-                }
-              }}
-              data-tip="Natero Doctor|Inspect CLI health, OmniRoute Node >=22.22.2 runtime, MCP staging & apply confirm-gated fixes"
-              aria-label="Open Natero Doctor Diagnostics"
-            >
-              <Shield size={13} aria-hidden={true} />
-              <span className="m3-topbar-label">Doctor</span>
-            </button>
-            <div className="topbar-more-wrap" ref={moreDropdownRef}>
-              <button
-                type="button"
-                className="m3-topbar-btn"
-                onClick={() => setMoreMenuOpen((v) => !v)}
-                aria-expanded={moreMenuOpen}
-                aria-label="More workspace tools"
-                data-tip="More tools|Rebuild the team, check security and CLIs, or open a setup guide"
-              >
-                <MoreHorizontal size={13} aria-hidden={true} />
-                <span className="m3-topbar-label">More</span>
-                <ChevronDown size={11} aria-hidden={true} />
-              </button>
-              {moreMenuOpen && (
-                <div className="topbar-more-menu" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="topbar-more-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      if (
-                        activeRoom.agents.length === 0 ||
-                        window.confirm(
-                          'Unlock One-Time Setup Architect to re-architect this team? Existing sessions will remain intact unless modified.'
-                        )
-                      ) {
-                        setArchitectOpen(true);
-                      }
-                    }}
-                  >
-                    <Wand2 size={13} /> Change the team
-                  </button>
-                </div>
-              )}
-            </div>
-            <div className="ide-split-wrap" ref={ideDropdownRef}>
-              <button
-                type="button"
-                className={`ide-open-btn ${installedIdes.length > 1 ? 'has-caret' : ''}`}
-                onClick={() => void handleOpenIde()}
-                title={
-                  selectedIde
-                    ? `Open workspace in ${selectedIde.label}`
-                    : 'No supported IDE detected (VS Code, Cursor, VSCodium, Windsurf, Zed, Antigravity)'
-                }
-              >
-                <Code2 size={12} color="var(--accent)" />
-                <span className="ide-open-text">
-                  {selectedIde ? selectedIde.label : 'Open IDE'}
-                </span>
-              </button>
-              {installedIdes.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    className="ide-caret-btn"
-                    onClick={() => setIdeMenuOpen((o) => !o)}
-                    title="Choose default IDE"
-                    aria-label="Choose default IDE"
-                    aria-expanded={ideMenuOpen}
-                  >
-                    <ChevronDown size={12} />
-                  </button>
-                  {ideMenuOpen && (
-                    <div className="ide-dropdown-menu" role="menu">
-                      <div className="micro-label" style={{ padding: '4px 8px 6px' }}>
-                        Installed IDEs
-                      </div>
-                      {installedIdes.map((ide) => (
-                        <button
-                          key={ide.id}
-                          type="button"
-                          role="menuitem"
-                          className={`ide-dropdown-item ${selectedIde?.id === ide.id ? 'active' : ''}`}
-                          onClick={() => void handleOpenIde(ide.id)}
-                        >
-                          <Code2 size={12} />
-                          <span>{ide.label}</span>
-                          <span className="mono" style={{ marginLeft: 'auto', opacity: 0.65, fontSize: 11 }}>
-                            {ide.binary}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              className="ws-pill"
-              onClick={handleChangeWorkspaceFolder}
-              title={`Workspace: ${activeRoom.workspace_path} (click to change)`}
-            >
-              <FolderOpen size={12} color="var(--accent)" />
-              <span className="ws-pill-text">
-                {shortenPath(activeRoom.workspace_path)}
-              </span>
-            </button>
-          </div>
-        </header>
-
-        <OrientationBar
-          place={`${activeRoom.name} › ${TAB_LABELS[activeTab]}${activeTab === 'console' && selectedAgent ? ` › ${selectedAgent.name}` : ''}`}
-          step={nextStep(activeRoom, activity, unmerged)}
-          busy={startingNext}
-          onAction={(action) => void runNextAction(action)}
-        />
-        <SafetyBanners
-          room={activeRoom}
-          onNotify={notify}
-          onOpenAgent={(id) => {
-            setSelectedAgentId(id);
-            setActiveTab('console');
-          }}
-          onOpenMemory={() => setActiveTab('memory')}
-        />
-        <div className={`stage ${activeTab === 'console' ? 'stage-flush' : ''}`}>
+          </header>
+        )}
+        <div className={`stage ${activeTab === 'console' || activeTab === 'ceo' ? 'stage-flush' : ''}`}>
           {(activeTab === 'command' || activeTab === 'backlog') && (
             <CommandCenterPane
               room={activeRoom}
@@ -2037,30 +1655,81 @@ export default function App() {
             />
           )}
 
-          {(activeTab === 'mail' || activeTab === 'preview' || activeTab === 'tools') && (
-            <div className="hub-subbar" role="tablist" aria-label="Review & Ecosystem Hub">
-              <button
-                type="button"
-                className={`hub-subtab ${activeTab === 'mail' ? 'active' : ''}`}
-                onClick={() => setActiveTab('mail')}
-              >
-                <Mail size={13} /> Inbox
-                {unreadMailCount > 0 && <span className="tab-count tabular unread">{unreadMailCount}</span>}
-              </button>
-              <button
-                type="button"
-                className={`hub-subtab ${activeTab === 'preview' ? 'active' : ''}`}
-                onClick={() => setActiveTab('preview')}
-              >
-                <Eye size={13} /> Preview Studio
-              </button>
-              <button
-                type="button"
-                className={`hub-subtab ${activeTab === 'tools' ? 'active' : ''}`}
-                onClick={() => setActiveTab('tools')}
-              >
-                <Plug size={13} /> Tools &amp; Ads MCP
-              </button>
+          {activeTab === 'ceo' && (
+            <CeoRoom
+              key={activeRoom.id}
+              room={activeRoom}
+              decisions={waitingList}
+              activity={activity}
+              unmerged={unmerged}
+              interrupted={waiting.interrupted}
+              busy={startingNext}
+              onNotify={notify}
+              onAction={(action) => void runNextAction(action)}
+              onOpenAgent={(id) => {
+                setSelectedAgentId(id);
+                setActiveTab('console');
+              }}
+              onOpenTicket={(id) => {
+                setReviewTicketId(id);
+                setActiveTab('command');
+              }}
+              onOpenWork={() => setActiveTab('command')}
+              onOpenMemory={() => setActiveTab('memory')}
+              onSettled={waiting.refresh}
+            />
+          )}
+
+          {activeTab === 'general' && (
+            <div className="settings-general">
+              <section>
+                <h2>Appearance</h2>
+                <button type="button" className="btn" onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>
+                  {theme === 'dark' ? <Sun size={15} aria-hidden={true} /> : <Moon size={15} aria-hidden={true} />}
+                  Use the {theme === 'dark' ? 'light' : 'dark'} theme
+                </button>
+              </section>
+              <section>
+                <h2>Project</h2>
+                <p className="muted">{activeRoom.workspace_path}{activeBranch ? ` · branch ${activeBranch}` : ''}</p>
+                <div className="row">
+                  <button type="button" className="btn" onClick={handleChangeWorkspaceFolder}><FolderOpen size={15} aria-hidden={true} /> Change folder</button>
+                  <button type="button" className="btn" onClick={handleOpenNewProject}><FolderPlus size={15} aria-hidden={true} /> Open another project</button>
+                  <button type="button" className="btn" onClick={() => void handleOpenIde()}><Code2 size={15} aria-hidden={true} /> {selectedIde ? `Open in ${selectedIde.label}` : 'Open IDE'}</button>
+                </div>
+              </section>
+              <section>
+                <h2>Team and checks</h2>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      if (activeRoom.agents.length === 0 || window.confirm('Unlock One-Time Setup Architect to re-architect this team? Existing sessions will remain intact unless modified.')) setArchitectOpen(true);
+                    }}
+                  >
+                    <Wand2 size={15} aria-hidden={true} /> Change the team
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label="Open Natero Doctor Diagnostics"
+                    onClick={async () => {
+                      setDoctorOpen(true);
+                      setDoctorLoading(true);
+                      try {
+                        const res = await (window.nateroAPI as any)?.doctor?.run?.(activeRoom.id, 'all');
+                        if (res) setDoctorReport(res);
+                      } finally {
+                        setDoctorLoading(false);
+                      }
+                    }}
+                  >
+                    <Shield size={15} aria-hidden={true} /> Doctor
+                  </button>
+                </div>
+              </section>
+              <p className="muted">Natero v{__APP_VERSION__}</p>
             </div>
           )}
 

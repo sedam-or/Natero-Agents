@@ -410,6 +410,8 @@ export interface DivisionInfo {
   asks: string;
   delivers: string;
   measures: string;
+  /** Regular expression over a role or a title that says it belongs to this division. */
+  match: string;
 }
 
 export interface TicketCheck {
@@ -594,6 +596,7 @@ export interface FailedMessage {
   id: string;
   agentId: string;
   text: string;
+  status: 'queued' | 'sending' | 'delivered' | 'held' | 'failed';
   error: string;
   createdAt: string;
 }
@@ -725,10 +728,12 @@ export interface NateroAPI {
   onStateChanged: (cb: (state: AppState) => void) => () => void;
   messages: {
     problems: (roomId: string) => Promise<FailedMessage[]>;
+    recent: (roomId: string) => Promise<FailedMessage[]>;
     retry: (id: string) => Promise<{ ok: boolean; error?: string }>;
     dismiss: (id: string) => Promise<{ ok: boolean; error?: string }>;
     onChanged: (cb: () => void) => () => void;
   };
+  runsLimited: (roomId: string) => Promise<Array<{ ticketId: string; reason: string }>>;
   /** Something the user should know, like a run limit that is nearly reached. */
   onNotice: (cb: (text: string) => void) => () => void;
   onAgentDelegation?: (cb: (event: AgentDelegationEvent) => void) => () => void;

@@ -4675,6 +4675,17 @@ handleIpc('runs:resume', (_e, payload) => {
 });
 handleIpc('runs:dismiss', (_e, payload) => ({ ok: runLog.end(payload?.roomId, payload?.runId, 'dismissed') }));
 handleIpc('messages:problems', (_e, roomId) => outbox.problems(String(roomId || '')));
+handleIpc('messages:recent', (_e, roomId) => outbox.recent(String(roomId || '')));
+/** Open tickets that may not get another run until the limit is raised. */
+handleIpc('runs:limited', (_e, roomId) => {
+  const room = (loadState().rooms || []).find((r) => r.id === roomId);
+  if (!room) return [];
+  return (room.tasks || [])
+    .filter((t) => t.status !== 'done')
+    .map((t) => t.ticket_id || t.id.slice(0, 8))
+    .map((ticketId) => ({ ticketId, reason: runLog.usage(room.id, ticketId, room.run_limits).blocked }))
+    .filter((t) => t.reason);
+});
 handleIpc('messages:dismiss', (_e, id) => ({ ok: outbox.remove(String(id || '')) }));
 handleIpc('messages:retry', async (_e, id) => {
   const message = outbox.get(String(id || ''));

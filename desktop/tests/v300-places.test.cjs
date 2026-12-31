@@ -71,3 +71,20 @@ test('four empty states are told apart', async () => {
   assert.equal(emptyReason(room({ tasks: [task(1, 'done')] }), 0, []), 'idle');
   assert.equal(emptyReason(room({ tasks: [task(1, 'done')] }), 2, []), 'noDecisions');
 });
+
+test('the eight divisions show their open work and what needs attention', async () => {
+  const { divisionStates } = await import('../src/utils/decisions.ts');
+  const { view } = require('../electron/orchestration/divisions.cjs');
+  const team = [{ id: 'lead', name: 'Lead', role: 'CEO', coordinator: true }, { id: 'be', name: 'Dewi', role: 'Backend Engineer' }, { id: 'mk', name: 'Rani', role: 'Growth Marketer' }];
+  const states = divisionStates(
+    { agents: team, tasks: [task(1, 'in-progress', { assigned_agent_id: 'be' }), task(2, 'review', { division: 'gtm' }), task(3, 'done', { assigned_agent_id: 'be' }), task(4, 'todo', { title: 'Privacy notice' })] },
+    view(),
+    { be: 'working', mk: 'quota' }
+  );
+  assert.equal(states.length, 8);
+  const by = Object.fromEntries(states.map((d) => [d.id, [d.state, d.open, d.group]]));
+  assert.deepEqual(by.engineering, ['working', 1, 'technical']);
+  assert.deepEqual(by.gtm, ['attention', 1, 'business']);
+  assert.deepEqual(by.legal, ['open', 1, 'business']);
+  assert.deepEqual(by.support, ['quiet', 0, 'business']);
+});

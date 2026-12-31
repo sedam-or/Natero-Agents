@@ -48,6 +48,8 @@ function createOutbox({ db: database, now = () => new Date().toISOString() }) {
 
   const problems = (roomId) => all("SELECT * FROM messages WHERE room_id = ? AND status = 'failed' ORDER BY created_at, rowid", roomId).map(shape);
   const held = (agentId) => all("SELECT * FROM messages WHERE agent_id = ? AND status = 'held' ORDER BY created_at, rowid", agentId).map(shape);
+  const recent = (roomId, limit = 30) =>
+    all('SELECT * FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?', roomId, limit).reverse().map(shape);
   const get = (id) => all('SELECT * FROM messages WHERE id = ?', id).map(shape)[0] || null;
   const remove = (id) => exec("DELETE FROM messages WHERE id = ? AND status IN ('failed', 'held')", id).changes === 1;
 
@@ -63,7 +65,7 @@ function createOutbox({ db: database, now = () => new Date().toISOString() }) {
     });
   }
 
-  return { add, sending, delivered, failed, problems, held, get, remove, recover };
+  return { add, sending, delivered, failed, problems, recent, held, get, remove, recover };
 }
 
 module.exports = { createOutbox };

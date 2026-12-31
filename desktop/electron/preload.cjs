@@ -161,6 +161,7 @@ const api = {
   },
   messages: {
     problems: (roomId) => ipcRenderer.invoke('messages:problems', roomId),
+    recent: (roomId) => ipcRenderer.invoke('messages:recent', roomId),
     retry: (id) => ipcRenderer.invoke('messages:retry', id),
     dismiss: (id) => ipcRenderer.invoke('messages:dismiss', id),
     onChanged: (cb) => {
@@ -169,6 +170,7 @@ const api = {
       return () => ipcRenderer.removeListener('messages:changed', handler);
     },
   },
+  runsLimited: (roomId) => ipcRenderer.invoke('runs:limited', roomId),
   onNotice: (cb) => {
     const handler = (_e, text) => cb(text);
     ipcRenderer.on('app:notice', handler);

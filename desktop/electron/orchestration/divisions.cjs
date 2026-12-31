@@ -219,6 +219,6 @@ function briefLines(agent, task = null) {
   return out;
 }
 
-const view = () => DIVISIONS.map(({ match, ...d }) => d);
+const view = () => DIVISIONS.map(({ match, ...d }) => ({ ...d, match: match.source }));
 
 module.exports = { DIVISIONS, CHECKS, divisionFor, checksFor, openChecks, checkersFor, recordCheck, afterPass, gate, briefLines, view };
