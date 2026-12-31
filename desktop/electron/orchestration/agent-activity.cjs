@@ -16,7 +16,7 @@ const QUIET_AFTER_MS = 8000;
  * are left out: an agent working on rate limits prints those all day.
  */
 const QUOTA_MESSAGE_RE =
-  /(you(?:'ve|\s*have)\s*(?:hit|reached|exceeded|used\s*up)\s*(?:your|the)\s*(?:[\w-]+\s*){0,3}(?:limit|quota)|(?:individual|weekly|daily|monthly|5-hour|usage)\s*(?:quota|limit)\s*reached|quota\s*(?:exhausted|exceeded)\s*for\s*(?:this|your)|you\s*exceeded\s*your\s*current\s*quota|(?:insufficient|out\s*of|no\s*(?:more|remaining))\s*credits?\b|credit\s*balance\s*is\s*too\s*low)[^\n]{0,120}/i;
+  /(you(?:'ve|\s*have)\s*(?:hit|reached|exceeded|used\s*up)\s*(?:your|the)\s*(?:[\w-]+\s*){0,3}(?:limit|quota)|(?:individual|weekly|daily|monthly|5-hour|usage)\s*(?:quota|limit)\s*reached|quota\s*limit\s*reached|quota\s*(?:exhausted|exceeded)\s*for\s*(?:this|your)|you\s*exceeded\s*your\s*current\s*quota|(?:insufficient|out\s*of|no\s*(?:more|remaining))\s*credits?\b|credit\s*balance\s*is\s*too\s*low)[^\n]{0,120}/i;
 
 /** The CLI's own line about a used-up quota, or null. */
 const quotaMessageIn = (plain) => QUOTA_MESSAGE_RE.exec(String(plain))?.[0].replace(/\s+/g, ' ').trim() || null;

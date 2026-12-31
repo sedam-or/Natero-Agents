@@ -33,6 +33,8 @@ First stage of the v3 rebuild.
 
 ### Fixed
 
+- An agent stopped by Antigravity's quota dialog is now reported as out of quota instead of looking busy.
+
 - The window can only point at folders inside a project you opened.
 - A connected server is reached at the address that was checked, even if its name changes address right after. Redirects from such a server are no longer followed.
 

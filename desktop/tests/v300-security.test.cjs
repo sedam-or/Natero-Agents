@@ -55,3 +55,8 @@ test('T-43: a saved secret is not readable in the file', (t) => {
   createSecretStore({ file: open, safeStorage: { isEncryptionAvailable: () => false } }).set('token:r1:github', 'ghp_very_secret_value');
   assert.equal(fs.existsSync(open), false, 'without a keyring nothing is written');
 });
+
+test('the Antigravity quota dialog is noticed after its warning line has scrolled away', () => {
+  const { quotaMessageIn } = require('../electron/orchestration/agent-activity.cjs');
+  assert.match(quotaMessageIn('Antigravity CLI  quota limit reached\nQuota limit reached  (Google AI Pro)\n> Upgrade to AI Ultra'), /quota limit reached/i);
+});
