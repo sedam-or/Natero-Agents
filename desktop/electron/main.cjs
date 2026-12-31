@@ -73,6 +73,7 @@ const commandCode = require('./cli/commandcode.cjs');
 const toolHub = require('./integrations/tool-hub.cjs');
 const { createConnector, createSecretStore } = require('./integrations/mcp-connect.cjs');
 const { createToolService, resolveSecretRef } = require('./integrations/tool-service.cjs');
+const { outsideProjects } = require('./platform/project-paths.cjs');
 const { createBridge } = require('./integrations/harness-bridge.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const attachments = require('./files/attachments.cjs');
@@ -4462,6 +4463,8 @@ function verifySenderFrame(event) {
 function handleIpc(channel, handler) {
   ipcMain.handle(channel, (event, ...args) => {
     verifySenderFrame(event);
+    const outside = outsideProjects(args[0], () => loadState().rooms);
+    if (outside) return { ok: false, error: 'That folder is not part of a project you opened.' };
     return handler(event, ...args);
   });
 }

@@ -8,8 +8,10 @@
 
 const crypto = require('crypto');
 const dns = require('dns');
-const fs = require('fs');
 const http = require('http');
+const https = require('https');
+const { Readable } = require('stream');
+const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { validateSafeToolUrl } = require('./tool-hub.cjs');
@@ -27,20 +29,47 @@ function isPrivateAddress(address) {
 }
 
 /** Every address is checked, including the ones a server names during sign-in. */
-function createGuardedFetch({ allowLocalhost = false, fetchFn = globalThis.fetch, lookup = dns.promises.lookup } = {}) {
+/**
+ * Like fetch, but connects only to the addresses that were already checked (R-92). A name that answers
+ * differently a moment later cannot send the request somewhere else.
+ */
+function pinnedFetch(input, init, addresses) {
+  const url = new URL(String(input?.url || input));
+  const request = new Request(url, init);
+  return request.arrayBuffer().then((buffer) => new Promise((resolve, reject) => {
+    const headers = { ...Object.fromEntries(request.headers), 'accept-encoding': 'identity' };
+    const body = Buffer.from(buffer);
+    if (body.length) headers['content-length'] = String(body.length);
+    const lookup = (_host, options, done) => (options.all ? done(null, addresses) : done(null, addresses[0].address, addresses[0].family));
+    const req = (url.protocol === 'https:' ? https : http).request(url, { method: request.method, headers, lookup, signal: init?.signal || undefined }, (res) => {
+      const empty = request.method === 'HEAD' || [101, 204, 205, 304].includes(res.statusCode);
+      if (empty) res.resume();
+      const answer = new Headers();
+      for (let i = 0; i < res.rawHeaders.length; i += 2) answer.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
+      resolve(new Response(empty ? null : Readable.toWeb(res), { status: res.statusCode, statusText: res.statusMessage, headers: answer }));
+    });
+    req.on('error', (err) => reject(Object.assign(new TypeError(`fetch failed: ${err.message}`), { cause: err })));
+    req.end(body.length ? body : undefined);
+  }));
+}
+
+function createGuardedFetch({ allowLocalhost = false, fetchFn = null, lookup = dns.promises.lookup } = {}) {
   return async (input, init) => {
     const url = String(input?.url || input);
     const check = validateSafeToolUrl(url, { allowLocalhostExplicit: allowLocalhost });
     if (!check.ok) throw new Error(check.error);
     const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
     const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    let found = null;
     if (!local && !net.isIP(host)) {
-      const found = await lookup(host, { all: true });
+      found = await lookup(host, { all: true });
       if (found.some((f) => isPrivateAddress(f.address))) throw new Error(`On this network ${host} points to a private network address. A DNS filter may be blocking it. Natero did not connect.`);
     }
     for (let left = 2; ; left -= 1) {
       try {
-        return await fetchFn(input, init);
+        if (fetchFn) return await fetchFn(input, init);
+        // ponytail: a redirect is not followed, so it cannot lead past the check. Follow and re-check if a server needs it.
+        return found ? await pinnedFetch(input, init, found) : await fetch(input, { ...init, redirect: 'error' });
       } catch (err) {
         // Only when no connection was made, so nothing can have been sent twice.
         const code = err?.cause?.code;
@@ -282,4 +311,4 @@ function createConnector({ store, resolveSecret, openExternal, version = '0.0.0'
   return { open, signIn, signOut };
 }
 
-module.exports = { createConnector, createSecretStore, createOAuthProvider, createGuardedFetch, resolveServerEnv, isPrivateAddress };
+module.exports = { pinnedFetch, createConnector, createSecretStore, createOAuthProvider, createGuardedFetch, resolveServerEnv, isPrivateAddress };
