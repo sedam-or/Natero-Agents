@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Paperclip, Send } from 'lucide-react';
+import { Paperclip, Send, X } from 'lucide-react';
+import { en } from '../text/en';
 import { AttachmentList, useAttachments } from '../files/attachments';
 
 /** Unsent text per project, so it is still there after a visit elsewhere. */
@@ -12,12 +13,17 @@ export function MessageComposer({
   agent,
   placeholder,
   onNotify,
+  about,
+  onClearAbout,
 }: {
   roomId: string;
   workspaceRoot: string;
   agent: { id: string; name: string } | null;
   placeholder: string;
   onNotify: (msg: string) => void;
+  /** A ticket or page the message is about. It goes along with the text until removed. */
+  about?: string | null;
+  onClearAbout?: () => void;
 }) {
   const [text, setDraft] = useState(() => drafts.get(roomId) ?? '');
   const setText = (value: string) => {
@@ -36,11 +42,12 @@ export function MessageComposer({
     if (!canSend || !agent) return;
     setSending(true);
     setStatus(`Sending to ${agent.name}…`);
-    const res = await window.nateroAPI.sendAgentMessage({ roomId, agentId: agent.id, text: text.trim(), fileIds: ready.map((i) => i.file!.id) });
+    const res = await window.nateroAPI.sendAgentMessage({ roomId, agentId: agent.id, text: about && text.trim() ? `About ${about}: ${text.trim()}` : text.trim(), fileIds: ready.map((i) => i.file!.id) });
     setSending(false);
     if (!res.ok) return setStatus(res.error || 'The message was not sent. Your text and files are still here.');
     setText('');
     clear();
+    onClearAbout?.();
     setStatus(`Sent to ${agent.name}.`);
   };
 
@@ -63,6 +70,14 @@ export function MessageComposer({
       }}
     >
       {over && <div className="msgbox__drop">Drop the files here</div>}
+      {about && (
+        <div className="msgbox__about">
+          {en.ticket.aboutChip(about)}
+          <button type="button" className="icon-btn" aria-label={en.ticket.removeAbout} onClick={onClearAbout}>
+            <X size={13} aria-hidden={true} />
+          </button>
+        </div>
+      )}
       <AttachmentList items={items} remove={remove} />
       <textarea
         value={text}

@@ -58,3 +58,18 @@
 .settings-general { display: flex; flex-direction: column; gap: 24px; max-width: 640px; padding: 24px 32px; }
 .settings-general h2 { margin: 0 0 8px; font-size: 16px; }
 .settings-general .row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.division-room { display: flex; flex-direction: column; gap: 18px; max-width: 760px; padding: 4px 16px 32px; }
+.division-room header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.division-room h2, .division-room h3, .division-room p { margin: 0; }
+.division-room h3 { margin-bottom: 6px; font-size: 14px; }
+.division-room ul { list-style: none; margin: 0; padding: 0; }
+.division-room li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.division-room .link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.division-room dl { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 8px 16px; margin: 0; }
+.division-room dt { font-weight: 700; }
+.division-room dd { margin: 0; }
+.division-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.division-tabs button { padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; }
+.division-tabs button[aria-selected='true'] { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+.msgbox__about { display: flex; align-items: center; gap: 8px; align-self: flex-start; padding: 3px 4px 3px 10px; border-radius: var(--radius-pill); background: var(--accent-bg); font-size: 13px; }

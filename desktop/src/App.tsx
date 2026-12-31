@@ -46,6 +46,7 @@ import { TooltipProvider } from './components/TooltipProvider';
 import { RecoveryScreen, RoleImportDialog } from './components/SafetyPanels';
 import { PlaceNav, type Place } from './places/PlaceNav';
 import { CeoRoom } from './places/CeoRoom';
+import { DivisionRooms } from './places/DivisionRooms';
 import { useWaiting } from './places/useWaiting';
 import { decisions } from './utils/decisions';
 import { en } from './text/en';
@@ -57,7 +58,7 @@ import { type AgentActivity, type NextAction } from './utils/next-step';
 const ToolsHubPane = React.lazy(() => import('./components/ToolsHubPane').then((m) => ({ default: m.ToolsHubPane })));
 
 type ScreenMode = 'projects' | 'workspace';
-type TabId = 'ceo' | 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'general';
+type TabId = 'ceo' | 'command' | 'console' | 'studio' | 'memory' | 'backlog' | 'mail' | 'preview' | 'tools' | 'general' | 'divisions';
 type AgentStatusFilter = 'all' | 'live' | 'idle';
 
 const PLACE_OF: Record<TabId, Place> = {
@@ -71,9 +72,11 @@ const PLACE_OF: Record<TabId, Place> = {
   tools: 'settings',
   memory: 'settings',
   general: 'settings',
+  divisions: 'work',
 };
 /** The pages inside a place that has more than one. */
 const PAGES: Partial<Record<Place, Array<[TabId, string]>>> = {
+  work: [['command', 'Overview'], ['divisions', 'Divisions']],
   agents: [['console', 'Terminals'], ['studio', 'Setup']],
   results: [['mail', 'Inbox'], ['preview', 'Preview']],
   settings: [['general', 'General'], ['tools', 'Connections'], ['memory', 'Knowledge']],
@@ -92,6 +95,8 @@ export default function App() {
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('ceo');
   const [agentSearch, setAgentSearch] = useState('');
+  /** What the next message to the CEO is about (R-14). */
+  const [about, setAbout] = useState<string | null>(null);
   const [agentFilter, setAgentFilter] = useState<AgentStatusFilter>('all');
   const [activeBranch, setActiveBranch] = useState<string | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -1324,6 +1329,15 @@ export default function App() {
                   milestoneFilterId={backlogMilestoneFilter}
                   onSelectMilestoneFilter={setBacklogMilestoneFilter}
                   onJumpToCommandCenter={() => setActiveTab('command')}
+                  onOpenTerminal={(id) => {
+                    setSelectedAgentId(id);
+                    setActiveTab('console');
+                  }}
+                  onAskCeo={(what) => {
+                    setAbout(what);
+                    setActiveTab('ceo');
+                  }}
+                  onOpenKnowledge={() => setActiveTab('memory')}
                   onUpdateRoomSettings={(patch) => {
                     updateActiveRoom((r) => ({ ...r, ...patch }));
                   }}
@@ -1677,6 +1691,28 @@ export default function App() {
               onOpenWork={() => setActiveTab('command')}
               onOpenMemory={() => setActiveTab('memory')}
               onSettled={waiting.refresh}
+              onOpenDivisions={() => setActiveTab('divisions')}
+              about={about}
+              onClearAbout={() => setAbout(null)}
+            />
+          )}
+
+          {activeTab === 'divisions' && (
+            <DivisionRooms
+              room={activeRoom}
+              activity={activity}
+              onOpenAgent={(id) => {
+                setSelectedAgentId(id);
+                setActiveTab('console');
+              }}
+              onOpenTicket={(id) => {
+                setReviewTicketId(id);
+                setActiveTab('command');
+              }}
+              onAsk={(what) => {
+                setAbout(what);
+                setActiveTab('ceo');
+              }}
             />
           )}
 

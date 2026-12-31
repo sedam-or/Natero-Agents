@@ -172,6 +172,53 @@ function recordCheck(room, task, input, agent, now = new Date().toISOString()) {
   return { ok: true, task, open: openChecks(task).map((c) => c.id) };
 }
 
+/*
+ * What a division may not do (R-13). Checked in code, because a prompt can be forgotten.
+ * A role that also builds software is never treated as a business role.
+ */
+const BUSINESS = ['gtm', 'legal', 'finance', 'support'];
+const TECHNICAL = ['engineering', 'qa'];
+const BUILDS = /engineer|develop|devops|\bsre\b|architect|programmer|\bdev\b/i;
+const CODE_FILE = /\.(c|m)?[jt]sx?$|\.(py|go|rs|java|kt|rb|php|sh|sql|vue|svelte|swift|c|cpp|h)$|(^|\/)(package(-lock)?\.json|Dockerfile)$|^\.github\/|(^|\/)src\//i;
+const AD_TOOL = /(^|[_\-. ])ads?([_\-. ]|$)|campaign|ad_?set|iklan|kampanye/i;
+
+function sideOf(agent) {
+  if (!agent || agent.coordinator) return null;
+  const id = divisionFor(nameOf(agent))?.id;
+  if (BUSINESS.includes(id) && !BUILDS.test(nameOf(agent))) return 'business';
+  return TECHNICAL.includes(id) ? 'technical' : null;
+}
+
+/** Why this work may not be handed over by this maker, or null. */
+function codeRefusal(maker, files) {
+  if (sideOf(maker) !== 'business') return null;
+  const code = (files || []).filter((f) => CODE_FILE.test(f));
+  return code.length ? `${maker.name} works in a business division and may not change code: ${code.slice(0, 5).join(', ')}. Ask an engineering agent to make this change.` : null;
+}
+
+/** Why this agent may not call this connected tool, or null. */
+function toolRefusal(agent, toolName) {
+  if (sideOf(agent) !== 'technical' || !AD_TOOL.test(String(toolName || ''))) return null;
+  return `${agent.name} works in a technical division and may not use advertising tools.`;
+}
+
+/** Checks that an action calls for, whatever the ticket was titled (R-80). */
+const ACTIONS = [
+  { checks: ['claims', 'brand'], words: /\b(publish|post|campaign|advert\w*|ads?|iklan|kampanye)\b/i },
+  { checks: ['qa'], words: /\b(deploy|release|rollout|rollback)\b/i },
+  { checks: ['privacy'], words: /\b(send|email|contact|contacts|subscriber|customer|message)\b/i },
+  { checks: ['qa', 'security'], words: /\b(payment|charge|refund|invoice|checkout|payout)\b/i },
+];
+
+/** Adds what is missing to the ticket and returns the ids that were added. */
+function addChecksForAction(task, toolName) {
+  const words = String(toolName || '').replace(/[_\-.]+/g, ' ');
+  const have = new Set((task.checks || []).map((c) => c.id));
+  const added = [...new Set(ACTIONS.filter((a) => a.words.test(words)).flatMap((a) => a.checks))].filter((id) => !have.has(id));
+  if (added.length) task.checks = [...(task.checks || []), ...added.map((id) => ({ id, status: 'open', by: null, by_id: null, note: '', evidence: [], at: null }))];
+  return added;
+}
+
 /** Why a ticket may not go into the project folder yet, or null (R-31). */
 function mergeRefusal(task) {
   if (!task) return 'This ticket is no longer on the board.';
@@ -229,4 +276,4 @@ function briefLines(agent, task = null) {
 
 const view = () => DIVISIONS.map(({ match, ...d }) => ({ ...d, match: match.source }));
 
-module.exports = { DIVISIONS, CHECKS, divisionFor, checksFor, openChecks, checkersFor, recordCheck, afterPass, gate, briefLines, view, mergeRefusal };
+module.exports = { DIVISIONS, CHECKS, divisionFor, checksFor, openChecks, checkersFor, recordCheck, afterPass, gate, briefLines, view, mergeRefusal, codeRefusal, toolRefusal, addChecksForAction };

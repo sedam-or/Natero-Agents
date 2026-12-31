@@ -554,6 +554,7 @@ function buildAgentBrief(room, agent, { ticket = null } = {}) {
   if (mine.length) parts.push(`## Your other tickets\n${mine.slice(0, 10).map((t) => ticketLine(room, t)).join('\n')}`);
 
   if (agent.coordinator) {
+    parts.push('## How to take a request\nA question or a small task: answer it, or give it to one agent, without new tickets for other divisions.\nAnything bigger: create a milestone, propose its tickets with their owners and order with milestone_decompose, and wait. The user approves the plan in the CEO room before anyone starts.');
     const byDivision = new Map();
     for (const t of open) {
       const d = divisionOfTask(room, t) || 'no division';

@@ -9,7 +9,7 @@ import { divisionStates, emptyReason, ticketRef, visitReport, type Decision, typ
 import './places.css';
 
 const text = en.room;
-const SHOWN = 4;
+const SHOWN = 3;
 
 export interface CeoRoomProps {
   room: Room;
@@ -26,6 +26,10 @@ export interface CeoRoomProps {
   onOpenMemory: () => void;
   /** Something about a waiting run or message changed. */
   onSettled: () => void;
+  onOpenDivisions: () => void;
+  /** Set when the user came here to ask about a ticket or a page. */
+  about: string | null;
+  onClearAbout: () => void;
 }
 
 /** When the user was last here, so the report only says what is new. */
@@ -48,7 +52,7 @@ const STATE_ICON = { attention: Clock, working: Loader2, open: CircleDashed, qui
 
 export const CeoRoom: React.FC<CeoRoomProps> = (p) => {
   const { room } = p;
-  const [tab, setTab] = useState<'summary' | 'chat'>('summary');
+  const [tab, setTab] = useState<'summary' | 'chat'>(p.about ? 'chat' : 'summary');
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [reading, setReading] = useState<ExecutiveReport | null>(null);
@@ -110,6 +114,10 @@ export const CeoRoom: React.FC<CeoRoomProps> = (p) => {
       case 'report':
         return [[a.read, () => setReading(room.executive_reports?.find((r) => r.id === d.target) ?? null)]];
       case 'plan':
+        return [
+          [a.open, p.onOpenWork],
+          [a.approvePlan, () => void run(d.id, () => api.milestones!.approve({ roomId, milestoneId: d.target, humanApproved: true }))],
+        ];
       case 'milestone':
         return [[a.open, p.onOpenWork]];
       case 'review':
@@ -222,7 +230,7 @@ export const CeoRoom: React.FC<CeoRoomProps> = (p) => {
         <aside className="ceo-side">
           <section aria-labelledby="ceo-running">
             <h2 id="ceo-running">{text.running}</h2>
-            {goals.slice(0, 2).map((m) => {
+            {goals.slice(0, 1).map((m) => {
               const mine = room.tasks.filter((t) => t.milestone_id === m.id);
               const done = mine.filter((t) => t.status === 'done').length;
               return (
@@ -234,7 +242,7 @@ export const CeoRoom: React.FC<CeoRoomProps> = (p) => {
               );
             })}
             <ul className="running-list">
-              {inProgress.slice(0, 4).map((t) => (
+              {inProgress.slice(0, 2).map((t) => (
                 <li key={t.id}>
                   <button type="button" className="link" onClick={() => p.onOpenTicket(t.id)}>{ticketRef(t)} {t.title}</button>
                   {holder(t) && (
@@ -266,6 +274,7 @@ export const CeoRoom: React.FC<CeoRoomProps> = (p) => {
                 </ul>
               </div>
             ))}
+            <button type="button" className="link" onClick={p.onOpenDivisions}>{text.openDivisions}</button>
           </section>
         </aside>
       </div>
@@ -281,7 +290,7 @@ export const CeoRoom: React.FC<CeoRoomProps> = (p) => {
             </select>
           </label>
         )}
-        <MessageComposer roomId={room.id} workspaceRoot={room.workspace_path} agent={recipient} placeholder={text.messagePlaceholder} onNotify={p.onNotify} />
+        <MessageComposer roomId={room.id} workspaceRoot={room.workspace_path} agent={recipient} placeholder={text.messagePlaceholder} onNotify={p.onNotify} about={p.about} onClearAbout={p.onClearAbout} />
       </div>
 
       {reading && <ReportReader roomId={room.id} report={reading} onClose={() => setReading(null)} onNotify={p.onNotify} />}

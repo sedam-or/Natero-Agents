@@ -6,6 +6,13 @@ First stage of the v3 rebuild.
 
 ### Added
 
+- A room for each of the eight divisions, under Work, with its open tickets, its agents and how it works.
+- A ticket shows the goal it serves, and opens its terminal, the CEO or the project knowledge in one click.
+- "Ask the CEO" takes the ticket or division along with your message. You can remove it before sending.
+- A plan waiting for approval lists its tickets in order and about how many runs it takes.
+- Business agents cannot hand over or merge code, and technical agents cannot use advertising tools. A refusal is recorded.
+- A ticket gets the matching check when an agent publishes, sends, deploys or takes a payment through a connected tool.
+
 - **Five places:** CEO room, Work, Agents, Results and Settings, in one sidebar. Natero opens in the CEO room.
 - **CEO room:** what changed since your last visit, one list of everything waiting for you, work in progress, the eight divisions, and the message box.
 - A new look in mint and deep green, light and dark. Every screen passes the automatic WCAG 2.2 AA check.
@@ -25,6 +32,17 @@ First stage of the v3 rebuild.
 - The 3D office, the setup guides, the Security and CLI panel, the QA drawer, the inline browser and the integrations strip. Status stays on the status line and the agent list.
 
 ### Fixed
+
+- The CEO Lead is told when the last active ticket is finished, so a promised report no longer goes missing.
+
+- An agent whose ticket is finished goes back to the project folder for new work, so the result no longer ends up in the old ticket's folder.
+
+- Antigravity agents can no longer change the Git hooks or Git settings of a project.
+
+- An agent stopped by Antigravity's quota dialog is now reported as out of quota instead of looking busy.
+
+- The window can only point at folders inside a project you opened.
+- A connected server is reached at the address that was checked, even if its name changes address right after. Redirects from such a server are no longer followed.
 
 - CommandCode sessions no longer all look resumable, and no `.commandcode` folders are left behind.
 - A report that waits for your decision always names the decision.

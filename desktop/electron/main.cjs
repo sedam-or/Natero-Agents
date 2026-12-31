@@ -73,6 +73,7 @@ const commandCode = require('./cli/commandcode.cjs');
 const toolHub = require('./integrations/tool-hub.cjs');
 const { createConnector, createSecretStore } = require('./integrations/mcp-connect.cjs');
 const { createToolService, resolveSecretRef } = require('./integrations/tool-service.cjs');
+const { outsideProjects } = require('./platform/project-paths.cjs');
 const { createBridge } = require('./integrations/harness-bridge.cjs');
 const boundaryFirewall = require('./security/boundary-firewall.cjs');
 const attachments = require('./files/attachments.cjs');
@@ -496,6 +497,7 @@ const stateStore = createStateStore({
   beforeWrite: sharedContext.recordActivity,
   afterWrite: (recorded) => {
     announceReadyTickets(recorded);
+    announceQuietBoard(recorded);
     scheduleVaultWrite();
   },
 });
@@ -632,7 +634,14 @@ const sessionActivity = (s) =>
 
 /** Whether this running agent sits in another folder than the ticket it is given. */
 function needsOtherFolder(room, agent, session, ticketId) {
-  if (!ticketId || !worksInTickets(agent) || session.provider === 'shell') return false;
+  if (!worksInTickets(agent) || session.provider === 'shell') return false;
+  if (!ticketId) {
+    // Work without a ticket does not belong in the folder of a finished one, where nobody would find it.
+    const old = worktreeManager.ticketOfFolder(room.workspace_path, session.cwd);
+    if (!old) return false;
+    const task = sharedContext.findTask(room, old);
+    return !task || task.status === 'done';
+  }
   const folder = ticketFolder(room, agent, ticketId);
   return Boolean(folder) && folder !== session.cwd;
 }
@@ -678,6 +687,25 @@ function commitFinishedWork(room, task) {
   if (!room.workspace_path || !['review', 'done'].includes(task.status)) return '';
   const res = worktreeManager.commitTicketWork(room.workspace_path, { ticketId: sharedContext.labelOf(task), title: task.title });
   return res.ok ? '' : `The files of this ticket could not be committed: ${res.error.message} Fix this and commit them yourself.`;
+}
+
+/**
+ * The lead delegated the work and then waits. Nothing tells it that the last ticket is finished, so a
+ * report it promised would never come.
+ */
+function announceQuietBoard(recorded) {
+  const finished = new Map();
+  for (const { room, entry } of recorded) {
+    if (entry.kind === 'ticket.status' && sharedContext.findTask(room, entry.ticket)?.status === 'done') finished.set(room.id, { room, entry });
+  }
+  for (const { room, entry } of finished.values()) {
+    if ((room.tasks || []).some((t) => t.status === 'in-progress' || t.status === 'review')) continue;
+    const lead = (room.agents || []).find((a) => a.coordinator);
+    const session = lead && ptySessions.get(lead.id);
+    if (!session || session.status !== 'running' || session.provider === 'shell' || lead.id === entry.actor_id) continue;
+    const news = '[Natero] No ticket is in progress or waiting for review any more. If tickets are still to do, hand them out. If the user asked you for a report or a next step, do it now. Otherwise there is nothing to do.';
+    enqueueWarmDelivery(lead.id, session, news, { noEnter: false }).catch((err) => console.warn(`[Natero] Could not tell the lead that the work is done: ${err.message}`));
+  }
 }
 
 /** Tell a running agent that its ticket can start. If the owner is not running, tell the coordinator. */
@@ -2818,6 +2846,19 @@ function runKind(room, agent, ticketId) {
 }
 
 /** Why this agent may not get another run, or null. Continuing an open run is always allowed. */
+function noteRefusal(room, agent, what, why) {
+  room.tool_log = [...(room.tool_log || []), { at: nowIso(), agent: agent?.name || 'unknown', tool: 'natero', action: what, result: 'refused', error: why }].slice(-500);
+}
+
+/** A business agent does not hand over code (R-13). Looks at what the ticket's own folder changed. */
+function divisionRefusal(room, task, caller) {
+  const makerId = task.maker_agent_id || task.assigned_agent_id;
+  const maker = (room.agents || []).find((a) => a.id === makerId) || caller;
+  if (!maker || !room.workspace_path) return null;
+  const changes = worktreeManager.ticketChanges(room.workspace_path, { ticketId: sharedContext.labelOf(task), title: task.title });
+  return changes.ok ? divisions.codeRefusal(maker, changes.value.files) : null;
+}
+
 function runLimit(room, agent, ticketId) {
   if (!ticketId || runLog.openRunOf(room.id, agent.id, ticketId)) return { blocked: null, warning: null };
   return runLog.usage(room.id, ticketId, room.run_limits);
@@ -3830,7 +3871,14 @@ function startOrchestrationServer() {
           if (rest === '/tasks/move' && req.method === 'POST') {
             const t = sharedContext.findTask(room, body.id);
             if (!t) return sendJson(404, { error: 'Task not found' });
-            const moved = sharedContext.moveTask(room, t, body.status || t.status, caller);
+            const status = body.status || t.status;
+            const outside = caller && /review|done/i.test(status) ? divisionRefusal(room, t, caller) : null;
+            if (outside) {
+              noteRefusal(room, caller, `move ${t.ticket_id}`, outside);
+              saveState(state, actor);
+              return sendJson(403, { ok: false, code: 'OUTSIDE_DIVISION', error: outside });
+            }
+            const moved = sharedContext.moveTask(room, t, status, caller);
             if (!moved.ok) return refuse(moved);
             const problem = commitFinishedWork(room, t);
             saveState(state, actor);
@@ -3922,6 +3970,12 @@ function startOrchestrationServer() {
             const task = room.tasks[idx];
             if (!sharedContext.mayChange(room, task, caller)) {
               return sendJson(403, { ok: false, code: 'NOT_YOUR_TICKET', error: `${needle} belongs to another agent. Only its owner, the division head or the coordinator can hand it over.` });
+            }
+            const outside = caller && divisionRefusal(room, task, caller);
+            if (outside) {
+              noteRefusal(room, caller, `handoff ${task.ticket_id}`, outside);
+              saveState(state, actor);
+              return sendJson(403, { ok: false, code: 'OUTSIDE_DIVISION', error: outside });
             }
             let autoDiff = { gitDiff: '', touchedFiles: [] };
             if (task.worktree_path) {
@@ -4125,9 +4179,26 @@ function startOrchestrationServer() {
               saveState(fresh, actor);
               sendToRenderer('state:changed', fresh);
             };
+            const forbidden = divisions.toolRefusal(caller, body.name);
+            if (forbidden) {
+              noteRefusal(room, caller, String(body.name || ''), forbidden);
+              saveState(state, actor);
+              return sendJson(403, { ok: false, code: 'TOOL_DENIED_BY_SCOPE', error: forbidden });
+            }
             const res = await tools().call(room, caller, String(body.name || ''), body.args, { ask, begin: record }, room.workspace_path || process.cwd());
             record(res.log);
             const { log: _log, ...answer } = res;
+            // Something happened outside: the ticket it was done for now needs the matching checks (R-80).
+            if (res.log && ['done', 'unknown'].includes(res.log.result)) {
+              const ticketId = runSession?.runId && runLog.get(room.id, runSession.runId)?.ticketId;
+              const task = ticketId && sharedContext.findTask(room, ticketId);
+              const added = task ? divisions.addChecksForAction(task, res.log.action) : [];
+              if (added.length) {
+                saveState(state, actor);
+                sendToRenderer('state:changed', state);
+                answer.checks_added = `${ticketId} now also needs: ${added.map((id) => divisions.CHECKS[id].label).join(', ')}. Someone else records them with tasks_check before review.`;
+              }
+            }
             return sendJson(200, answer);
           }
 
@@ -4419,6 +4490,8 @@ function verifySenderFrame(event) {
 function handleIpc(channel, handler) {
   ipcMain.handle(channel, (event, ...args) => {
     verifySenderFrame(event);
+    const outside = outsideProjects(args[0], () => loadState().rooms);
+    if (outside) return { ok: false, error: 'That folder is not part of a project you opened.' };
     return handler(event, ...args);
   });
 }
@@ -5713,7 +5786,7 @@ handleIpc('orchestration:mergeTickets', (_e, payload) => {
   const files = new Set();
   for (const ticketId of Array.isArray(payload.ticketIds) ? payload.ticketIds : []) {
     const task = sharedContext.findTask(room, ticketId);
-    const refusal = divisions.mergeRefusal(task);
+    const refusal = divisions.mergeRefusal(task) || divisionRefusal(room, task);
     if (refusal) return { ok: false, merged, files: [...files], error: `${ticketId}: ${refusal}` };
     const res = worktreeManager.mergeTicketIntoProject(room.workspace_path, { ticketId, title: task.title });
     // Later tickets may build on this one, so the first problem stops the rest.
@@ -5759,6 +5832,14 @@ handleIpc('milestones:approve', (_e, payload) => {
   state.rooms[rIdx] = res.room;
   saveState(state);
   sendToRenderer('state:changed', state);
+  // Work starts with the approval (R-10): the lead hears which tickets it may hand out now.
+  const lead = (res.room.agents || []).find((a) => a.coordinator);
+  if (lead && res.createdTasks.length) {
+    const lines = res.createdTasks.map((t) => `${t.ticket_id} ${t.title}${t.depends_on.length ? ' (waits for others)' : ''}`);
+    deliverMessage(res.room, lead, `The user approved the plan. These tickets are on the board:\n${lines.join('\n')}\nStart the ones that wait for nothing, and the others when what they wait for is done.`)
+      .then((sent) => { if (!sent.ok) console.error('[Natero] The lead was not told about the approved plan:', String(sent.error).replace(/\n|\r/g, '')); })
+      .catch((err) => console.error('[Natero] The lead was not told about the approved plan:', String(err.message).replace(/\n|\r/g, '')));
+  }
   return { ok: true, createdTasks: res.createdTasks, room: res.room };
 });
 

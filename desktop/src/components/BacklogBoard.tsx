@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { CHECK_NAMES, TicketChecks, TicketFiles } from './TicketExtras';
+import { en } from '../text/en';
 import { Agent, Room, StructuredHandoffPayload, TaskItem, TaskStatus } from '../types';
 import { WorktreePanel } from './WorktreePanel';
 
@@ -48,6 +49,9 @@ interface Props {
   onDeleteTask: (taskId: string) => void;
   onDispatchTask: (task: TaskItem, agent: Agent, useWorktree: boolean) => void;
   onNotify?: (msg: string) => void;
+  onOpenTerminal?: (agentId: string) => void;
+  onAskCeo?: (about: string) => void;
+  onOpenKnowledge?: () => void;
 }
 
 const COLUMNS: { status: TaskStatus; label: string; dot: string }[] = [
@@ -155,6 +159,9 @@ export const BacklogBoard: React.FC<Props> = ({
   onDeleteTask,
   onDispatchTask,
   onNotify,
+  onOpenTerminal,
+  onAskCeo,
+  onOpenKnowledge,
 }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -746,6 +753,22 @@ export const BacklogBoard: React.FC<Props> = ({
             </header>
 
             <div className="ho-inspector-body">
+              <div className="ho-sub">
+                <span>
+                  <b>{en.ticket.goal}: </b>
+                  {(() => {
+                    const goal = milestones.find((m) => m.id === inspectedTask.milestone_id);
+                    return goal ? `${goal.code} ${goal.title}` : en.ticket.noGoal;
+                  })()}
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {inspectedTask.assigned_agent_id && (
+                    <button type="button" className="btn btn-sm" onClick={() => onOpenTerminal?.(inspectedTask.assigned_agent_id!)}>{en.ticket.terminal}</button>
+                  )}
+                  <button type="button" className="btn btn-sm" onClick={() => onAskCeo?.(en.ticket.about(labelOf(inspectedTask), inspectedTask.title))}>{en.ticket.ask}</button>
+                  <button type="button" className="btn btn-sm" onClick={onOpenKnowledge}>{en.ticket.knowledge}</button>
+                </div>
+              </div>
               {inspectedTask.status !== 'todo' && (
                 <TicketReview
                   key={inspectedTask.id}
