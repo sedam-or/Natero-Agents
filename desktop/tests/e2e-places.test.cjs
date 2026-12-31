@@ -22,6 +22,7 @@ function seed(dir) {
   const room = {
     id: 'r1', name: 'Kopi Senja', workspace_path: project, shared_memory: [], mail: [], created_at: at, updated_at: at,
     agents: [agent('CEO Lead', 'ceo', 0), agent('Dewi', 'Backend Engineer', 1), agent('Rani', 'Growth Marketer', 2), agent('Sinta', 'Legal and privacy', 3)],
+    milestones: [{ id: 'm1', code: 'M1', title: 'January promo', objective: 'Sell the January promo', status: 'proposed', proposed_tasks: [{ key: 'a', title: 'Write the promo text', description: '', owner_role: 'Growth Marketer', acceptance_criteria: [], depends_on: [], max_cycles: 3, requires_human_gate: false }], created_at: at, updated_at: at }],
     tasks: [
       ticket(1, 'done'),
       ticket(2, 'review'),
@@ -87,6 +88,8 @@ test('five places in the real window', { timeout: 150_000 }, async (t) => {
   await t.test('opens in the CEO room with one list, and the sidebar shows its number', async () => {
     assert.equal(await page.locator('h1').first().textContent(), 'CEO room');
     await page.locator('.decision').first().waitFor();
+    const more = page.getByRole('button', { name: /Show all/ });
+    if (await more.count()) await more.click();
     assert.equal(await page.locator('.place-count').textContent(), String(await page.locator('.decision').count()));
     assert.equal(await page.locator('.division-list li').count(), 8, 'eight divisions without a click');
     assert.equal(await page.getByText('did not pass the claims check').count() > 0, true);
@@ -180,6 +183,18 @@ test('five places in the real window', { timeout: 150_000 }, async (t) => {
     });
     await page.getByText('<img src=x', { exact: false }).first().waitFor();
     assert.equal(await page.evaluate(() => window.broken), undefined);
+  });
+
+  await t.test('approving a plan in the CEO room puts its tickets on the board', async () => {
+    await go('CEO room');
+    await page.getByRole('tab', { name: 'Summary' }).click();
+    const more = page.getByRole('button', { name: /Show all/ });
+    if (await more.count()) await more.click();
+    await page.getByRole('button', { name: 'Approve plan' }).click();
+    await page.waitForFunction(async () => (await window.nateroAPI.loadState()).rooms[0].tasks.some((t) => t.title === 'Write the promo text'));
+    const room = await page.evaluate(async () => (await window.nateroAPI.loadState()).rooms[0]);
+    assert.equal(room.milestones.find((m) => m.id === 'm1').status, 'active');
+    assert.equal(await page.getByRole('button', { name: 'Approve plan' }).count(), 0);
   });
 
   await t.test('closing and opening again lands in the CEO room', async () => {
