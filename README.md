@@ -20,6 +20,8 @@ It needs no account and sends no telemetry. The CLIs talk to their own providers
 
 [Watch a recorded run](docs/assets/natero-v230-workflow.mp4) (32 seconds, waiting time shortened). It shows Antigravity with Gemini 4 Neon and CommandCode with DeepSeek V4.1 Flash building an events page: three tickets, eight files, and 18 passing tests written by the agents.
 
+> **3.0 beta is out.** [Documentation](docs/beta/README.md) · [Download](https://github.com/sedam-or/Natero-Agents/releases/tag/v3.0.0-beta.1). The stable version is still 2.3.0.
+
 ## How it works
 
 1. **Describe the project.** The Setup Architect proposes the agents, what each may touch, and the first tickets in order. Nothing is saved until you approve.
