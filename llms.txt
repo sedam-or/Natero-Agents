@@ -30,3 +30,9 @@ Not related to the former customer-success product "Natero" acquired by Freshwor
 - [Troubleshooting](docs/troubleshooting.md)
 - [Privacy](docs/privacy.md)
 - [Changelog](CHANGELOG.md)
+
+## Beta 3.0.0-beta.1
+
+- Published 2 January 2027 as a prerelease. The stable version is still 2.3.0.
+- [Beta documentation](docs/beta/README.md): install, use, architecture, data, security, testing, reference
+- [Known limits](docs/beta/limits.md)
