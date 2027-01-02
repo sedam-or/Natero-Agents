@@ -30,12 +30,42 @@ flowchart LR
 | Safety | `electron/security` | Guards, approvals, path rules, scanning of outside text. |
 | Files and reports | `electron/files`, `reports`, `preview`, `knowledge` | Attachments, PDF, page and video rendering, vault. |
 
+## Processes while you work
+
+```text
+Natero (main process)
+ |-- window (renderer, sandboxed)
+ |-- control server on a socket or named pipe
+ |-- file servers on 127.0.0.1 for previews
+ |-- terminal 1 -> AI tool -> natero MCP server (node)
+ |-- terminal 2 -> AI tool -> natero MCP server (node)
+ `-- connection gateway -> local MCP servers (processes) and remote ones (HTTPS)
+```
+
+**Stop all** ends each terminal together with every program it started.
+
+## Start-up
+
+1. Resolve the data folder and open the database; move 2.3.0 data over once.
+2. Start the control server.
+3. Open the window and load the project state.
+4. List runs that were interrupted. Nothing is repeated on its own.
+
 ## One saved change
 
-The window sends its copy of the project with the version it started from. The main process merges it field by field with what is stored, writes the result in one database transaction, and returns the merged state.
+```text
+window: my copy + the version it started from
+   -> main: compare base, stored and new, field by field
+   -> one database transaction
+   -> window: merged state, and a message if a field was already changed
+```
 
 ## One agent call
 
-The agent's CLI starts the `natero` MCP server. Each call goes over a Unix socket (mode 0600, in a 0700 folder) or a Windows named pipe, with a token for that agent's session. The main process checks the token and the agent's role before it acts.
+```text
+AI tool -> natero MCP server -> socket + session token -> main
+main: token valid?  role has the tool?  division allows it?  approval needed?
+main -> change state -> answer
+```
 
-Every source file is listed in [Source files](reference-modules.md).
+The socket has mode 0600 in a folder of mode 0700. Every source file is listed in [Source files](reference-modules.md).
