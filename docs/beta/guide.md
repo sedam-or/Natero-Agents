@@ -1,47 +1,44 @@
-# Using the beta
+# The screens
 
-## Five places
+Natero has five places in the bar on the left. The project name at the top switches projects. **Stop all** appears while something runs and ends every agent and the programs they started.
 
-| Place | What is there |
+## CEO room
+
+![CEO room](../assets/beta-ceo-room.webp)
+
+| Part | What it shows |
 | --- | --- |
-| CEO room | What changed since your last visit, everything waiting for you, work in progress, the eight divisions and the message box. Natero opens here. |
-| Work | Tickets on a board, and one room for each division. |
-| Agents | Each agent, its terminal, and its settings in Studio. |
-| Results | Reports, previews, files and PDFs. |
-| Settings | Connections, project settings and safety. |
+| Summary and Chat | A short overview, or the conversation with the lead. |
+| Since your last visit | What was finished and what went wrong. |
+| Needs your decision | Everything that waits for you, each with its button. |
+| Work in progress | Tickets being worked on, with a shortcut to the terminal. |
+| Divisions | The eight divisions and how many tickets each has open. |
+| Message box | Write to the lead or another agent, with files by button, drag or paste. Unsent text is kept. |
 
-The button **Stop all** ends every agent and the programs they started, and tells you how many processes stopped.
+## Work
 
-## From a goal to merged work
+![Work](../assets/beta-work.webp)
 
-1. Open a project folder and set up a team. Every new agent asks before it changes things.
-2. Tell the CEO what you want. Use **Ask the CEO** on a ticket or division to send it along.
-3. For a bigger goal you get a plan: tickets in order and about how many runs it takes. Nothing starts until you choose **Approve plan**. A simple task goes to one agent.
-4. Each ticket is worked on in its own copy of the project, on its own branch.
-5. Some tickets need a [check](reference-divisions.md) by an agent that did not do the work, with proof. You may decide against a check and give your reason.
-6. Review the changes and merge. Natero merges only after you approve, never while a check has failed, and never pushes.
+**Overview** has progress, milestones and the ticket board, and business numbers once a source is connected. **Divisions** has one room for each division: its open tickets, its agents, what it starts from, its steps, what it asks you about, what it delivers and how it is measured.
 
-## Approvals
+![A division room](../assets/beta-divisions.webp)
 
-Only you can approve, and only in Natero's window. A message from an agent that says you agreed does not count. An approval covers one action by one agent, once, and expires after 15 minutes.
+## Agents
 
-## Runs and limits
+![Agents](../assets/beta-agents.webp)
 
-A run is one piece of work by one agent. It has a status and a reason. By default a ticket gets at most 10 runs and a day at most 100, with a warning at 80 percent. A run that stays too long in one status is shown as overdue:
+The list on the left is the team. **Terminals** has the live terminals, worktrees, commits and handoffs. **Setup** is Studio, where an agent is [configured](configuration.md).
 
-| Status | Time limit |
-| --- | --- |
-| queued | 10 minutes |
-| starting | 3 minutes |
-| running | 4 hours |
-| needs you | 24 hours |
-| waiting for quota | 24 hours |
-| disconnected | 7 days |
+## Results
 
-## When things stall
+Reports from agents, agent mail and approvals, and a preview for pages, images, video and PDF. Remarks on a preview can be sent to an agent as a request for changes. Scripts inside a PDF are never run.
 
-If an agent stops without recording a result for its ticket, it is reminded once after 90 seconds. If nothing happens by 180 seconds, you are told. A message that does not reach its agent stays listed until you send it again or discard it.
+## Settings
 
-## When two changes meet
+![Settings](../assets/beta-settings.webp)
 
-If you and an agent change the same field at the same moment, the change saved first stays and you are told. Changes to different fields are both kept.
+Appearance, the project folder, changing the team, **Doctor** (finds problems with tools and setup), connections to outside services, and the knowledge vault.
+
+## Limits you will meet
+
+A run is one piece of work by one agent. By default a ticket gets at most 10 runs and a day at most 100, with a warning at 80 percent. More detail: [How work moves](lifecycles.md).
