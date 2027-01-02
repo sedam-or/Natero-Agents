@@ -1,6 +1,6 @@
 # Your first hour
 
-This walks you from nothing to a merged change. The pictures come from beta 1 with a made-up sample project, Harbor Books.
+This walks you from nothing to a merged change. The pictures come from beta 1 with a made-up sample project, Harbor Books. To take them without an AI account, its agents run a plain shell, so no agent has answered anything in these pictures.
 
 ## 1. Get ready
 
