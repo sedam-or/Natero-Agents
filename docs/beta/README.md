@@ -6,18 +6,28 @@ Natero runs AI command-line tools as one team on your own computer. Version `3.0
 
 [Download 3.0.0-beta.1](https://github.com/sedam-or/Natero-Agents/releases/tag/v3.0.0-beta.1) · [Report a problem](https://github.com/sedam-or/Natero-Agents/issues) · [Report a security problem](security.md#report-a-problem)
 
-## Read first
+## New to Natero
 
+- [What is Natero](introduction.md)
+- [Words used in Natero](concepts.md)
 - [Install, update and go back](install.md)
+- [Your first hour](tutorial.md)
+
+## Using it
+
+- [The screens](guide.md)
+- [How work moves](lifecycles.md)
+- [Configuring agents](configuration.md)
+- [Questions and problems](faq.md)
 - [What changed since 2.3.0](whats-new.md)
-- [Using the beta](guide.md)
 - [Known limits](limits.md)
 
-## How it works
+## How it works inside
 
 - [Architecture](architecture.md)
-- [Data and storage](data.md)
+- [How an agent is started](agent-protocol.md)
 - [Agents, terminals and worktrees](agents.md)
+- [Data and storage](data.md)
 - [Security](security.md)
 - [Testing](testing.md)
 - [Build and release](release.md)
@@ -25,6 +35,8 @@ Natero runs AI command-line tools as one team on your own computer. Version `3.0
 ## Reference
 
 - [MCP tools](reference-mcp.md)
+- [Agent API](reference-api.md)
+- [Roles and permissions](reference-roles.md)
 - [Command line and variables](reference-cli.md)
 - [AI command-line tools](reference-clis.md)
 - [Divisions and checks](reference-divisions.md)
